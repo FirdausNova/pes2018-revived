@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Local runtime state & databases
+pes18_revived.db
+pes18_revived.db-journal
+pes18_revived.db-wal
+pes18_revived.db-shm
+*.log
+
+# External reference clones
+_ref/
+
+# Editor / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

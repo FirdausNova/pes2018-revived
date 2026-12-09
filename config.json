@@ -1,0 +1,44 @@
+{
+  "server": {
+    "bind_host": "0.0.0.0",
+    "public_host": "192.168.18.10",
+    "gate_tcp_port": 10000,
+    "http_port": 8080,
+    "stun_udp_port": 3478,
+    "db_path": "pes18_revived.db",
+    "log_level": "INFO"
+  },
+  "game": {
+    "version": "1.05.00",
+    "patch_version": "1.05.00",
+    "dlc_version": "4.00",
+    "livedata_version": "0.00",
+    "eula_version": 1,
+    "eula_myclub_version": 1,
+    "maintenance_warn": 0,
+    "maintenance_time": ""
+  },
+  "lobbies": [
+    {
+      "lobby_id": 1,
+      "name": "PES 18 Revived - EU/Global 1",
+      "lobby_type": "FREE",
+      "player_num_max": 100,
+      "gamerelay_index": 0
+    },
+    {
+      "lobby_id": 2,
+      "name": "PES 18 Revived - SEA/Asia 1",
+      "lobby_type": "FREE",
+      "player_num_max": 100,
+      "gamerelay_index": 0
+    },
+    {
+      "lobby_id": 3,
+      "name": "PES 18 Revived - Team Play 1",
+      "lobby_type": "MULTI",
+      "player_num_max": 100,
+      "gamerelay_index": 0
+    }
+  ]
+}
