@@ -6,15 +6,9 @@ Active and resolved issues tracked during reverse engineering and live testing.
 
 ## Open Issues
 
-### [OPEN-01] Live verification of 40 OVR / skinny player fix (`CMD_GET_PLAYER_PARAMETERLIST`)
-- **Status**: Fix implemented in `pes18_server/handlers.py` (`param_playerlist: [""] * pcount`), pending live in-game verification.
-- **Root Cause**: Disassembly at `0x140edeaa0` showed that an empty `param_playerlist` skips the loop while still overwriting the squad with a zeroed struct (40 OVR, `GK`, stick-figure body). Returning `""` per player triggers the local DB fallback (`0x140edeb20..0x140edeb7b`).
-- **Verification**: Enter Online Match Menu (e.g., Arsenal vs Liverpool) and confirm real ratings (87/85/83) and normal body models are restored.
-
-### [OPEN-02] Full match test through Full Time (`END`) & Rematch
-- **Status**: Open (blocked on secondary test machine GPU performance under Wine during stadium `GAMELOAD` -> 60s timeout `DISCONN_P2P GNCX331_0x20000000`).
+### [OPEN-01] Full match test through Full Time (`END`) & Rematch
+- **Status**: Open (Kickoff and live 2-player P2P pitch gameplay are verified live; full-time whistle & rematch return flow still needs a full-length match test).
 - **Impact**: Normal full-time end flow (`CMD_SEND_STATS_DATA`, `CMD_SEND_GAME_RESULT`, `CMD_REQ_GAMEADDPOINT`, `CMD_LEAVE_GAME` -> `CMD_WATCH_ROOMSTATE WAITING`) has not yet been verified live through the final whistle.
-- **Workaround**: Lower resolution/Render Quality in `Settings.exe` on the secondary machine, or test between two PCs capable of rendering the stadium.
 
 ### [OPEN-03] `CMD_GET_SERVER_ENV` currently returns `{"str": ""}`
 - **Status**: Open (Medium Priority).
@@ -65,4 +59,8 @@ Active and resolved issues tracked during reverse engineering and live testing.
 - **Fix**: Cast `match_id` to `str(...)`. **Verified via Unit Tests.**
 
 ### [FIXED-08] Sandboxie-Plus `0xc0000142` & VirtualBox lacking DX11 GPU passthrough
-- **Resolution**: Switched to a real 2-machine LAN setup (Windows PC + Arch Linux Wine). **Verified Live.**
+- **Resolution**: Tested with real multi-client setups (LAN & dual-window PC). **Verified Live.**
+
+### [FIXED-09] All online players turned into 40 OVR `GK` stick figures (`CMD_GET_PLAYER_PARAMETERLIST`)
+- **Cause**: Disassembly of `CommandObjectCmdGetPlayerParameterList::OnResponse` (`0x140edeaa0`) showed that an empty/omitted `param_playerlist` skips the per-player loop while still overwriting the squad with a zeroed struct (40 OVR, `GK`, zeroed physique sliders).
+- **Fix**: Return `{"param_playerlist": [""] * len(player_list)}` so each player hits the `size == 0` fallback (`0x140edeb20..0x140edeb7b`), copying all `0x5e` (94) real stats and body models from the local database. **Verified Live (normal players in live 2-player online gameplay).**

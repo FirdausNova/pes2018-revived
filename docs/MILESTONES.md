@@ -1,6 +1,6 @@
 # PES 2018 Revived — Milestones & Roadmap
 
-Last updated: **2026-12-08**.
+Last updated: **2026-12-09**.
 
 ---
 
@@ -24,11 +24,11 @@ Last updated: **2026-12-08**.
 
 ---
 
-## Milestone 3: P2P Session, Team Selection & Kickoff — NEARLY DONE (95%)
+## Milestone 3: P2P Session, Team Selection & Live Gameplay — NEARLY DONE (95%)
 - [x] P2P session handshake via `CMD_SEND_SYSTEM_NOTICE` -> `CMD_WATCH_SYSTEM_NOTICE` (eliminating `CODE:UQOW169`) — **Verified Live**
 - [x] Start Match (`CMD_ENTRY_GAME` + `CMD_SET_GAMEMEMBER` -> `CMD_WATCH_DECIDE_GAMEENV` + `CMD_WATCH_ROOMSTATE SETENV`) — **Verified Live**
-- [x] `DATASYNC` -> `TEAMSELECT` -> `MATCHMENU` -> `GAMELOAD` -> `CMD_SEND_MATCH_TEAM_INFO` -> Kickoff — **Verified Live**
-- [x] Fix for 40 OVR / `GK` / skinny player bug (`CMD_GET_PLAYER_PARAMETERLIST` -> `[""] * count`) & string `match_id` — **Implemented, pending live re-verification**
+- [x] `DATASYNC` -> `TEAMSELECT` -> `MATCHMENU` -> `GAMELOAD` -> `CMD_SEND_MATCH_TEAM_INFO` -> Kickoff & live 2-player P2P gameplay on the pitch — **Verified Live**
+- [x] Fix for 40 OVR / `GK` / skinny player bug (`CMD_GET_PLAYER_PARAMETERLIST` -> `[""] * count`) & string `match_id` — **Verified Live**
 - [ ] Live verification of a full match through Full Time (`END` -> `CMD_SEND_STATS_DATA` -> `CMD_SEND_GAME_RESULT` -> `CMD_LEAVE_GAME` -> return to room `WAITING` for rematch)
 
 ---

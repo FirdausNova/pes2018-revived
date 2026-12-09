@@ -4,9 +4,12 @@ Clean-room private server emulator for **Pro Evolution Soccer 2018 (PC x64, Patc
 
 ## Project Status
 
-- **Verified Live In-Game (2-Player LAN: Windows PC vs Arch Linux Wine)**:
+- **Verified Live In-Game (2-Player Online Gameplay)**:
   - Login, Player Profile, HTTP Avatar, News, LiveUpdate check, and Web Admin Panel (`/admin`)
-  - Friendly Match Lobby: Select Server, Select Block, Room List, Room Creation, Room Join, P2P Handshake (`CMD_WATCH_SYSTEM_NOTICE`), Start Match (`SETENV`), Team Selection, Online Match Menu, through Kickoff (`GAMELOAD`)
+  - Friendly Match Lobby: Select Server, Select Block, Room List, Room Creation, Room Join, P2P Handshake (`CMD_WATCH_SYSTEM_NOTICE`), Start Match (`SETENV`), Team Selection, Online Match Menu, Kickoff (`GAMELOAD`), and **live synchronized 2-player P2P gameplay on the pitch** with full local DB player stats & normal body models
+
+![PES 2018 Revived — Live 2-Player Online Match](docs/assets/live_gameplay.jpg)
+
 - **Documentation**:
   - [docs/PROTOCOL.md](docs/PROTOCOL.md) — Protocol specification, crypto, WatchList push rules, and `PES2018.exe` RE notes
   - [docs/MILESTONES.md](docs/MILESTONES.md) — Development milestones & roadmap
