@@ -160,5 +160,5 @@ class CommandDispatcher(
     def cleanup_session(self, session: ClientSession) -> None:
         self._active_sessions.pop(session.peer, None)
         if session.current_pid is not None:
-            self.db.leave_room(session.current_pid)
+            self._leave_room_and_broadcast(session.current_pid, exclude_peer=session.peer)
             self.db.leave_all_lobbies(session.current_pid)

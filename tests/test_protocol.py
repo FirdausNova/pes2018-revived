@@ -239,12 +239,14 @@ class TestEndToEndServers(unittest.IsolatedAsyncioTestCase):
 
             resp, seq = await self._rpc(reader, writer, seq, {"msgid": "CMD_GET_LOBBYINFO", "rqid": 80, "svrtype": "P2PMATCH", "client": "WIN", "lobby_id": 1})
             self.assertEqual(resp["result"], RESULT_OK)
-            self.assertEqual(resp["has_info"], "1")
+            self.assertEqual(resp["has_info"], "NO")
 
             resp, seq = await self._rpc(reader, writer, seq, {"msgid": "CMD_GET_BLOCKLIST", "rqid": 81, "svrtype": "P2PMATCH", "client": "WIN"})
             self.assertEqual(resp["result"], RESULT_OK)
-            self.assertEqual(resp["count"], 2)
-            self.assertEqual(unpackb(resp["bklist"][0])["block_id"], 1)
+            self.assertEqual(resp["count"], 1)
+            blk0 = unpackb(resp["bklist"][0])
+            self.assertEqual(blk0["block_id"], 1)
+            self.assertEqual(blk0["name"], "Friendly Match Rooms")
 
             resp, seq = await self._rpc(reader, writer, seq, {"msgid": "CMD_JOIN_BLOCK", "rqid": 82, "svrtype": "P2PMATCH", "client": "WIN", "block_id": 1})
             self.assertEqual(resp["result"], RESULT_OK)
@@ -256,6 +258,7 @@ class TestEndToEndServers(unittest.IsolatedAsyncioTestCase):
 
             resp, seq = await self._rpc(reader, writer, seq, {"msgid": "CMD_REQWATCHL_ROOMLIST", "rqid": 91, "svrtype": "P2PMATCH", "client": "WIN", "lobby_id": 1})
             self.assertEqual(resp["result"], RESULT_OK)
+            self.assertEqual(resp["list_type"], "RELOAD")
             self.assertEqual(resp["list_num"], 1)
             room_entry = unpackb(resp["list_data"][0])
             self.assertEqual(room_entry["room_id"], room_id)
@@ -712,6 +715,15 @@ class TestEndToEndServers(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(r_req["result"], RESULT_OK)
             self.assertEqual(len(s1.pending_pushes), 1)
             self.assertEqual(s1.pending_pushes[0]["msgid"], "CMD_WATCH_GAMEADDPOINT")
+            # Owner abrupt disconnect notifies remaining member (DEL + AppointOwner)
+            s2.pending_pushes.clear()
+            self.dispatcher.cleanup_session(s1)
+            push_ids = [p["msgid"] for p in s2.pending_pushes]
+            self.assertIn("CMD_REQWATCHL_ROOMPLAYERLIST_NTL", push_ids)
+            self.assertIn("CMD_WATCH_ROOMSTATE", push_ids)
+            state_push = next(p for p in s2.pending_pushes if p["msgid"] == "CMD_WATCH_ROOMSTATE")
+            self.assertEqual(state_push["event"], "AppointOwner")
+            self.assertEqual(state_push["owner_pid"], p2)
         finally:
             self.dispatcher.cleanup_session(s1)
             self.dispatcher.cleanup_session(s2)

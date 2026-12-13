@@ -155,7 +155,7 @@ class RoomHandlersMixin:
         list_data = [self._pack_room_entry(rm, idx) for idx, rm in enumerate(rooms, 1)]
         log.info("[%s] CMD_REQWATCHL_ROOMLIST lobby_id=%d req_keys=%s -> %d room(s)", session.peer, lobby_id, list(req.keys()), len(list_data))
         return {
-            "list_type": "ADD",
+            "list_type": "RELOAD",
             "list_num": len(list_data),
             "list_key_name": "room_id",
             "list_data": list_data,
@@ -227,26 +227,45 @@ class RoomHandlersMixin:
             "room_stat": rm.state if rm else "WAITING",
         }
 
+    def _leave_room_and_broadcast(self, pid: int, exclude_peer: str | None = None) -> None:
+        rm_before = self.db.get_room_for_player(pid)
+        if rm_before is None:
+            return
+        prev_owner = rm_before.owner_pid
+        rm_before.entries.pop(pid, None)
+        rm_before.listening.discard(pid)
+        rm_before.left_game.discard(pid)
+        self.db.leave_room(pid)
+        rm_after = self.db.get_room_by_id(rm_before.room_id)
+        if rm_after is None:
+            self._broadcast_roomlist_update(rm_before.lobby_id, "DEL", [packb({"room_id": rm_before.room_id})])
+            return
+        self._broadcast_roomplayerlist_update(rm_after, "DEL", [packb({"pid": pid})], exclude_peer=exclude_peer)
+        if rm_after.owner_pid != prev_owner:
+            new_owner = rm_after.owner_pid
+            self._push_to_pid(
+                new_owner,
+                "CMD_WATCH_ROOMSTATE",
+                {"event": "AppointOwner", "state": rm_after.state, "owner_pid": new_owner, "password": rm_after.password},
+            )
+            for m in rm_after.members:
+                if m != new_owner:
+                    self._push_to_pid(
+                        m,
+                        "CMD_WATCH_ROOMSTATE",
+                        {"event": "OwnerChanged", "state": rm_after.state, "owner_pid": new_owner, "password": ""},
+                    )
+            all_players = [self._pack_room_player_entry(rm_after, i, m) for i, m in enumerate(rm_after.members)]
+            self._broadcast_roomplayerlist_update(rm_after, "UPDATE", all_players, exclude_peer=exclude_peer)
+        rooms = self.db.get_rooms_in_lobby(rm_after.lobby_id)
+        idx = next((i for i, r in enumerate(rooms, 1) if r.room_id == rm_after.room_id), 1)
+        self._broadcast_roomlist_update(rm_after.lobby_id, "UPDATE", [self._pack_room_entry(rm_after, idx)])
+
     def _cmd_leave_room(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         session.extra.pop("playerlist_watch_room", None)
         session.extra.pop("playerlist_watch_rqid", None)
         if session.current_pid is not None:
-            pid = session.current_pid
-            rm_before = self.db.get_room_for_player(pid)
-            if rm_before is not None:
-                rm_before.entries.pop(pid, None)
-                rm_before.listening.discard(pid)
-                rm_before.left_game.discard(pid)
-            self.db.leave_room(pid)
-            if rm_before is not None:
-                rm_after = self.db.get_room_by_id(rm_before.room_id)
-                if rm_after is None:
-                    self._broadcast_roomlist_update(rm_before.lobby_id, "DEL", [packb({"room_id": rm_before.room_id})])
-                else:
-                    rooms = self.db.get_rooms_in_lobby(rm_after.lobby_id)
-                    idx = next((i for i, r in enumerate(rooms, 1) if r.room_id == rm_after.room_id), 1)
-                    self._broadcast_roomlist_update(rm_after.lobby_id, "UPDATE", [self._pack_room_entry(rm_after, idx)])
-                    self._broadcast_roomplayerlist_update(rm_after, "DEL", [packb({"pid": pid})], exclude_peer=session.peer)
+            self._leave_room_and_broadcast(session.current_pid, exclude_peer=session.peer)
         return {}
 
     def _cmd_reqwatchl_roomplayerlist_ntl(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:

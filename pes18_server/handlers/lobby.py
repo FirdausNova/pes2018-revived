@@ -57,11 +57,11 @@ class LobbyHandlersMixin:
         }
 
     def _cmd_get_lobbyinfo(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified in sub_141A1EB70: has_info is a string
+        # Verified in sub_141A1EB70: has_info is a string ("NO" / "YES")
         lobby_id = int(req.get("lobby_id", 1))
         name = next((lb.name for lb in self.cfg.lobbies if lb.lobby_id == lobby_id), f"Lobby {lobby_id}")
         return {
-            "has_info": "1",
+            "has_info": "NO",
             "title": name,
             "sentence_info": "PES 2018 Revived Match Lobby",
             "sentence_intro": "Create or join a match room to play.",
@@ -99,16 +99,8 @@ class LobbyHandlersMixin:
             packb(
                 {
                     "block_id": 1,
-                    "name": "PES 18 Revived - Block 01",
+                    "name": "Friendly Match Rooms",
                     "player_num": _block_count(1),
-                    "max_player_num": 100,
-                }
-            ),
-            packb(
-                {
-                    "block_id": 2,
-                    "name": "PES 18 Revived - Block 02",
-                    "player_num": _block_count(2),
                     "max_player_num": 100,
                 }
             ),

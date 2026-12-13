@@ -21,21 +21,14 @@
   "lobbies": [
     {
       "lobby_id": 1,
-      "name": "PES 18 Revived - EU/Global 1",
-      "lobby_type": "FREE",
-      "player_num_max": 100,
-      "gamerelay_index": 0
-    },
-    {
-      "lobby_id": 2,
-      "name": "PES 18 Revived - SEA/Asia 1",
+      "name": "PES 18 Revived Server",
       "lobby_type": "FREE",
       "player_num_max": 100,
       "gamerelay_index": 0
     },
     {
       "lobby_id": 3,
-      "name": "PES 18 Revived - Team Play 1",
+      "name": "PES 18 Revived - Team Play",
       "lobby_type": "MULTI",
       "player_num_max": 100,
       "gamerelay_index": 0
