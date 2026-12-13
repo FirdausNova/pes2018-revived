@@ -29,18 +29,14 @@ All request/response field names below were extracted directly from PES2018.exe 
 
 from __future__ import annotations
 
-import base64
-import hashlib
 import logging
-import secrets
-import time
 from typing import Any
 
 from ..config import RESULT_OK, ServerConfig
-from ..database import Database, PlayerRecord
-from ..msgpack_codec import packb, unpackb
+from ..database import Database
 from .gate import GateHandlersMixin
 from .lobby import LobbyHandlersMixin
+from .match import MatchHandlersMixin
 from .player import PlayerHandlersMixin
 from .room import RoomHandlersMixin
 from .session import ClientSession
@@ -50,7 +46,13 @@ log = logging.getLogger("pes18.handlers")
 __all__ = ["ClientSession", "CommandDispatcher"]
 
 
-class CommandDispatcher(GateHandlersMixin, PlayerHandlersMixin, LobbyHandlersMixin, RoomHandlersMixin):
+class CommandDispatcher(
+    GateHandlersMixin,
+    PlayerHandlersMixin,
+    LobbyHandlersMixin,
+    RoomHandlersMixin,
+    MatchHandlersMixin,
+):
     def __init__(self, cfg: ServerConfig, db: Database) -> None:
         self.cfg = cfg
         self.db = db
@@ -158,241 +160,3 @@ class CommandDispatcher(GateHandlersMixin, PlayerHandlersMixin, LobbyHandlersMix
         if session.current_pid is not None:
             self.db.leave_room(session.current_pid)
             self.db.leave_all_lobbies(session.current_pid)
-
-    # --- Handlers ---
-
-    def _cmd_entry_game(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified response schema in sub_1419EB8C0: entryflag is string, gameNum is int
-        pid = session.current_pid or 0
-        rm = self.db.get_room_for_player(pid)
-        entry_val = str(req.get("entry") or "TRUE")
-        if rm is None:
-            return {"entryflag": entry_val, "gameNum": 1}
-        rm.listening.add(pid)
-        if entry_val.upper() in ("TRUE", "1", "YES"):
-            if pid not in rm.entries:
-                taken = set(rm.entries.values())
-                rm.entries[pid] = next(n for n in range(1, len(taken) + 2) if n not in taken)
-        else:
-            rm.entries.pop(pid, None)
-        eg = [packb({"pid": p, "entryNum": e_no, "gameNum": rm.game_no}) for p, e_no in rm.entries.items()]
-        for m in rm.members:
-            self._push_to_pid(m, "CMD_WATCH_ENTRY_GAME", {"entry_count": len(eg), "entrygame": eg})
-        all_players = [self._pack_room_player_entry(rm, i, m) for i, m in enumerate(rm.members)]
-        self._broadcast_roomplayerlist_update(rm, "UPDATE", all_players)
-        log.info("[%s] CMD_ENTRY_GAME room_id=%d pid=%d entry=%s entries=%s", session.peer, rm.room_id, pid, entry_val, rm.entries)
-        return {
-            "entryflag": entry_val,
-            "gameNum": rm.game_no,
-        }
-
-    def _cmd_set_gamemember(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid = session.current_pid or 0
-        rm = self.db.get_room_for_player(pid)
-        if rm is None or rm.owner_pid != pid or rm.state != "WAITING":
-            return {}
-        if len(rm.members) < 2 or len(rm.entries) == 0:
-            log.info(
-                "[%s] CMD_SET_GAMEMEMBER room_id=%d waiting (members=%s entries=%s)",
-                session.peer,
-                rm.room_id,
-                rm.members,
-                rm.entries,
-            )
-            return {}
-        # Ensure owner is also marked entered if owner triggered Start Match via CMD_SET_GAMEMEMBER
-        if rm.owner_pid not in rm.entries:
-            taken = set(rm.entries.values())
-            rm.entries[rm.owner_pid] = next(n for n in range(1, len(taken) + 2) if n not in taken)
-        rm.state = "SETENV"
-        rm.left_game.clear()
-        gameenv_bytes = rm.gameenv_bytes or packb(
-            {
-                "cpuLevel": "HARDEST",
-                "gametime": 10,
-                "injury": "YES",
-                "ball_type": 19,
-                "exGame": "NO",
-                "pkOnOff": "NO",
-                "substitution": 3,
-                "limitTime": "MIDDLE",
-            }
-        )
-        for m in rm.members:
-            self._push_to_pid(m, "CMD_WATCH_DECIDE_GAMEENV", {"game_env": gameenv_bytes})
-            self._push_to_pid(
-                m,
-                "CMD_WATCH_ROOMSTATE",
-                {"event": "StateChanged", "state": "SETENV", "owner_pid": rm.owner_pid, "password": ""},
-            )
-        rooms = self.db.get_rooms_in_lobby(rm.lobby_id)
-        idx = next((i for i, r in enumerate(rooms, 1) if r.room_id == rm.room_id), 1)
-        self._broadcast_roomlist_update(rm.lobby_id, "UPDATE", [self._pack_room_entry(rm, idx)])
-        log.info("[%s] CMD_SET_GAMEMEMBER room_id=%d -> Match SETENV started for members=%s", session.peer, rm.room_id, rm.members)
-        return {}
-
-    def _cmd_leave_game(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid = session.current_pid or 0
-        rm = self.db.get_room_for_player(pid)
-        if rm is None:
-            return {}
-        rm.left_game.add(pid)
-        if rm.state != "WAITING" and rm.left_game >= set(rm.members):
-            rm.state = "WAITING"
-            rm.entries.clear()
-            rm.left_game.clear()
-            rm.game_no += 1
-            for m in rm.members:
-                self._push_to_pid(
-                    m,
-                    "CMD_WATCH_ROOMSTATE",
-                    {"event": "StateChanged", "state": "WAITING", "owner_pid": rm.owner_pid, "password": ""},
-                )
-            rooms = self.db.get_rooms_in_lobby(rm.lobby_id)
-            idx = next((i for i, r in enumerate(rooms, 1) if r.room_id == rm.room_id), 1)
-            self._broadcast_roomlist_update(rm.lobby_id, "UPDATE", [self._pack_room_entry(rm, idx)])
-        return {}
-
-    def _cmd_send_system_notice(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified schema: pid_list_num, pid_list, data -> forward as CMD_WATCH_SYSTEM_NOTICE (rqid=0)
-        pid_list = req.get("pid_list") or []
-        data = req.get("data", b"")
-        targets = [int(p) for p in pid_list] if isinstance(pid_list, (list, tuple)) else []
-        for target_pid in targets:
-            self._push_to_pid(target_pid, "CMD_WATCH_SYSTEM_NOTICE", {"data": data})
-        log.info(
-            "[%s] CMD_SEND_SYSTEM_NOTICE from pid=%s -> targets=%s data_len=%d",
-            session.peer,
-            session.current_pid,
-            targets,
-            len(data) if isinstance(data, (bytes, bytearray, str)) else 0,
-        )
-        return {}
-
-    def _cmd_send_notice(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid_list = req.get("pid_list") or []
-        data = req.get("data", b"")
-        targets = [int(p) for p in pid_list] if isinstance(pid_list, (list, tuple)) else []
-        for target_pid in targets:
-            self._push_to_pid(target_pid, "CMD_WATCH_NOTICE", {"data": data})
-        log.info("[%s] CMD_SEND_NOTICE from pid=%s -> targets=%s", session.peer, session.current_pid, targets)
-        return {}
-
-    def _cmd_send_sync_notice(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid_list = req.get("pid_list") or []
-        data = req.get("data", b"")
-        targets = [int(p) for p in pid_list] if isinstance(pid_list, (list, tuple)) else []
-        for target_pid in targets:
-            self._push_to_pid(target_pid, "CMD_WATCH_SYNC_NOTICE", {"data": data})
-        log.info("[%s] CMD_SEND_SYNC_NOTICE from pid=%s -> targets=%s", session.peer, session.current_pid, targets)
-        return {}
-
-    def _cmd_get_matchid(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid = session.current_pid or 0
-        rm = self.db.get_room_for_player(pid)
-        match_id = str((100000 + rm.room_id * 100 + rm.game_no) if rm is not None else 100001)
-        log.info("[%s] CMD_GET_MATCHID pid=%d -> match_id=%r", session.peer, pid, match_id)
-        return {"match_id": match_id}
-
-    def _cmd_get_ipandport_ntl(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        target_pid = int(req.get("pid") or session.current_pid or 0)
-        ep = self.db.player_ntl_endpoints.get(target_pid, {})
-        resp: dict[str, Any] = {
-            "ntl_nat_type": int(ep.get("ntl_nat_type") or 0),
-        }
-        for k in ("host_addr", "reflexive_addr", "relayed_addr"):
-            if ep.get(k) is not None:
-                resp[k] = ep[k]
-        return resp
-
-    def _cmd_get_player_parameterlist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified in CommandObjectCmdGetPlayerParameterList::OnResponse (0x140edeaa0):
-        # Empty param_playerlist skips the loop and overwrites the squad with zeros (40 OVR / GK / skinny).
-        # Returning [""] * len(player_list) hits 0x140edeb20 (size==0) per player, copying all 0x5e real stats from local DB.
-        plist = req.get("player_list")
-        pcount = len(plist) if isinstance(plist, (list, tuple)) else 0
-        sample = plist[:3] if isinstance(plist, (list, tuple)) else plist
-        log.info(
-            "[%s] CMD_GET_PLAYER_PARAMETERLIST pid=%s is_equalization=%r count=%d sample=%r",
-            session.peer,
-            req.get("pid"),
-            req.get("is_equalization"),
-            pcount,
-            sample,
-        )
-        return {"param_playerlist": [""] * pcount}
-
-    def _cmd_change_gamephase(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        log.info(
-            "[%s] CMD_CHANGE_GAMEPHASE pid=%s phase=%r gtimer=%r",
-            session.peer,
-            session.current_pid,
-            req.get("phase"),
-            req.get("gtimer"),
-        )
-        return {}
-
-    def _cmd_set_gameteam(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        log.info(
-            "[%s] CMD_SET_GAMETEAM pid=%s home_team_id=%r away_team_id=%r",
-            session.peer,
-            session.current_pid,
-            req.get("home_team_id"),
-            req.get("away_team_id"),
-        )
-        return {}
-
-    def _cmd_send_abnormalend(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        log.info(
-            "[%s] CMD_SEND_ABNORMALEND pid=%s reason=%r error_code=%r",
-            session.peer,
-            session.current_pid,
-            req.get("reason"),
-            req.get("error_code"),
-        )
-        return {}
-
-    def _cmd_send_stats_data(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        log.info("[%s] CMD_SEND_STATS_DATA pid=%s match_id=%r", session.peer, session.current_pid, req.get("match_id"))
-        return {}
-
-    def _cmd_send_game_result(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        log.info(
-            "[%s] CMD_SEND_GAME_RESULT pid=%s reason=%r score=%r-%r phase=%r",
-            session.peer,
-            session.current_pid,
-            req.get("gameend_reason"),
-            req.get("home_score"),
-            req.get("away_score"),
-            req.get("game_phase"),
-        )
-        return {}
-
-    def _cmd_send_ipandport_ntl(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        ep = {
-            "host_addr": req.get("host_addr"),
-            "reflexive_addr": req.get("reflexive_addr"),
-            "relayed_addr": req.get("relayed_addr"),
-            "ntl_nat_type": req.get("ntl_nat_type"),
-        }
-        decoded_addrs = {}
-        for k in ("host_addr", "reflexive_addr", "relayed_addr"):
-            v = ep[k]
-            if isinstance(v, (bytes, bytearray)):
-                try:
-                    decoded_addrs[k] = unpackb(bytes(v))
-                except Exception:
-                    decoded_addrs[k] = f"raw({len(v)}B)"
-            else:
-                decoded_addrs[k] = v
-        log.info(
-            "[%s] CMD_SEND_IPANDPORT_NTL pid=%s ntl_nat_type=%r addrs=%s",
-            session.peer,
-            session.current_pid,
-            ep["ntl_nat_type"],
-            decoded_addrs,
-        )
-        session.extra["ntl_endpoints"] = ep
-        if session.current_pid is not None:
-            self.db.player_ntl_endpoints[session.current_pid] = ep
-        return {}
