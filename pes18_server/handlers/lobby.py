@@ -1,0 +1,131 @@
+"""Server/lobby selection and block navigation handlers."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from ..msgpack_codec import packb
+from .session import ClientSession
+
+log = logging.getLogger("pes18.handlers")
+
+
+class LobbyHandlersMixin:
+    """Lobby list, lobby join/leave, and block list/join/leave handlers.
+
+    Expects on `self` (provided by CommandDispatcher):
+      - `self.cfg`: ServerConfig
+      - `self.db`: Database
+      - `self._active_sessions`: dict[str, ClientSession]
+    Cross-mixin method dependencies: none.
+    """
+
+    def _cmd_get_lobbylist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        req_type = str(req.get("lobby_type", ""))
+        entries = []
+        for lb in self.cfg.lobbies:
+            if req_type and lb.lobby_type and req_type != lb.lobby_type:
+                continue
+            entries.append(
+                packb(
+                    {
+                        "lobby_id": lb.lobby_id,
+                        "name": lb.name,
+                        "player_num": self.db.lobby_player_count(lb.lobby_id),
+                        "player_num_max": lb.player_num_max,
+                        "gamerelay_index": lb.gamerelay_index,
+                    }
+                )
+            )
+        if not entries:
+            for lb in self.cfg.lobbies:
+                entries.append(
+                    packb(
+                        {
+                            "lobby_id": lb.lobby_id,
+                            "name": lb.name,
+                            "player_num": self.db.lobby_player_count(lb.lobby_id),
+                            "player_num_max": lb.player_num_max,
+                            "gamerelay_index": lb.gamerelay_index,
+                        }
+                    )
+                )
+        return {
+            "lobby_list_num": len(entries),
+            "lobby_list": entries,
+        }
+
+    def _cmd_get_lobbyinfo(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified in sub_141A1EB70: has_info is a string
+        lobby_id = int(req.get("lobby_id", 1))
+        name = next((lb.name for lb in self.cfg.lobbies if lb.lobby_id == lobby_id), f"Lobby {lobby_id}")
+        return {
+            "has_info": "1",
+            "title": name,
+            "sentence_info": "PES 2018 Revived Match Lobby",
+            "sentence_intro": "Create or join a match room to play.",
+        }
+
+    def _cmd_join_lobby(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        lobby_id = int(req.get("lobby_id", 1))
+        pid = session.current_pid or 0
+        self.db.join_lobby(lobby_id, pid)
+        session.current_lobby_id = lobby_id
+        log.info("[%s] Joined lobby_id=%d pid=%d", session.peer, lobby_id, pid)
+        return {
+            "gamerelay_web_url": "",
+        }
+
+    def _cmd_leave_lobby(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        if session.current_pid is not None:
+            self.db.leave_all_lobbies(session.current_pid)
+        session.current_lobby_id = None
+        session.extra.pop("block_id", None)
+        return {}
+
+    def _cmd_get_blocklist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified response schema @ 0x1419ed690: count + bklist of packb({block_id, name, player_num, max_player_num})
+        lobby_id = session.current_lobby_id or 1
+
+        def _block_count(bid: int) -> int:
+            return sum(
+                1
+                for s in list(self._active_sessions.values())
+                if s.current_lobby_id == lobby_id and s.extra.get("block_id") == bid
+            )
+
+        blocks = [
+            packb(
+                {
+                    "block_id": 1,
+                    "name": "PES 18 Revived - Block 01",
+                    "player_num": _block_count(1),
+                    "max_player_num": 100,
+                }
+            ),
+            packb(
+                {
+                    "block_id": 2,
+                    "name": "PES 18 Revived - Block 02",
+                    "player_num": _block_count(2),
+                    "max_player_num": 100,
+                }
+            ),
+        ]
+        return {
+            "count": len(blocks),
+            "bklist": blocks,
+        }
+
+    def _cmd_join_block(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        block_id = int(req.get("block_id") or 1)
+        session.extra["block_id"] = block_id
+        log.info("[%s] Joined block_id=%d", session.peer, block_id)
+        return {}
+
+    def _cmd_leave_block(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        session.extra.pop("block_id", None)
+        session.extra.pop("roomlist_watch_lobby", None)
+        session.extra.pop("roomlist_watch_rqid", None)
+        return {}
