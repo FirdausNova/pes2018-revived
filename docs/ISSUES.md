@@ -6,10 +6,6 @@ Active and resolved issues tracked during reverse engineering and live testing.
 
 ## Open Issues
 
-### [OPEN-01] Full match test through Full Time (`END`) & Rematch
-- **Status**: Open (Kickoff and live 2-player P2P pitch gameplay are verified live; full-time whistle & rematch return flow still needs a full-length match test).
-- **Impact**: Normal full-time end flow (`CMD_SEND_STATS_DATA`, `CMD_SEND_GAME_RESULT`, `CMD_REQ_GAMEADDPOINT`, `CMD_LEAVE_GAME` -> `CMD_WATCH_ROOMSTATE WAITING`) has not yet been verified live through the final whistle.
-
 ### [OPEN-03] `CMD_GET_SERVER_ENV` currently returns `{"str": ""}`
 - **Status**: Open (Medium Priority).
 - **Details**: PES 2018's default loading timeout (~60s) disconnects slower clients with `GNCX331` during `GAMELOAD`. Verify `CMD_GET_SERVER_ENV` timeout fields in `PES2018.exe` to allow longer `load_timeout` values.
@@ -56,7 +52,7 @@ Active and resolved issues tracked during reverse engineering and live testing.
 
 ### [FIXED-07] Corrupted `match_id` (`b'match_id\xce'`) in `CMD_SEND_STATS_DATA`
 - **Cause**: `CMD_GET_MATCHID` returned an integer instead of a string.
-- **Fix**: Cast `match_id` to `str(...)`. **Verified via Unit Tests.**
+- **Fix**: Cast `match_id` to `str(...)`. **Verified Live (`match_id='100100'`).**
 
 ### [FIXED-08] Sandboxie-Plus `0xc0000142` & VirtualBox lacking DX11 GPU passthrough
 - **Resolution**: Tested with real multi-client setups (LAN & dual-window PC). **Verified Live.**
@@ -64,3 +60,10 @@ Active and resolved issues tracked during reverse engineering and live testing.
 ### [FIXED-09] All online players turned into 40 OVR `GK` stick figures (`CMD_GET_PLAYER_PARAMETERLIST`)
 - **Cause**: Disassembly of `CommandObjectCmdGetPlayerParameterList::OnResponse` (`0x140edeaa0`) showed that an empty/omitted `param_playerlist` skips the per-player loop while still overwriting the squad with a zeroed struct (40 OVR, `GK`, zeroed physique sliders).
 - **Fix**: Return `{"param_playerlist": [""] * len(player_list)}` so each player hits the `size == 0` fallback (`0x140edeb20..0x140edeb7b`), copying all `0x5e` (94) real stats and body models from the local database. **Verified Live (normal players in live 2-player online gameplay).**
+
+### [FIXED-10] Full match completion through Full Time (`END`), Verdict Push & Rematch Return (was `OPEN-01`)
+- **Resolution**: Implemented deduplicated `CMD_ADD_SCORE`, `CMD_ADD_FOUL`, `CMD_REQ_GAMEADDPOINT`, and `PES2018.exe`-verified (`sub_141A6B050`) `CMD_WATCH_GAMEADDPOINT` verdict push when all room members reach `CMD_CHANGE_GAMEPHASE phase='END'`. **Verified Live (completed 5-0 `NORMAL_END` match on both clients with clean `CMD_LEAVE_GAME` return to room `WAITING`, zero `DISCONN_P2P` / `OLXH186`).**
+
+### [FIXED-11] Confusing 2-row identical Server/Lobby lists & silent abrupt room disconnect
+- **Cause**: Both `Select server` and `Select lobby` had 2 similarly named entries (`PES 18 Revived - ...`), making the native 2-tier navigation look like a bounce-back; `cleanup_session` also skipped room-leave broadcasts on abrupt TCP disconnect.
+- **Fix**: Simplified to 1 server (`PES 18 Revived Server`) and 1 lobby (`Friendly Match Rooms`), set `has_info="NO"` on `CMD_GET_LOBBYINFO`, used `list_type="RELOAD"` on initial `CMD_REQWATCHL_ROOMLIST` reply, and wired `_leave_room_and_broadcast()` (`DEL` + `AppointOwner`) into `cleanup_session()`. **Verified Live (lobby flow) & Unit Tests (disconnect handover).**

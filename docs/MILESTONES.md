@@ -1,6 +1,6 @@
 # PES 2018 Revived — Milestones & Roadmap
 
-Last updated: **2026-12-09**.
+Last updated: **2026-12-14**.
 
 ---
 
@@ -10,7 +10,8 @@ Last updated: **2026-12-09**.
 - [x] Async TCP Gate/Account/Menu/Lobby server (`10000`), HTTP GateInfo/AuthSteam/Avatar/Flow server (`80`), and UDP STUN server (`3478`)
 - [x] Full login flow, player profile creation, SQLite persistence (`pes18_revived.db`), HTTP Avatars, News, and LiveUpdate check
 - [x] Web Admin Panel (`/admin`) for session logout, new account creation, and account switching
-- [x] Unit & end-to-end protocol test suite (`tests/test_protocol.py` — 10/10 passing)
+- [x] Unit & end-to-end protocol test suite (`tests/test_protocol.py` — 12/12 passing, including 82-route smoke check)
+- [x] Modular server architecture: `pes18_server/handlers/` package (gate, player, lobby, room, match, session) + `models.py` + `room_store.py`
 
 ---
 
@@ -20,16 +21,17 @@ Last updated: **2026-12-09**.
 - [x] Select Server (`CMD_GET_LOBBYLIST`) & Select Lobby per-block player counts (`CMD_GET_BLOCKLIST`)
 - [x] Match Room List (`CMD_REQWATCHL_ROOMLIST`), Room Creation (`CMD_CREATEJOIN_ROOM` + `CMD_SET_GAMEENV`), and staying inside the Match Room without `CODE:VZLN128`
 - [x] Real-time WatchList broadcasting (`rqid=0`, `ADD`/`UPDATE`/`DEL`) across clients
-- [x] Cross-LAN room discovery, preview, avatar fetch, and room join (`CMD_JOIN_ROOM_NTL`)
+- [x] Simplified 1-server / 1-lobby navigation (`PES 18 Revived Server` -> `Friendly Match Rooms`) and abrupt room-disconnect broadcast (`DEL` + `AppointOwner`)
 
 ---
 
-## Milestone 3: P2P Session, Team Selection & Live Gameplay — NEARLY DONE (95%)
+## Milestone 3: P2P Session, Team Selection & Live Gameplay — DONE (Verified Live)
 - [x] P2P session handshake via `CMD_SEND_SYSTEM_NOTICE` -> `CMD_WATCH_SYSTEM_NOTICE` (eliminating `CODE:UQOW169`) — **Verified Live**
 - [x] Start Match (`CMD_ENTRY_GAME` + `CMD_SET_GAMEMEMBER` -> `CMD_WATCH_DECIDE_GAMEENV` + `CMD_WATCH_ROOMSTATE SETENV`) — **Verified Live**
 - [x] `DATASYNC` -> `TEAMSELECT` -> `MATCHMENU` -> `GAMELOAD` -> `CMD_SEND_MATCH_TEAM_INFO` -> Kickoff & live 2-player P2P gameplay on the pitch — **Verified Live**
 - [x] Fix for 40 OVR / `GK` / skinny player bug (`CMD_GET_PLAYER_PARAMETERLIST` -> `[""] * count`) & string `match_id` — **Verified Live**
-- [ ] Live verification of a full match through Full Time (`END` -> `CMD_SEND_STATS_DATA` -> `CMD_SEND_GAME_RESULT` -> `CMD_LEAVE_GAME` -> return to room `WAITING` for rematch)
+- [x] In-match goal/foul telemetry (`CMD_ADD_SCORE` deduplication, `CMD_ADD_FOUL`) and `PES2018.exe`-verified (`sub_141A6B050`) `CMD_WATCH_GAMEADDPOINT` verdict push on `CMD_CHANGE_GAMEPHASE phase='END'` — **Verified Live**
+- [x] Full match verified end-to-end through Full Time (`5-0 NORMAL_END` -> `CMD_WATCH_GAMEADDPOINT` -> `CMD_SEND_STATS_DATA` -> `CMD_SEND_GAME_RESULT` -> `CMD_LEAVE_GAME` -> clean return to room `WAITING` ready for rematch, zero `DISCONN_P2P` / `OLXH186`) — **Verified Live**
 
 ---
 
