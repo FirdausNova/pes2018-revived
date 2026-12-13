@@ -7,10 +7,11 @@ import sqlite3
 import time
 from pathlib import Path
 
-from .models import AccountRecord, PlayerRecord, RoomRecord
+from .match_store import MatchStoreMixin
+from .models import AccountRecord, MatchRecord, PlayerRecord, RoomRecord
 from .room_store import RoomStoreMixin
 
-__all__ = ["AccountRecord", "PlayerRecord", "RoomRecord", "Database"]
+__all__ = ["AccountRecord", "MatchRecord", "PlayerRecord", "RoomRecord", "Database"]
 
 
 def _parse_achievement_bits(raw: str | None) -> list[int]:
@@ -25,10 +26,10 @@ def _parse_achievement_bits(raw: str | None) -> list[int]:
     return [0] * 16
 
 
-class Database(RoomStoreMixin):
-    """SQLite persistence for accounts & players (plus transient RoomStoreMixin).
+class Database(RoomStoreMixin, MatchStoreMixin):
+    """SQLite persistence for accounts & players (plus RoomStoreMixin & MatchStoreMixin).
 
-    Note: When adding future domains (match history, MyClub, competitions),
+    Note: When adding future domains (MyClub, competitions),
     split SQLite repositories into dedicated modules (e.g. accounts.py, players.py).
     """
 
@@ -37,6 +38,7 @@ class Database(RoomStoreMixin):
         self._conn = sqlite3.connect(self.path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._init_schema()
+        self._init_match_schema()
         self._init_room_store()
 
     def _ensure_columns(self, table: str, columns: dict[str, str]) -> None:

@@ -134,6 +134,7 @@ class CommandDispatcher(
             "CMD_SEND_MATCH_TEAM_INFO": self._cmd_noop_ok,
             "CMD_SEND_STATS_DATA": self._cmd_send_stats_data,
             "CMD_SEND_GAME_RESULT": self._cmd_send_game_result,
+            "CMD_GET_GAMERESULTS": self._cmd_get_gameresults,
             "CMD_REQ_GAMEADDPOINT": self._cmd_req_gameaddpoint,
             "CMD_GET_GAME_TEAM_LIST": self._cmd_noop_ok,
             "CMD_GET_MATCH_ANALYZE_ENV": self._cmd_noop_ok,

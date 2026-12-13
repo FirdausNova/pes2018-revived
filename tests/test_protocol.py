@@ -618,7 +618,7 @@ class TestEndToEndServers(unittest.IsolatedAsyncioTestCase):
 
     async def test_dispatcher_routes_smoke(self) -> None:
         routes = self.dispatcher._routes
-        self.assertEqual(len(routes), 82)
+        self.assertEqual(len(routes), 83)
         for msgid, handler in routes.items():
             self.assertTrue(msgid.startswith("CMD_"), f"Unexpected route key: {msgid}")
             self.assertTrue(callable(handler), f"Handler for {msgid} is not callable")
@@ -637,6 +637,7 @@ class TestEndToEndServers(unittest.IsolatedAsyncioTestCase):
             "CMD_GET_MATCHID",
             "CMD_ADD_SCORE",
             "CMD_ADD_FOUL",
+            "CMD_GET_GAMERESULTS",
             "CMD_REQ_GAMEADDPOINT",
             "CMD_DISCONNECT",
         ):
@@ -706,6 +707,49 @@ class TestEndToEndServers(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([e["side"] for e in p_entries], ["HOME", "AWAY"])
             self.assertEqual([e["team_id"] for e in p_entries], [101, 103])
             self.assertEqual(unpackb(p_entries[0]["pes_pname"])["name"], "HostFC")
+            self.assertEqual(p_entries[0]["oldrating"], 400)
+            self.assertEqual(p_entries[0]["rating"], 416)
+            self.assertEqual(p_entries[0]["contWin_num"], 1)
+            self.assertEqual(p_entries[1]["oldrating"], 400)
+            self.assertEqual(p_entries[1]["rating"], 384)
+            self.assertEqual(p_entries[1]["contWin_num"], 0)
+
+            # Persisted player stats & Elo visible via CMD_GET_PLAYERINFO
+            info1 = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_PLAYERINFO", "rqid": 15})
+            rm1 = unpackb(info1["rankmatch_stats"])
+            self.assertEqual(rm1["rating"], 416)
+            self.assertEqual(rm1["match_num"], 1)
+            self.assertEqual(rm1["win_num"], 1)
+            self.assertEqual(rm1["lose_num"], 0)
+            self.assertEqual(rm1["draw_num"], 0)
+            self.assertEqual(rm1["contWin_num"], 1)
+            self.assertEqual(rm1["contWinMax_num"], 1)
+            self.assertEqual(rm1["goal"], 2)
+            self.assertEqual(rm1["lostGoal"], 1)
+
+            info2 = self.dispatcher.dispatch(s2, {"msgid": "CMD_GET_PLAYERINFO", "rqid": 11})
+            rm2 = unpackb(info2["rankmatch_stats"])
+            self.assertEqual(rm2["rating"], 384)
+            self.assertEqual(rm2["match_num"], 1)
+            self.assertEqual(rm2["lose_num"], 1)
+            self.assertEqual(rm2["goal"], 1)
+            self.assertEqual(rm2["lostGoal"], 2)
+
+            # Match history returned via CMD_GET_GAMERESULTS (PES 2018 sub_14197E810 schema)
+            gr = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_GAMERESULTS", "rqid": 16, "game_res_type": "ALL"})
+            self.assertEqual(gr["result"], RESULT_OK)
+            self.assertEqual(gr["rlist_num"], 1)
+            entry = unpackb(gr["rlist"][0])
+            self.assertEqual(entry["team"], [101, 103])
+            self.assertEqual(entry["pk_flag"], "NO")
+            self.assertEqual(entry["no_match"], "NO")
+            self.assertEqual(entry["match_category"], "FREE_MATCH_1VS1")
+            self.assertEqual(entry["gameend_reason"], "NORMAL_END")
+            gr_players = [unpackb(pb) for pb in entry["player"]]
+            self.assertEqual([(gp["pid"], gp["name"], gp["side"]) for gp in gr_players], [(p1, "HostFC", "HOME"), (p2, "AwayFC", "AWAY")])
+            gr_scores = [unpackb(sb) for sb in entry["score"]]
+            self.assertEqual([gs["score_1st"] for gs in gr_scores], [2, 1])
+            self.assertEqual([gs["score_pk"] for gs in gr_scores], [0, 0])
 
             # Duplicate END does not double-push; CMD_REQ_GAMEADDPOINT re-pushes verdict cleanly
             s1.pending_pushes.clear()
@@ -727,6 +771,82 @@ class TestEndToEndServers(unittest.IsolatedAsyncioTestCase):
         finally:
             self.dispatcher.cleanup_session(s1)
             self.dispatcher.cleanup_session(s2)
+
+    async def test_match_store_pk_draw_and_streak(self) -> None:
+        from pes18_server.handlers import ClientSession
+
+        acc1 = self.db.get_or_create_account("elo_user_1")
+        acc2 = self.db.get_or_create_account("elo_user_2")
+        _, p1 = self.db.create_player(acc1, "EloHome")
+        _, p2 = self.db.create_player(acc2, "EloAway")
+        assert not isinstance(p1, str) and not isinstance(p2, str)
+
+        # Match 1: RANK_MATCH PK win for home (1-1, PK 4-3)
+        st1 = self.db.record_match_result(
+            match_id="200101",
+            room_id=1,
+            home_pid=p1.pid,
+            away_pid=p2.pid,
+            home_team_id=101,
+            away_team_id=102,
+            home_score=1,
+            away_score=1,
+            home_pk=4,
+            away_pk=3,
+            winner_side="WINNER_HOME",
+            match_category="RANK_MATCH",
+        )
+        self.assertEqual(st1[p1.pid]["old_rating"], 400)
+        self.assertEqual(st1[p1.pid]["new_rating"], 416)
+        self.assertEqual(st1[p1.pid]["cont_win_num"], 1)
+
+        # Match 2: FREE_MATCH_1VS1 win #2 for home -> streak=2
+        st2 = self.db.record_match_result(
+            match_id="200102",
+            room_id=1,
+            home_pid=p1.pid,
+            away_pid=p2.pid,
+            home_team_id=101,
+            away_team_id=102,
+            home_score=3,
+            away_score=0,
+            winner_side="WINNER_HOME",
+            match_category="FREE_MATCH_1VS1",
+        )
+        self.assertEqual(st2[p1.pid]["cont_win_num"], 2)
+
+        # Match 3: Draw -> streak resets to 0, cont_win_max_num stays 2
+        self.db.record_match_result(
+            match_id="200103",
+            room_id=1,
+            home_pid=p1.pid,
+            away_pid=p2.pid,
+            home_team_id=101,
+            away_team_id=102,
+            home_score=2,
+            away_score=2,
+            winner_side="WINNER_NONE",
+            match_category="FREE_MATCH_1VS1",
+        )
+        rec1 = self.db.get_player_by_pid(p1.pid)
+        assert rec1 is not None
+        self.assertEqual(rec1.match_num, 3)
+        self.assertEqual(rec1.win_num, 2)
+        self.assertEqual(rec1.draw_num, 1)
+        self.assertEqual(rec1.cont_win_num, 0)
+        self.assertEqual(rec1.cont_win_max_num, 2)
+        self.assertEqual(rec1.goal, 6)
+        self.assertEqual(rec1.lost_goal, 3)
+
+        # CMD_GET_GAMERESULTS filtering: ALL returns 3, RANK returns 1 with pk_flag="YES"
+        s1 = ClientSession(peer="10.0.0.10:50010", account_id=acc1, current_pid=p1.pid)
+        all_res = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_GAMERESULTS", "rqid": 1, "game_res_type": "ALL"})
+        self.assertEqual(all_res["rlist_num"], 3)
+        rank_res = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_GAMERESULTS", "rqid": 2, "game_res_type": "RANK"})
+        self.assertEqual(rank_res["rlist_num"], 1)
+        pk_entry = unpackb(rank_res["rlist"][0])
+        self.assertEqual(pk_entry["pk_flag"], "YES")
+        self.assertEqual([unpackb(s)["score_pk"] for s in pk_entry["score"]], [4, 3])
 
 
 if __name__ == "__main__":

@@ -51,6 +51,31 @@ class PlayerRecord:
 
 
 @dataclass
+class MatchRecord:
+    id: int
+    match_id: str
+    room_id: int
+    played_at: int
+    home_pid: int
+    away_pid: int
+    home_name: str
+    away_name: str
+    home_team_id: int
+    away_team_id: int
+    home_score: int
+    away_score: int
+    home_pk: int
+    away_pk: int
+    winner_side: str
+    gameend_reason: str
+    match_category: str
+    home_old_rating: int
+    home_new_rating: int
+    away_old_rating: int
+    away_new_rating: int
+
+
+@dataclass
 class RoomRecord:
     room_id: int
     lobby_id: int
