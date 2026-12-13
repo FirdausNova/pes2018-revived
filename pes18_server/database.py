@@ -5,70 +5,11 @@ from __future__ import annotations
 import json
 import sqlite3
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
 
+from .models import AccountRecord, PlayerRecord, RoomRecord
 
-@dataclass
-class AccountRecord:
-    id: int
-    username: str
-    steam_id: str
-    language: str
-    psid_high: int
-    psid_low: int
-    xb1_device_id: str
-    created_at: int
-    last_login_at: int
-
-
-@dataclass
-class PlayerRecord:
-    pid: int
-    account_id: int
-    name: str
-    rating: int
-    division: int
-    point: int
-    match_num: int
-    created_at: int
-    win_num: int = 0
-    lose_num: int = 0
-    draw_num: int = 0
-    cont_win_num: int = 0
-    cont_win_max_num: int = 0
-    goal: int = 0
-    lost_goal: int = 0
-    manner: str = "AAA"
-    disconnect_rate: str = "0"
-    favorite_team: str = ""
-    favorite_player: str = ""
-    intro: str = ""
-    is_enable_mypes: int = 0
-    gp: int = 10000
-    pes_point: int = 0
-    achievement_bits: list[int] = field(default_factory=lambda: [0] * 16)
-    avatar_data: str = ""
-    avatar_data_size: int = 0
-    avatar_md5: str = ""
-
-
-@dataclass
-class RoomRecord:
-    room_id: int
-    lobby_id: int
-    owner_pid: int
-    name: str
-    match_type: str
-    max_players: int
-    password: str
-    members: list[int]
-    gameenv_bytes: bytes = b""
-    state: str = "WAITING"
-    game_no: int = 0
-    entries: dict[int, int] = field(default_factory=dict)
-    listening: set[int] = field(default_factory=set)
-    left_game: set[int] = field(default_factory=set)
+__all__ = ["AccountRecord", "PlayerRecord", "RoomRecord", "Database"]
 
 
 def _parse_achievement_bits(raw: str | None) -> list[int]:
