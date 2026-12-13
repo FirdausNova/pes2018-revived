@@ -1,0 +1,288 @@
+"""Match room lifecycle, WatchList serialization, and real-time push helpers."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from ..config import RESULT_OK
+from ..msgpack_codec import packb, unpackb
+from .session import ClientSession
+
+log = logging.getLogger("pes18.handlers")
+
+
+class RoomHandlersMixin:
+    """Room creation/join/leave, gameenv, WatchList replies, and real-time pushes.
+
+    Expects on `self` (provided by CommandDispatcher):
+      - `self.db`: Database
+      - `self._active_sessions`: dict[str, ClientSession]
+    Cross-mixin method dependencies: none.
+    Helpers consumed by MatchHandlersMixin:
+      - `_pack_room_entry`, `_pack_room_player_entry`
+      - `_push_to_pid`, `_broadcast_roomlist_update`, `_broadcast_roomplayerlist_update`
+    """
+
+    def _pack_room_entry(self, rm: Any, room_number: int) -> bytes:
+        owner = self.db.get_player_by_pid(rm.owner_pid)
+        owner_name = owner.name if owner else f"Player{rm.owner_pid}"
+        gamers = [
+            packb(
+                {
+                    "pid": m_pid,
+                    "is_room_owner": "YES" if m_pid == rm.owner_pid else "NO",
+                    "side": "HOME" if m_pid == rm.owner_pid else "AWAY",
+                    "enter_no": pos + 1,
+                    "game_no": rm.game_no,
+                }
+            )
+            for pos, m_pid in enumerate(rm.members)
+        ]
+        # Verified from real PES2018.exe CMD_SET_GAMEENV capture & sub_1419AC6E0
+        default_gameenv = {
+            "cpuLevel": "HARDEST",
+            "gametime": 10,
+            "injury": "YES",
+            "ball_type": 19,
+            "exGame": "NO",
+            "pkOnOff": "NO",
+            "substitution": 3,
+            "limitTime": "MIDDLE",
+        }
+        gameenv_bytes = getattr(rm, "gameenv_bytes", None)
+        if not isinstance(gameenv_bytes, (bytes, bytearray)) or not gameenv_bytes:
+            gameenv_bytes = packb(default_gameenv)
+        owner_pname = packb(
+            {
+                "name": owner_name,
+                "xuid_one": "",
+                "psn_user_id": packb({"account_id": rm.owner_pid, "online_id": "", "is_valid_cache": "YES"}),
+            }
+        )
+        return packb(
+            {
+                "room_id": rm.room_id,
+                "status": rm.state,
+                "game_phase": "",
+                "name": rm.name,
+                "gameenv": bytes(gameenv_bytes),
+                "gamer_num": len(gamers),
+                "gamer": gamers,
+                "is_passwd": "YES" if rm.password else "NO",
+                "max_players": rm.max_players,
+                "is_invite_limit": "NO",
+                "dlcontent": "NO",
+                "is_original_player": "NO",
+                "vs_com": "PL_VS_PL",
+                "owner_pname": owner_pname,
+                "owner_lang": "US",
+                "room_user_count": len(rm.members),
+                "is_anyplayers": "NO",
+                "is_select_gk": "NO",
+                "auto_start_num": 0,
+                "room_number": room_number,
+                "game_rating_limit": "NONE",
+            }
+        )
+
+    def _pack_room_player_entry(self, rm: Any, pos: int, m_pid: int) -> bytes:
+        p = self.db.get_player_by_pid(m_pid)
+        ntl = self.db.player_ntl_endpoints.get(m_pid, {})
+        entry: dict[str, Any] = {
+            "pid": m_pid,
+            "room_player_id": pos + 1,
+            "room_entry_no": pos + 1,
+            "game_entry_no": rm.entries.get(m_pid, 0),
+            "name": p.name if p else f"Player{m_pid}",
+            "lang": "US",
+            "is_owner": "YES" if m_pid == rm.owner_pid else "NO",
+            "side": "HOME" if m_pid == rm.owner_pid else "AWAY",
+            "ntl_nat_type": int(ntl.get("ntl_nat_type") or 0),
+            "is_quality_bad": "NO",
+            "has_guest": "NO",
+        }
+        for k in ("host_addr", "reflexive_addr", "relayed_addr"):
+            if ntl.get(k) is not None:
+                entry[k] = ntl[k]
+        return packb(entry)
+
+    def _push_to_pid(self, pid: int, msgid: str, body: dict[str, Any]) -> None:
+        for s in list(self._active_sessions.values()):
+            if s.current_pid == pid:
+                s.pending_pushes.append({"msgid": msgid, "rqid": 0, "result": RESULT_OK, **body})
+
+    def _broadcast_roomlist_update(self, lobby_id: int, list_type: str, items: list[bytes]) -> None:
+        for s in list(self._active_sessions.values()):
+            if s.extra.get("roomlist_watch_lobby") != lobby_id:
+                continue
+            s.pending_pushes.append(
+                {
+                    "msgid": "CMD_REQWATCHL_ROOMLIST",
+                    "rqid": 0,
+                    "result": RESULT_OK,
+                    "list_type": list_type,
+                    "list_num": len(items),
+                    "list_key_name": "room_id",
+                    "list_data": items,
+                }
+            )
+
+    def _broadcast_roomplayerlist_update(self, rm: Any, list_type: str, items: list[bytes], exclude_peer: str | None = None) -> None:
+        for peer, s in list(self._active_sessions.items()):
+            if peer == exclude_peer:
+                continue
+            if s.current_pid not in rm.listening:
+                continue
+            s.pending_pushes.append(
+                {
+                    "msgid": "CMD_REQWATCHL_ROOMPLAYERLIST_NTL",
+                    "rqid": 0,
+                    "result": RESULT_OK,
+                    "list_type": list_type,
+                    "list_num": len(items),
+                    "list_key_name": "pid",
+                    "list_data": items,
+                }
+            )
+
+    def _cmd_reqwatchl_roomlist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified response schema in sub_1419AC6E0
+        lobby_id = int(req.get("lobby_id") or session.current_lobby_id or 1)
+        session.extra["roomlist_watch_lobby"] = lobby_id
+        session.extra["roomlist_watch_rqid"] = int(req.get("rqid") or 0)
+        rooms = self.db.get_rooms_in_lobby(lobby_id)
+        list_data = [self._pack_room_entry(rm, idx) for idx, rm in enumerate(rooms, 1)]
+        log.info("[%s] CMD_REQWATCHL_ROOMLIST lobby_id=%d req_keys=%s -> %d room(s)", session.peer, lobby_id, list(req.keys()), len(list_data))
+        return {
+            "list_type": "ADD",
+            "list_num": len(list_data),
+            "list_key_name": "room_id",
+            "list_data": list_data,
+        }
+
+    def _cmd_createjoin_room(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        lobby_id = session.current_lobby_id or 1
+        pid = session.current_pid or 0
+        room = self.db.create_room(
+            lobby_id=lobby_id,
+            owner_pid=pid,
+            name=str(req.get("name", "Match Room")),
+            match_type=str(req.get("match_type", "PL_VS_PL")),
+            max_players=int(req.get("max_players", 2)),
+            password=str(req.get("password", "")),
+        )
+        safe_req = {k: ("***" if k == "password" and v else v) for k, v in req.items() if k not in ("msgid", "rqid", "svrtype", "client")}
+        log.info("[%s] Created room_id=%d name=%r lobby_id=%d owner_pid=%d params=%s", session.peer, room.room_id, room.name, lobby_id, pid, safe_req)
+        rooms = self.db.get_rooms_in_lobby(lobby_id)
+        self._broadcast_roomlist_update(lobby_id, "ADD", [self._pack_room_entry(room, len(rooms))])
+        return {"room_id": room.room_id}
+
+    def _cmd_set_gameenv(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        gameenv = req.get("game_env") or req.get("gameenv")
+        rm = self.db.get_room_for_player(session.current_pid) if session.current_pid is not None else None
+        if isinstance(gameenv, (bytes, bytearray)):
+            try:
+                decoded = unpackb(bytes(gameenv))
+                log.info("[%s] CMD_SET_GAMEENV room_id=%s decoded=%s", session.peer, rm.room_id if rm else 0, decoded)
+            except Exception:
+                log.info("[%s] CMD_SET_GAMEENV room_id=%s raw_len=%d", session.peer, rm.room_id if rm else 0, len(gameenv))
+            if rm is not None:
+                rm.gameenv_bytes = bytes(gameenv)
+                rooms = self.db.get_rooms_in_lobby(rm.lobby_id)
+                idx = next((i for i, r in enumerate(rooms, 1) if r.room_id == rm.room_id), 1)
+                self._broadcast_roomlist_update(rm.lobby_id, "UPDATE", [self._pack_room_entry(rm, idx)])
+        else:
+            log.info("[%s] CMD_SET_GAMEENV room_id=%s keys=%s", session.peer, rm.room_id if rm else 0, list(req.keys()))
+        return {}
+
+    def _cmd_join_room_ntl(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified response schema in sub_141A34020
+        room_id = int(req.get("room_id", 0))
+        password = str(req.get("password", ""))
+        pid = session.current_pid or 0
+        ok, code = self.db.join_room(room_id, pid, password)
+        if not ok:
+            return {"result": code}
+        rm = self.db.get_room_by_id(room_id)
+        if rm is not None:
+            rooms = self.db.get_rooms_in_lobby(rm.lobby_id)
+            idx = next((i for i, r in enumerate(rooms, 1) if r.room_id == rm.room_id), 1)
+            self._broadcast_roomlist_update(rm.lobby_id, "UPDATE", [self._pack_room_entry(rm, idx)])
+            all_players = [self._pack_room_player_entry(rm, i, m) for i, m in enumerate(rm.members)]
+            self._broadcast_roomplayerlist_update(rm, "UPDATE", all_players, exclude_peer=session.peer)
+        owner = self.db.get_player_by_pid(rm.owner_pid) if rm else None
+        owner_ntl = self.db.player_ntl_endpoints.get(rm.owner_pid, {}) if rm else {}
+        owner_obj: dict[str, Any] = {
+            "pid": rm.owner_pid if rm else 0,
+            "name": owner.name if owner else "",
+            "ntl_nat_type": int(owner_ntl.get("ntl_nat_type") or 0),
+        }
+        for k in ("host_addr", "reflexive_addr", "relayed_addr"):
+            if owner_ntl.get(k) is not None:
+                owner_obj[k] = owner_ntl[k]
+        return {
+            "result": code,
+            "room_owner": packb(owner_obj),
+            "room_stat": rm.state if rm else "WAITING",
+        }
+
+    def _cmd_leave_room(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        session.extra.pop("playerlist_watch_room", None)
+        session.extra.pop("playerlist_watch_rqid", None)
+        if session.current_pid is not None:
+            pid = session.current_pid
+            rm_before = self.db.get_room_for_player(pid)
+            if rm_before is not None:
+                rm_before.entries.pop(pid, None)
+                rm_before.listening.discard(pid)
+                rm_before.left_game.discard(pid)
+            self.db.leave_room(pid)
+            if rm_before is not None:
+                rm_after = self.db.get_room_by_id(rm_before.room_id)
+                if rm_after is None:
+                    self._broadcast_roomlist_update(rm_before.lobby_id, "DEL", [packb({"room_id": rm_before.room_id})])
+                else:
+                    rooms = self.db.get_rooms_in_lobby(rm_after.lobby_id)
+                    idx = next((i for i, r in enumerate(rooms, 1) if r.room_id == rm_after.room_id), 1)
+                    self._broadcast_roomlist_update(rm_after.lobby_id, "UPDATE", [self._pack_room_entry(rm_after, idx)])
+                    self._broadcast_roomplayerlist_update(rm_after, "DEL", [packb({"pid": pid})], exclude_peer=session.peer)
+        return {}
+
+    def _cmd_reqwatchl_roomplayerlist_ntl(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified response schema in sub_1419BED00: pid & ntl_nat_type are ints
+        room_id = int(req.get("room_id") or 0)
+        rm = self.db.get_room_by_id(room_id) if room_id > 0 else None
+        if rm is None and session.current_pid is not None:
+            rm = self.db.get_room_for_player(session.current_pid)
+        if rm is not None:
+            session.extra["playerlist_watch_room"] = rm.room_id
+            session.extra["playerlist_watch_rqid"] = int(req.get("rqid") or 0)
+        list_data = [self._pack_room_player_entry(rm, pos, m_pid) for pos, m_pid in enumerate(rm.members)] if rm is not None else []
+        log.info(
+            "[%s] CMD_REQWATCHL_ROOMPLAYERLIST_NTL room_id=%s req_keys=%s -> %d player(s)",
+            session.peer,
+            rm.room_id if rm else 0,
+            list(req.keys()),
+            len(list_data),
+        )
+        return {
+            "list_type": "ADD",
+            "list_num": len(list_data),
+            "list_key_name": "pid",
+            "list_data": list_data,
+        }
+
+    def _cmd_watch_roomstate(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified response schema in sub_141988760
+        rm = self.db.get_room_for_player(session.current_pid) if session.current_pid is not None else None
+        return {
+            "event": "NONE",
+            "owner_pid": rm.owner_pid if rm else (session.current_pid or 0),
+            "state": rm.state if rm else "WAITING",
+            "password": rm.password if rm else "",
+        }
+
+    def _cmd_set_room_option(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified response schema in sub_1419494E0 (expects only msgid, rqid, result)
+        return {}
