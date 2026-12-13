@@ -37,9 +37,9 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from .config import RESULT_OK, ServerConfig
-from .database import Database, PlayerRecord
-from .msgpack_codec import packb, unpackb
+from ..config import RESULT_OK, ServerConfig
+from ..database import Database, PlayerRecord
+from ..msgpack_codec import packb, unpackb
 
 log = logging.getLogger("pes18.handlers")
 
