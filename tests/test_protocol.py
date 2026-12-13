@@ -258,7 +258,7 @@ class TestEndToEndServers(unittest.IsolatedAsyncioTestCase):
 
             resp, seq = await self._rpc(reader, writer, seq, {"msgid": "CMD_REQWATCHL_ROOMLIST", "rqid": 91, "svrtype": "P2PMATCH", "client": "WIN", "lobby_id": 1})
             self.assertEqual(resp["result"], RESULT_OK)
-            self.assertEqual(resp["list_type"], "RELOAD")
+            self.assertEqual(resp["list_type"], "ADD")
             self.assertEqual(resp["list_num"], 1)
             room_entry = unpackb(resp["list_data"][0])
             self.assertEqual(room_entry["room_id"], room_id)
@@ -896,9 +896,14 @@ class TestEndToEndServers(unittest.IsolatedAsyncioTestCase):
             self.dispatcher.dispatch(s3, {"msgid": "CMD_JOIN_LOBBY", "rqid": 4, "lobby_id": 1})
             self.dispatcher.dispatch(s3, {"msgid": "CMD_JOIN_BLOCK", "rqid": 5, "block_id": 1})
 
-            # s1 & s2 in room; s3 stays outside in block 1
+            # s1 creates room FIRST, then s2 joins lobby afterwards -> s2 must see s1's room via list_type="ADD"
             room_id = self.dispatcher.dispatch(s1, {"msgid": "CMD_CREATEJOIN_ROOM", "rqid": 6, "name": "ChatRoom", "max_players": 2})["room_id"]
-            self.dispatcher.dispatch(s2, {"msgid": "CMD_JOIN_ROOM_NTL", "rqid": 6, "room_id": room_id, "password": ""})
+            rl2 = self.dispatcher.dispatch(s2, {"msgid": "CMD_REQWATCHL_ROOMLIST", "rqid": 6, "lobby_id": 1})
+            self.assertEqual(rl2["list_type"], "ADD")
+            self.assertEqual(rl2["list_num"], 1)
+            self.assertEqual(unpackb(rl2["list_data"][0])["room_id"], room_id)
+            self.assertEqual(unpackb(rl2["list_data"][0])["name"], "ChatRoom")
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_JOIN_ROOM_NTL", "rqid": 7, "room_id": room_id, "password": ""})
             for s in (s1, s2, s3):
                 s.pending_pushes.clear()
 

@@ -147,7 +147,8 @@ class RoomHandlersMixin:
             )
 
     def _cmd_reqwatchl_roomlist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified response schema in sub_1419AC6E0
+        # Verified response schema in sub_1419AC6E0 & WatchList merger sub_140F67CE0:
+        # PES2018.exe ONLY accepts list_type in ("ADD", "UPDATE", "DEL"); "RELOAD" does not exist in PES 2018.
         lobby_id = int(req.get("lobby_id") or session.current_lobby_id or 1)
         session.extra["roomlist_watch_lobby"] = lobby_id
         session.extra["roomlist_watch_rqid"] = int(req.get("rqid") or 0)
@@ -155,7 +156,7 @@ class RoomHandlersMixin:
         list_data = [self._pack_room_entry(rm, idx) for idx, rm in enumerate(rooms, 1)]
         log.info("[%s] CMD_REQWATCHL_ROOMLIST lobby_id=%d req_keys=%s -> %d room(s)", session.peer, lobby_id, list(req.keys()), len(list_data))
         return {
-            "list_type": "RELOAD",
+            "list_type": "ADD",
             "list_num": len(list_data),
             "list_key_name": "room_id",
             "list_data": list_data,
