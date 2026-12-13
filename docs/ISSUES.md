@@ -10,10 +10,6 @@ Active and resolved issues tracked during reverse engineering and live testing.
 - **Status**: Open (Medium Priority).
 - **Details**: PES 2018's default loading timeout (~60s) disconnects slower clients with `GNCX331` during `GAMELOAD`. Verify `CMD_GET_SERVER_ENV` timeout fields in `PES2018.exe` to allow longer `load_timeout` values.
 
-### [OPEN-04] Room Text Chat not echoed (`CMD_SEND_TEXTCHAT`)
-- **Status**: Open (Low Priority).
-- **Details**: Currently mapped to `_cmd_noop_ok`, so chat messages do not appear in the room (the client relies on the server echoing `CMD_WATCH_TEXTCHAT`).
-
 ### [OPEN-05] `CMD_GET_GAME_TEAM_LIST` returns empty `NOERR`
 - **Status**: Open (Low Priority for Friendly Match Lobby; Required for Quick Match / Online Divisions).
 - **Details**: Friendly Match Lobby works without it, but Quick Match requires the server to provide selectable club entries (`team_id`, `team_class`, `division_point`).
@@ -66,3 +62,6 @@ Active and resolved issues tracked during reverse engineering and live testing.
 
 ### [FIXED-12] Unhandled warnings for store, playtime, and relay quality-check commands (was `OPEN-06`)
 - **Resolution**: Verified exact `PES2018.exe` response decoders for `CMD_GET_STORE_PRODUCT_LIST` (`sub_141B04040`), `CMD_GET_STORE_TRANSACTION_STATE` (`sub_141B05950`), `CMD_GET_GAMERELAY_QUALITYCHECKLIST` (`sub_141A1D260`), and `CMD_SET_GAMEPLAYER_PLAYTIME` (`0x142597cc8`), and registered dedicated handlers in `CommandDispatcher`. **Verified via Unit Tests.**
+
+### [FIXED-13] Room & Block Text Chat not echoed (was `OPEN-04`)
+- **Resolution**: Verified `CMD_SEND_TEXTCHAT` encoder (`sub_141953600`), `CMD_WATCH_TEXTCHAT` push decoder (`sub_141999A00`), and `list_flg` enum (`NOTHING` / `CHAT_SEND` / `CHAT_BAN` at `sub_1402B4D70`) in `PES2018.exe`, and implemented `_cmd_send_textchat` in `room.py` relaying `CMD_WATCH_TEXTCHAT (rqid=0)` to room/team/block members (including sender echo). **Verified via Unit Tests.**

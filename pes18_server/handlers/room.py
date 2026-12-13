@@ -305,3 +305,71 @@ class RoomHandlersMixin:
     def _cmd_set_room_option(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified response schema in sub_1419494E0 (expects only msgid, rqid, result)
         return {}
+
+    def _cmd_send_textchat(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified request encoder in sub_141953600 (channel, statement, list_flg, list_pid)
+        # Verified push decoder in sub_141999A00 (channel, from_pid, name, statement)
+        # Verified list_flg enum in sub_1402B4D70 (NOTHING, CHAT_SEND, CHAT_BAN)
+        pid = session.current_pid or 0
+        channel = str(req.get("channel") or "ROOM")
+        statement = str(req.get("statement") or "")[:200]
+        if not statement.strip() or pid <= 0:
+            return {}
+
+        if channel == "BLOCK":
+            lobby_id = session.current_lobby_id
+            block_id = session.extra.get("block_id")
+            targets = {
+                s.current_pid
+                for s in self._active_sessions.values()
+                if s.current_pid is not None
+                and s.current_lobby_id == lobby_id
+                and (block_id is None or s.extra.get("block_id") == block_id)
+            }
+            targets.add(pid)
+        else:
+            rm = self.db.get_room_for_player(pid)
+            if rm is None:
+                targets = {pid}
+            elif channel == "TEAM":
+                sender_is_owner = pid == rm.owner_pid
+                targets = {m for m in rm.members if (m == rm.owner_pid) == sender_is_owner}
+                targets.add(pid)
+            else:
+                targets = set(rm.members) | {pid}
+
+        list_flg = str(req.get("list_flg") or "NOTHING").upper()
+        raw_list = req.get("list_pid")
+        listed: set[int] = set()
+        if isinstance(raw_list, (list, tuple)):
+            for item in raw_list:
+                if isinstance(item, int):
+                    listed.add(item)
+                elif isinstance(item, str) and item.isdigit():
+                    listed.add(int(item))
+        if list_flg == "CHAT_SEND" and listed:
+            targets = (targets & listed) | {pid}
+        elif list_flg == "CHAT_BAN" and listed:
+            targets = (targets - listed) | {pid}
+
+        sender = self.db.get_player_by_pid(pid)
+        sender_name = sender.name if sender else f"Player{pid}"
+        body = {
+            "channel": channel,
+            "from_pid": pid,
+            "name": sender_name,
+            "statement": statement,
+        }
+        for target_pid in sorted(targets):
+            self._push_to_pid(target_pid, "CMD_WATCH_TEXTCHAT", body)
+        log.info(
+            "[%s] CMD_SEND_TEXTCHAT channel=%s from_pid=%d (%s) list_flg=%s -> targets=%s msg=%r",
+            session.peer,
+            channel,
+            pid,
+            sender_name,
+            list_flg,
+            sorted(targets),
+            statement,
+        )
+        return {}

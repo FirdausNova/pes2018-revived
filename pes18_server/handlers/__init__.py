@@ -97,7 +97,7 @@ class CommandDispatcher(
             "CMD_WATCH_ROOMSTATE": self._cmd_watch_roomstate,
             "CMD_SET_ROOM_OPTION": self._cmd_set_room_option,
             "CMD_SET_GAMEENV": self._cmd_set_gameenv,
-            "CMD_SEND_TEXTCHAT": self._cmd_noop_ok,
+            "CMD_SEND_TEXTCHAT": self._cmd_send_textchat,
             "CMD_WATCH_TEXTCHAT": self._cmd_noop_ok,
             "CMD_SEND_SYSTEM_NOTICE": self._cmd_send_system_notice,
             "CMD_WATCH_SYSTEM_NOTICE": self._cmd_noop_ok,

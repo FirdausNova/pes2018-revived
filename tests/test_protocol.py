@@ -869,6 +869,95 @@ class TestEndToEndServers(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(pk_entry["pk_flag"], "YES")
         self.assertEqual([unpackb(s)["score_pk"] for s in pk_entry["score"]], [4, 3])
 
+    async def test_room_and_block_textchat_relay(self) -> None:
+        from pes18_server.handlers import ClientSession
+
+        s1 = ClientSession(peer="10.0.1.1:50001")
+        s2 = ClientSession(peer="10.0.1.2:50002")
+        s3 = ClientSession(peer="10.0.1.3:50003")
+        for s in (s1, s2, s3):
+            self.dispatcher._active_sessions[s.peer] = s
+        try:
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_LOGIN", "rqid": 1, "username": "chat_u1"})
+            p1 = self.dispatcher.dispatch(s1, {"msgid": "CMD_CREATE_PLAYER", "rqid": 2, "name": "ChatHost"})["pid"]
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_SET_CURRENTPLAYER", "rqid": 3, "name": "ChatHost"})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_JOIN_LOBBY", "rqid": 4, "lobby_id": 1})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_JOIN_BLOCK", "rqid": 5, "block_id": 1})
+
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_LOGIN", "rqid": 1, "username": "chat_u2"})
+            p2 = self.dispatcher.dispatch(s2, {"msgid": "CMD_CREATE_PLAYER", "rqid": 2, "name": "ChatGuest"})["pid"]
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_SET_CURRENTPLAYER", "rqid": 3, "name": "ChatGuest"})
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_JOIN_LOBBY", "rqid": 4, "lobby_id": 1})
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_JOIN_BLOCK", "rqid": 5, "block_id": 1})
+
+            self.dispatcher.dispatch(s3, {"msgid": "CMD_LOGIN", "rqid": 1, "username": "chat_u3"})
+            p3 = self.dispatcher.dispatch(s3, {"msgid": "CMD_CREATE_PLAYER", "rqid": 2, "name": "ChatLobby"})["pid"]
+            self.dispatcher.dispatch(s3, {"msgid": "CMD_SET_CURRENTPLAYER", "rqid": 3, "name": "ChatLobby"})
+            self.dispatcher.dispatch(s3, {"msgid": "CMD_JOIN_LOBBY", "rqid": 4, "lobby_id": 1})
+            self.dispatcher.dispatch(s3, {"msgid": "CMD_JOIN_BLOCK", "rqid": 5, "block_id": 1})
+
+            # s1 & s2 in room; s3 stays outside in block 1
+            room_id = self.dispatcher.dispatch(s1, {"msgid": "CMD_CREATEJOIN_ROOM", "rqid": 6, "name": "ChatRoom", "max_players": 2})["room_id"]
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_JOIN_ROOM_NTL", "rqid": 6, "room_id": room_id, "password": ""})
+            for s in (s1, s2, s3):
+                s.pending_pushes.clear()
+
+            # 1. ROOM chat -> echoed to sender s1 and opponent s2, NOT s3
+            r = self.dispatcher.dispatch(
+                s1,
+                {"msgid": "CMD_SEND_TEXTCHAT", "rqid": 7, "channel": "ROOM", "statement": "gg glhf!", "list_flg": "NOTHING", "list_pid": []},
+            )
+            self.assertEqual(r["result"], RESULT_OK)
+            self.assertEqual(len(s1.pending_pushes), 1)
+            self.assertEqual(len(s2.pending_pushes), 1)
+            self.assertEqual(s3.pending_pushes, [])
+            msg = s2.pending_pushes[0]
+            self.assertEqual(msg["msgid"], "CMD_WATCH_TEXTCHAT")
+            self.assertEqual(msg["rqid"], 0)
+            self.assertEqual(msg["channel"], "ROOM")
+            self.assertEqual(msg["from_pid"], p1)
+            self.assertEqual(msg["name"], "ChatHost")
+            self.assertEqual(msg["statement"], "gg glhf!")
+
+            # 2. CHAT_BAN excludes p2, still echoes to sender p1
+            for s in (s1, s2, s3):
+                s.pending_pushes.clear()
+            self.dispatcher.dispatch(
+                s1,
+                {"msgid": "CMD_SEND_TEXTCHAT", "rqid": 8, "channel": "ROOM", "statement": "muted check", "list_flg": "CHAT_BAN", "list_pid": [p2]},
+            )
+            self.assertEqual(len(s1.pending_pushes), 1)
+            self.assertEqual(s2.pending_pushes, [])
+
+            # 3. BLOCK chat reaches s1, s2, and s3; CHAT_SEND filters to p3 (+ sender p1)
+            for s in (s1, s2, s3):
+                s.pending_pushes.clear()
+            self.dispatcher.dispatch(
+                s1,
+                {"msgid": "CMD_SEND_TEXTCHAT", "rqid": 9, "channel": "BLOCK", "statement": "hello block", "list_flg": "NOTHING", "list_pid": []},
+            )
+            self.assertEqual((len(s1.pending_pushes), len(s2.pending_pushes), len(s3.pending_pushes)), (1, 1, 1))
+
+            for s in (s1, s2, s3):
+                s.pending_pushes.clear()
+            self.dispatcher.dispatch(
+                s1,
+                {"msgid": "CMD_SEND_TEXTCHAT", "rqid": 10, "channel": "BLOCK", "statement": "whisper", "list_flg": "CHAT_SEND", "list_pid": [p3]},
+            )
+            self.assertEqual((len(s1.pending_pushes), len(s2.pending_pushes), len(s3.pending_pushes)), (1, 0, 1))
+
+            # 4. Whitespace-only message does not push
+            for s in (s1, s2, s3):
+                s.pending_pushes.clear()
+            self.dispatcher.dispatch(
+                s1,
+                {"msgid": "CMD_SEND_TEXTCHAT", "rqid": 11, "channel": "ROOM", "statement": "   ", "list_flg": "NOTHING", "list_pid": []},
+            )
+            self.assertEqual((s1.pending_pushes, s2.pending_pushes, s3.pending_pushes), ([], [], []))
+        finally:
+            for s in (s1, s2, s3):
+                self.dispatcher.cleanup_session(s)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

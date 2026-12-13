@@ -44,7 +44,7 @@ pes18_revived/
 │       ├── room.py               # Match rooms, WatchList serialization & real-time pushes
 │       └── match.py              # P2P notices, NTL endpoints, Start Match, Elo verdicts & results
 ├── tests/
-│   └── test_protocol.py          # Unit, route smoke & end-to-end protocol tests (13/13 passing)
+│   └── test_protocol.py          # Unit, route smoke & end-to-end protocol tests (14/14 passing)
 ├── tools/
 │   └── bot_opponent.py           # Test bot client for lobby/room verification
 └── docs/
