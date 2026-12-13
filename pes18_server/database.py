@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 from .models import AccountRecord, PlayerRecord, RoomRecord
+from .room_store import RoomStoreMixin
 
 __all__ = ["AccountRecord", "PlayerRecord", "RoomRecord", "Database"]
 
@@ -24,17 +25,19 @@ def _parse_achievement_bits(raw: str | None) -> list[int]:
     return [0] * 16
 
 
-class Database:
+class Database(RoomStoreMixin):
+    """SQLite persistence for accounts & players (plus transient RoomStoreMixin).
+
+    Note: When adding future domains (match history, MyClub, competitions),
+    split SQLite repositories into dedicated modules (e.g. accounts.py, players.py).
+    """
+
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
         self._conn = sqlite3.connect(self.path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._init_schema()
-        # In-memory transient state for active lobbies and rooms
-        self.lobby_members: dict[int, set[int]] = {}
-        self.rooms: dict[int, RoomRecord] = {}
-        self.player_ntl_endpoints: dict[int, dict[str, object]] = {}
-        self._next_room_id = 1
+        self._init_room_store()
 
     def _ensure_columns(self, table: str, columns: dict[str, str]) -> None:
         existing = {
@@ -433,79 +436,3 @@ class Database:
             (avatar_data, int(avatar_data_size), avatar_md5, pid),
         )
         self._conn.commit()
-
-    # --- Lobbies & Rooms ---
-
-    def join_lobby(self, lobby_id: int, pid: int) -> None:
-        self.leave_all_lobbies(pid)
-        self.lobby_members.setdefault(lobby_id, set()).add(pid)
-
-    def leave_all_lobbies(self, pid: int) -> None:
-        for members in self.lobby_members.values():
-            members.discard(pid)
-
-    def lobby_player_count(self, lobby_id: int) -> int:
-        return len(self.lobby_members.get(lobby_id, set()))
-
-    def create_room(
-        self,
-        lobby_id: int,
-        owner_pid: int,
-        name: str,
-        match_type: str = "PL_VS_PL",
-        max_players: int = 2,
-        password: str = "",
-    ) -> RoomRecord:
-        self.leave_room(owner_pid)
-        rid = self._next_room_id
-        self._next_room_id += 1
-        room = RoomRecord(
-            room_id=rid,
-            lobby_id=lobby_id,
-            owner_pid=owner_pid,
-            name=name or f"Room {rid}",
-            match_type=match_type,
-            max_players=max(2, min(max_players, 22)),
-            password=password,
-            members=[owner_pid],
-        )
-        self.rooms[rid] = room
-        return room
-
-    def join_room(self, room_id: int, pid: int, password: str = "") -> tuple[bool, str]:
-        room = self.rooms.get(room_id)
-        if not room:
-            return False, "ERR_ROOMNOTEXIST"
-        if room.password and room.password != password:
-            return False, "ERR_INVALID_PASSWORD"
-        if pid in room.members:
-            return True, "NOERR"
-        if len(room.members) >= room.max_players:
-            return False, "ERR_ROOMISFULL"
-        self.leave_room(pid)
-        room.members.append(pid)
-        return True, "NOERR"
-
-    def leave_room(self, pid: int) -> None:
-        empty: list[int] = []
-        for rid, room in self.rooms.items():
-            if pid in room.members:
-                room.members.remove(pid)
-                if not room.members:
-                    empty.append(rid)
-                elif room.owner_pid == pid:
-                    room.owner_pid = room.members[0]
-        for rid in empty:
-            self.rooms.pop(rid, None)
-
-    def get_room_for_player(self, pid: int) -> RoomRecord | None:
-        for room in self.rooms.values():
-            if pid in room.members:
-                return room
-        return None
-
-    def get_rooms_in_lobby(self, lobby_id: int) -> list[RoomRecord]:
-        return [r for r in self.rooms.values() if r.lobby_id == lobby_id]
-
-    def get_room_by_id(self, room_id: int) -> RoomRecord | None:
-        return self.rooms.get(room_id)
