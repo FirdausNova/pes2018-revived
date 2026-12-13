@@ -615,7 +615,7 @@ class TestEndToEndServers(unittest.IsolatedAsyncioTestCase):
 
     async def test_dispatcher_routes_smoke(self) -> None:
         routes = self.dispatcher._routes
-        self.assertEqual(len(routes), 80)
+        self.assertEqual(len(routes), 82)
         for msgid, handler in routes.items():
             self.assertTrue(msgid.startswith("CMD_"), f"Unexpected route key: {msgid}")
             self.assertTrue(callable(handler), f"Handler for {msgid} is not callable")
@@ -632,9 +632,89 @@ class TestEndToEndServers(unittest.IsolatedAsyncioTestCase):
             "CMD_SEND_SYSTEM_NOTICE",
             "CMD_GET_PLAYER_PARAMETERLIST",
             "CMD_GET_MATCHID",
+            "CMD_ADD_SCORE",
+            "CMD_ADD_FOUL",
+            "CMD_REQ_GAMEADDPOINT",
             "CMD_DISCONNECT",
         ):
             self.assertIn(required, routes)
+
+    async def test_match_score_foul_and_verdict_push(self) -> None:
+        from pes18_server.handlers import ClientSession
+
+        s1 = ClientSession(peer="10.0.0.1:50001")
+        s2 = ClientSession(peer="10.0.0.2:50002")
+        self.dispatcher._active_sessions[s1.peer] = s1
+        self.dispatcher._active_sessions[s2.peer] = s2
+        try:
+            # Login & create two players
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_LOGIN", "rqid": 1, "username": "host_user"})
+            p1 = self.dispatcher.dispatch(s1, {"msgid": "CMD_CREATE_PLAYER", "rqid": 2, "name": "HostFC"})["pid"]
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_SET_CURRENTPLAYER", "rqid": 3, "name": "HostFC"})
+
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_LOGIN", "rqid": 1, "username": "away_user"})
+            p2 = self.dispatcher.dispatch(s2, {"msgid": "CMD_CREATE_PLAYER", "rqid": 2, "name": "AwayFC"})["pid"]
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_SET_CURRENTPLAYER", "rqid": 3, "name": "AwayFC"})
+
+            # Create room, join, start match
+            room_id = self.dispatcher.dispatch(s1, {"msgid": "CMD_CREATEJOIN_ROOM", "rqid": 4, "name": "VerdictRoom", "max_players": 2})["room_id"]
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_JOIN_ROOM_NTL", "rqid": 4, "room_id": room_id, "password": ""})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_ENTRY_GAME", "rqid": 5, "entry": "TRUE"})
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_ENTRY_GAME", "rqid": 5, "entry": "TRUE"})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_SET_GAMEMEMBER", "rqid": 6})
+            s1.pending_pushes.clear()
+            s2.pending_pushes.clear()
+
+            # Teams + in-match goals (reported by both peers with identical gtimer -> deduped) + foul
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_SET_GAMETEAM", "rqid": 7, "home_team_id": 101, "away_team_id": 103})
+            r_foul = self.dispatcher.dispatch(s1, {"msgid": "CMD_ADD_FOUL", "rqid": 8, "card_side": "HOME", "card_kind": "YELLOW", "gtimer": 1200})
+            self.assertEqual(r_foul["result"], RESULT_OK)
+
+            for s, rqid in ((s1, 9), (s2, 7)):
+                r_sc = self.dispatcher.dispatch(s, {"msgid": "CMD_ADD_SCORE", "rqid": rqid, "goal_side": "HOME", "goal_player_pid": p1, "gtimer": 2500})
+                self.assertEqual(r_sc["result"], RESULT_OK)
+            for s, rqid in ((s1, 10), (s2, 8)):
+                self.dispatcher.dispatch(s, {"msgid": "CMD_ADD_SCORE", "rqid": rqid, "goal_side": "HOME", "goal_player_pid": p1, "gtimer": 4100})
+            for s, rqid in ((s1, 11), (s2, 9)):
+                self.dispatcher.dispatch(s, {"msgid": "CMD_ADD_SCORE", "rqid": rqid, "goal_side": "AWAY", "goal_player_pid": p2, "gtimer": 6200})
+
+            rm = self.db.get_room_by_id(room_id)
+            self.assertIsNotNone(rm)
+            self.assertEqual(len(rm.goals), 3)
+
+            # First peer reaches END -> no verdict yet
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_CHANGE_GAMEPHASE", "rqid": 12, "phase": "END", "gtimer": 18000})
+            self.assertEqual(s1.pending_pushes, [])
+            self.assertEqual(s2.pending_pushes, [])
+
+            # Second peer reaches END -> verdict pushed once to both peers
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_CHANGE_GAMEPHASE", "rqid": 10, "phase": "END", "gtimer": 18000})
+            self.assertEqual(len(s1.pending_pushes), 1)
+            self.assertEqual(len(s2.pending_pushes), 1)
+            v = s1.pending_pushes[0]
+            self.assertEqual(v["msgid"], "CMD_WATCH_GAMEADDPOINT")
+            self.assertEqual(v["rqid"], 0)
+            self.assertEqual(v["result"], RESULT_OK)
+            self.assertEqual(v["winner_side"], "WINNER_HOME")
+            self.assertEqual(v["gameend_reason"], "NORMAL_END")
+            self.assertEqual(v["player_count"], 2)
+            p_entries = [unpackb(b) for b in v["player_list"]]
+            self.assertEqual([e["pid"] for e in p_entries], [p1, p2])
+            self.assertEqual([e["side"] for e in p_entries], ["HOME", "AWAY"])
+            self.assertEqual([e["team_id"] for e in p_entries], [101, 103])
+            self.assertEqual(unpackb(p_entries[0]["pes_pname"])["name"], "HostFC")
+
+            # Duplicate END does not double-push; CMD_REQ_GAMEADDPOINT re-pushes verdict cleanly
+            s1.pending_pushes.clear()
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_CHANGE_GAMEPHASE", "rqid": 13, "phase": "END", "gtimer": 18001})
+            self.assertEqual(s1.pending_pushes, [])
+            r_req = self.dispatcher.dispatch(s1, {"msgid": "CMD_REQ_GAMEADDPOINT", "rqid": 14})
+            self.assertEqual(r_req["result"], RESULT_OK)
+            self.assertEqual(len(s1.pending_pushes), 1)
+            self.assertEqual(s1.pending_pushes[0]["msgid"], "CMD_WATCH_GAMEADDPOINT")
+        finally:
+            self.dispatcher.cleanup_session(s1)
+            self.dispatcher.cleanup_session(s2)
 
 
 if __name__ == "__main__":

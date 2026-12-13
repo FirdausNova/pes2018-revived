@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 
 @dataclass
@@ -65,3 +66,20 @@ class RoomRecord:
     entries: dict[int, int] = field(default_factory=dict)
     listening: set[int] = field(default_factory=set)
     left_game: set[int] = field(default_factory=set)
+    phases: dict[int, str] = field(default_factory=dict)
+    teams: dict[int, int] = field(default_factory=dict)
+    goals: set[tuple[int, str]] = field(default_factory=set)
+    pk_goals: set[tuple[int, str]] = field(default_factory=set)
+    shootout_gtimer: int | None = None
+    verdict_pushed: bool = False
+    verdict_body: dict[str, Any] | None = None
+
+    def reset_match_state(self) -> None:
+        self.left_game.clear()
+        self.phases.clear()
+        self.teams.clear()
+        self.goals.clear()
+        self.pk_goals.clear()
+        self.shootout_gtimer = None
+        self.verdict_pushed = False
+        self.verdict_body = None

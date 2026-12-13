@@ -68,7 +68,7 @@ class MatchHandlersMixin:
             taken = set(rm.entries.values())
             rm.entries[rm.owner_pid] = next(n for n in range(1, len(taken) + 2) if n not in taken)
         rm.state = "SETENV"
-        rm.left_game.clear()
+        rm.reset_match_state()
         gameenv_bytes = rm.gameenv_bytes or packb(
             {
                 "cpuLevel": "HARDEST",
@@ -103,7 +103,7 @@ class MatchHandlersMixin:
         if rm.state != "WAITING" and rm.left_game >= set(rm.members):
             rm.state = "WAITING"
             rm.entries.clear()
-            rm.left_game.clear()
+            rm.reset_match_state()
             rm.game_no += 1
             for m in rm.members:
                 self._push_to_pid(
@@ -185,23 +185,153 @@ class MatchHandlersMixin:
         )
         return {"param_playerlist": [""] * pcount}
 
+    def _build_verdict(self, rm: Any) -> dict[str, Any]:
+        # Verified push schema in PES2018.exe sub_141A6B050 (CMD_WATCH_GAMEADDPOINT)
+        home_goals = sum(1 for _, s in rm.goals if s == "HOME")
+        away_goals = sum(1 for _, s in rm.goals if s == "AWAY")
+        if home_goals == away_goals and rm.pk_goals:
+            pk_home = sum(1 for _, s in rm.pk_goals if s == "HOME")
+            pk_away = sum(1 for _, s in rm.pk_goals if s == "AWAY")
+            winner_side = "WINNER_HOME" if pk_home > pk_away else ("WINNER_AWAY" if pk_away > pk_home else "WINNER_NONE")
+        else:
+            winner_side = (
+                "WINNER_HOME" if home_goals > away_goals else ("WINNER_AWAY" if away_goals > home_goals else "WINNER_NONE")
+            )
+        player_list: list[bytes] = []
+        for m_pid in rm.members:
+            p = self.db.get_player_by_pid(m_pid)
+            name = p.name if p else f"Player{m_pid}"
+            rating = int(p.rating) if p else 400
+            cont_win = int(p.cont_win_num) if p else 0
+            side = "HOME" if m_pid == rm.owner_pid else "AWAY"
+            pes_pname = packb(
+                {
+                    "name": name,
+                    "xuid_one": "",
+                    "psn_user_id": packb({"account_id": m_pid, "online_id": "", "is_valid_cache": "YES"}),
+                }
+            )
+            player_list.append(
+                packb(
+                    {
+                        "pid": m_pid,
+                        "pes_pname": pes_pname,
+                        "rating_type": "RANKMATCH",
+                        "rating": rating,
+                        "oldrating": rating,
+                        "rating_boost_type": "NONE",
+                        "rating_boost_rate": 0,
+                        "rating_compe": 0,
+                        "team_id": int(rm.teams.get(m_pid, 0)),
+                        "side": side,
+                        "contWin_num": cont_win,
+                    }
+                )
+            )
+        return {
+            "player_count": len(player_list),
+            "player_list": player_list,
+            "winner_side": winner_side,
+            "gameend_reason": "NORMAL_END",
+        }
+
     def _cmd_change_gamephase(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        pid = session.current_pid or 0
+        phase = str(req.get("phase") or "")
+        gtimer = req.get("gtimer")
+        log.info("[%s] CMD_CHANGE_GAMEPHASE pid=%s phase=%r gtimer=%r", session.peer, pid, phase, gtimer)
+        rm = self.db.get_room_for_player(pid) if pid else None
+        if rm is not None:
+            rm.phases[pid] = phase
+            if phase == "PK" and rm.shootout_gtimer is None:
+                rm.shootout_gtimer = int(gtimer) if isinstance(gtimer, int) else 0
+            if (
+                phase == "END"
+                and not rm.verdict_pushed
+                and len(rm.members) >= 2
+                and all(rm.phases.get(m) == "END" for m in rm.members)
+            ):
+                verdict = self._build_verdict(rm)
+                rm.verdict_body = verdict
+                rm.verdict_pushed = True
+                for m in rm.members:
+                    self._push_to_pid(m, "CMD_WATCH_GAMEADDPOINT", verdict)
+                log.info(
+                    "[%s] Pushed CMD_WATCH_GAMEADDPOINT room_id=%d members=%s winner=%s",
+                    session.peer,
+                    rm.room_id,
+                    rm.members,
+                    verdict["winner_side"],
+                )
+        return {}
+
+    def _cmd_add_score(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        pid = session.current_pid or 0
+        side = str(req.get("goal_side") or "").upper()
+        gtimer = int(req.get("gtimer") or 0)
+        rm = self.db.get_room_for_player(pid) if pid else None
+        score_str = ""
+        if rm is not None and side in ("HOME", "AWAY"):
+            is_pk = rm.shootout_gtimer is not None and gtimer >= rm.shootout_gtimer
+            bucket = rm.pk_goals if is_pk else rm.goals
+            bucket.add((gtimer, side))
+            h = sum(1 for _, s in rm.goals if s == "HOME")
+            a = sum(1 for _, s in rm.goals if s == "AWAY")
+            score_str = f" score={h}-{a}" + (f" pk={len(rm.pk_goals)}" if rm.pk_goals else "")
         log.info(
-            "[%s] CMD_CHANGE_GAMEPHASE pid=%s phase=%r gtimer=%r",
+            "[%s] CMD_ADD_SCORE pid=%s side=%r scorer_pid=%r gtimer=%d%s",
+            session.peer,
+            pid,
+            side,
+            req.get("goal_player_pid"),
+            gtimer,
+            score_str,
+        )
+        return {}
+
+    def _cmd_add_foul(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        log.info(
+            "[%s] CMD_ADD_FOUL pid=%s card_side=%r card_kind=%r injury_side=%r gtimer=%r",
             session.peer,
             session.current_pid,
-            req.get("phase"),
+            req.get("card_side"),
+            req.get("card_kind"),
+            req.get("injury_side"),
             req.get("gtimer"),
         )
         return {}
 
+    def _cmd_req_gameaddpoint(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        pid = session.current_pid or 0
+        rm = self.db.get_room_for_player(pid) if pid else None
+        if rm is not None and rm.verdict_body is not None:
+            self._push_to_pid(pid, "CMD_WATCH_GAMEADDPOINT", rm.verdict_body)
+            log.info("[%s] CMD_REQ_GAMEADDPOINT pid=%d -> re-pushed verdict", session.peer, pid)
+        else:
+            log.info("[%s] CMD_REQ_GAMEADDPOINT pid=%d (no finished-match verdict)", session.peer, pid)
+        return {}
+
     def _cmd_set_gameteam(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        pid = session.current_pid or 0
+        home_tid = req.get("home_team_id")
+        away_tid = req.get("away_team_id")
+        rm = self.db.get_room_for_player(pid) if pid else None
+        if rm is not None:
+            try:
+                if home_tid is not None:
+                    rm.teams[rm.owner_pid] = int(home_tid)
+                if away_tid is not None:
+                    for m in rm.members:
+                        if m != rm.owner_pid:
+                            rm.teams[m] = int(away_tid)
+            except (TypeError, ValueError):
+                pass
         log.info(
             "[%s] CMD_SET_GAMETEAM pid=%s home_team_id=%r away_team_id=%r",
             session.peer,
-            session.current_pid,
-            req.get("home_team_id"),
-            req.get("away_team_id"),
+            pid,
+            home_tid,
+            away_tid,
         )
         return {}
 
