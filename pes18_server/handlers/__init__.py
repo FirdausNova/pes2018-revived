@@ -39,6 +39,7 @@ from typing import Any
 from ..config import RESULT_OK, ServerConfig
 from ..database import Database, PlayerRecord
 from ..msgpack_codec import packb, unpackb
+from .gate import GateHandlersMixin
 from .session import ClientSession
 
 log = logging.getLogger("pes18.handlers")
@@ -46,7 +47,7 @@ log = logging.getLogger("pes18.handlers")
 __all__ = ["ClientSession", "CommandDispatcher"]
 
 
-class CommandDispatcher:
+class CommandDispatcher(GateHandlersMixin):
     def __init__(self, cfg: ServerConfig, db: Database) -> None:
         self.cfg = cfg
         self.db = db
@@ -156,192 +157,6 @@ class CommandDispatcher:
             self.db.leave_all_lobbies(session.current_pid)
 
     # --- Handlers ---
-
-    def _cmd_get_svrlist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified in sub_141A2A270: each element of svrlist is a msgpack-packed raw byte string
-        host = self.cfg.public_host
-        port = self.cfg.gate_tcp_port
-        svr_types = [
-            "ACCOUNT",
-            "MENU",
-            "P2PMATCH",
-            "LOBBY",
-            "MATCH",
-            "COMPOUND",
-            "GAME",
-            "MYCLUB",
-            "CLAN",
-            "COOP",
-            "VDPCHAT",
-        ]
-        packed_list = [
-            packb(
-                {
-                    "svrtype": st,
-                    "svrport": port,
-                    "svraddr": host,
-                    "max_player_num": 1000,
-                    "player_num": 0,
-                    "svrgid": idx + 1,
-                }
-            )
-            for idx, st in enumerate(svr_types)
-        ]
-        return {
-            "server_num": len(packed_list),
-            "svrlist": packed_list,
-        }
-
-    def _cmd_get_svrversion(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified in sub_141A2C7D0: all 6 version fields are strings ("0.00" skips EULA fetch)
-        return {
-            "version": self.cfg.version,
-            "patch_version": self.cfg.patch_version,
-            "dlc_version": self.cfg.dlc_version,
-            "eula_version": "0.00",
-            "eula_myclub_version": "0.00",
-            "livedata_version": self.cfg.livedata_version,
-        }
-
-    def _cmd_get_svrtime(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        return {
-            "date": int(time.time()),
-        }
-
-    def _cmd_get_urllist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified in sub_141A2E1A0: each element of ulist is a msgpack-packed raw byte string
-        base = f"http://{self.cfg.public_host}:{self.cfg.http_port}"
-        ulist = [
-            packb({"type": "AUTH_STEAM", "url": f"{base}/pes18/auth_steam"}),
-            packb({"type": "AVATAR", "url": f"{base}/pes18/avatar"}),
-            packb({"type": "INFO", "url": f"{base}/XME998-E1/info/"}),
-            packb({"type": "GATEINFO", "url": f"{base}/ntl/api/GateInfo.php"}),
-            packb({"type": "LIVE_UPDATE", "url": f"{base}/pes18/live_update"}),
-            packb({"type": "LIVEDATA", "url": f"{base}/pes18/livedata"}),
-            packb({"type": "FLOW", "url": f"{base}/pes18/flow"}),
-        ]
-        return {
-            "url_num": len(ulist),
-            "ulist": ulist,
-        }
-
-    def _cmd_get_server_env(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        return {
-            "str": "",
-        }
-
-    def _cmd_get_challengecode(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        session.challenge_code = secrets.token_hex(16)
-        return {
-            "challenge_code": session.challenge_code,
-        }
-
-    def _cmd_login(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        base_username = str(req.get("username") or req.get("np_account_id") or f"player_{session.peer}")
-        client_ip = session.peer.rsplit(":", 1)[0] if ":" in session.peer else session.peer
-        active_account_ids = {
-            s.account_id
-            for peer, s in self._active_sessions.items()
-            if peer != session.peer and s.account_id is not None
-        }
-        ip_key = (base_username, client_ip)
-        is_local_host = client_ip in ("127.0.0.1", self.cfg.public_host)
-        pinned_slot = self._ip_slots.get(ip_key)
-        if pinned_slot is None and is_local_host:
-            # Always reserve slot=1 for the local Windows host PC (192.168.18.10 / 127.0.0.1)
-            pinned_slot = 1
-            self._ip_slots[ip_key] = 1
-        if pinned_slot is not None:
-            slot = pinned_slot
-            username = base_username if slot == 1 else f"{base_username}_p{slot}"
-            account_id = self.db.resolve_login_account(username)
-            if account_id in active_account_ids:
-                while account_id in active_account_ids:
-                    slot += 1
-                    username = f"{base_username}_p{slot}"
-                    account_id = self.db.resolve_login_account(username)
-        else:
-            # Non-local LAN clients (e.g., Arch Wine laptop) start from slot=2 so slot=1 stays reserved for local PC
-            used_slots = {1} | {sl for (bu, _), sl in self._ip_slots.items() if bu == base_username}
-            slot = 2
-            while True:
-                username = f"{base_username}_p{slot}"
-                account_id = self.db.resolve_login_account(username)
-                if slot not in used_slots and account_id not in active_account_ids:
-                    break
-                slot += 1
-            self._ip_slots[ip_key] = slot
-        session.account_id = account_id
-        session.username = username
-        self._active_sessions[session.peer] = session
-        log.info("[%s] Logged in username=%s account_id=%d (slot=%d)", session.peer, username, account_id, slot)
-        return {}
-
-    def _cmd_get_maintenance_info(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        return {
-            "maintenance_warn": self.cfg.maintenance_warn,
-            "maintenance_time": self.cfg.maintenance_time,
-        }
-
-    def _cmd_get_globalinfotitlelist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified in sub_1419B3DA0 & sub_1419C6060: announce_type is string, date is Unix timestamp uint
-        now_ts = int(time.time())
-        items = [
-            packb(
-                {
-                    "announce_type": "NORMAL",
-                    "title": "Welcome to PES 2018 Revived Private Server",
-                    "announce_id": 1,
-                    "date": now_ts,
-                }
-            )
-        ]
-        # Note: PES2018.exe @ 0x142578b88 literally expects "annnounce_info_list_num" (3 n's)
-        return {
-            "announce_info_list": items,
-            "annnounce_info_list_num": len(items),
-        }
-
-    def _cmd_get_privateinfotitlelist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        return {
-            "announce_info_list": [],
-            "annnounce_info_list_num": 0,
-        }
-
-    def _cmd_get_infobody(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified in sub_1419C6060: double-nested packb (announce_info -> announce_basic_info + text_1/text_2)
-        now_ts = int(time.time())
-        announce_id = int(req.get("announce_id") or 1)
-        admin_url = f"http://{self.cfg.public_host}/admin"
-        return {
-            "announce_info": packb(
-                {
-                    "announce_basic_info": packb(
-                        {
-                            "announce_type": "NORMAL",
-                            "title": "Welcome to PES 2018 Revived Private Server",
-                            "announce_id": announce_id,
-                            "date": now_ts,
-                        }
-                    ),
-                    "text_1": (
-                        "Welcome to PES 2018 Revived Private Server!\n\n"
-                        "Account, Player Profile, GP, and Custom Avatar persistence are active.\n"
-                        f"Account Logout / Switcher: {admin_url}"
-                    ),
-                    "text_2": "Target: PES 2018 PC (Patch 1.05.00).",
-                    "param_1": "",
-                    "param_2": "",
-                    "link_url": "",
-                }
-            )
-        }
-
-    def _cmd_get_dlc_filelist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        return {
-            "file_num": 0,
-            "file_list": [],
-        }
 
     def _cmd_get_playerlist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified in sub_141A23050: player_data is a SINGLE msgpack-packed raw byte string (not an array)
@@ -1144,29 +959,6 @@ class CommandDispatcher:
         log.info("[%s] CMD_GET_MATCHID pid=%d -> match_id=%r", session.peer, pid, match_id)
         return {"match_id": match_id}
 
-    def _cmd_send_log(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        log.info(
-            "[%s] Client LOG title=%r log=%r",
-            session.peer,
-            req.get("title", ""),
-            str(req.get("log", ""))[:300],
-        )
-        return {}
-
-    def _cmd_send_heartbeat(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        return {}
-
-    def _cmd_send_psid(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified request keys @ 0x141a4b690: psid_high, psid_low, xb1_device_id
-        if session.account_id is not None:
-            self.db.set_account_psid(
-                session.account_id,
-                psid_high=int(req.get("psid_high") or 0),
-                psid_low=int(req.get("psid_low") or 0),
-                xb1_device_id=str(req.get("xb1_device_id") or ""),
-            )
-        return {}
-
     def _cmd_get_ipandport_ntl(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         target_pid = int(req.get("pid") or session.current_pid or 0)
         ep = self.db.player_ntl_endpoints.get(target_pid, {})
@@ -1268,11 +1060,4 @@ class CommandDispatcher:
         session.extra["ntl_endpoints"] = ep
         if session.current_pid is not None:
             self.db.player_ntl_endpoints[session.current_pid] = ep
-        return {}
-
-    def _cmd_noop_ok(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        return {}
-
-    def _cmd_disconnect(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        self.cleanup_session(session)
         return {}
