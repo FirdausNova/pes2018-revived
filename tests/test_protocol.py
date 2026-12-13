@@ -613,6 +613,29 @@ class TestEndToEndServers(unittest.IsolatedAsyncioTestCase):
             await w1.wait_closed()
             await w2.wait_closed()
 
+    async def test_dispatcher_routes_smoke(self) -> None:
+        routes = self.dispatcher._routes
+        self.assertEqual(len(routes), 80)
+        for msgid, handler in routes.items():
+            self.assertTrue(msgid.startswith("CMD_"), f"Unexpected route key: {msgid}")
+            self.assertTrue(callable(handler), f"Handler for {msgid} is not callable")
+        for required in (
+            "CMD_GET_SVRLIST",
+            "CMD_LOGIN",
+            "CMD_GET_PLAYERINFO",
+            "CMD_GET_LOBBYLIST",
+            "CMD_GET_BLOCKLIST",
+            "CMD_CREATEJOIN_ROOM",
+            "CMD_JOIN_ROOM_NTL",
+            "CMD_ENTRY_GAME",
+            "CMD_SET_GAMEMEMBER",
+            "CMD_SEND_SYSTEM_NOTICE",
+            "CMD_GET_PLAYER_PARAMETERLIST",
+            "CMD_GET_MATCHID",
+            "CMD_DISCONNECT",
+        ):
+            self.assertIn(required, routes)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
