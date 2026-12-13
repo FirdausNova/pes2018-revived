@@ -34,28 +34,16 @@ import hashlib
 import logging
 import secrets
 import time
-from dataclasses import dataclass, field
 from typing import Any
 
 from ..config import RESULT_OK, ServerConfig
 from ..database import Database, PlayerRecord
 from ..msgpack_codec import packb, unpackb
+from .session import ClientSession
 
 log = logging.getLogger("pes18.handlers")
 
-
-@dataclass
-class ClientSession:
-    peer: str
-    challenge_code: str = ""
-    account_id: int | None = None
-    username: str = ""
-    current_pid: int | None = None
-    current_lobby_id: int | None = None
-    seq_out: int = 1
-    enhanced_mode: bool = False
-    extra: dict[str, Any] = field(default_factory=dict)
-    pending_pushes: list[dict[str, Any]] = field(default_factory=list)
+__all__ = ["ClientSession", "CommandDispatcher"]
 
 
 class CommandDispatcher:
