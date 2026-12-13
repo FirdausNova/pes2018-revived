@@ -141,6 +141,10 @@ class CommandDispatcher(
             "CMD_GET_MANNER_WARN": self._cmd_noop_ok,
             "CMD_GET_DMM_NOTIFICATION": self._cmd_noop_ok,
             "CMD_GET_DMM_ONLINE_NEWS": self._cmd_noop_ok,
+            "CMD_SET_GAMEPLAYER_PLAYTIME": self._cmd_noop_ok,
+            "CMD_GET_STORE_PRODUCT_LIST": self._cmd_get_store_product_list,
+            "CMD_GET_STORE_TRANSACTION_STATE": self._cmd_get_store_transaction_state,
+            "CMD_GET_GAMERELAY_QUALITYCHECKLIST": self._cmd_get_gamerelay_qualitychecklist,
             "CMD_DISCONNECT": self._cmd_disconnect,
         }
 

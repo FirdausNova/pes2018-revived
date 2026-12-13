@@ -210,6 +210,38 @@ class GateHandlersMixin:
             "file_list": [],
         }
 
+    def _cmd_get_store_product_list(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified response schema in PES2018.exe sub_141B04040
+        return {
+            "product_list_num": 0,
+            "product_list": [],
+        }
+
+    def _cmd_get_store_transaction_state(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified response schema in PES2018.exe sub_141B05950
+        return {
+            "state": "",
+            "product_id": 0,
+            "use_num": 0,
+            "possession_num": 0,
+            "live_transaction_id": "",
+            "transaction_id": 0,
+            "used_present_product_id_list_num": 0,
+            "used_present_product_id_list": [],
+            "steam_order_id": 0,
+        }
+
+    def _cmd_get_gamerelay_qualitychecklist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified response schema in PES2018.exe sub_141A1D260
+        return {
+            "quality_check_data_num": 0,
+            "quality_check_data_list": [],
+            "quality_threshold_1": 0,
+            "quality_threshold_2": 0,
+            "quality_list_num": 0,
+            "quality_list": [],
+        }
+
     def _cmd_send_log(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         log.info(
             "[%s] Client LOG title=%r log=%r",

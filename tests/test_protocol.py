@@ -618,7 +618,7 @@ class TestEndToEndServers(unittest.IsolatedAsyncioTestCase):
 
     async def test_dispatcher_routes_smoke(self) -> None:
         routes = self.dispatcher._routes
-        self.assertEqual(len(routes), 83)
+        self.assertEqual(len(routes), 87)
         for msgid, handler in routes.items():
             self.assertTrue(msgid.startswith("CMD_"), f"Unexpected route key: {msgid}")
             self.assertTrue(callable(handler), f"Handler for {msgid} is not callable")
@@ -639,9 +639,30 @@ class TestEndToEndServers(unittest.IsolatedAsyncioTestCase):
             "CMD_ADD_FOUL",
             "CMD_GET_GAMERESULTS",
             "CMD_REQ_GAMEADDPOINT",
+            "CMD_SET_GAMEPLAYER_PLAYTIME",
+            "CMD_GET_STORE_PRODUCT_LIST",
+            "CMD_GET_STORE_TRANSACTION_STATE",
+            "CMD_GET_GAMERELAY_QUALITYCHECKLIST",
             "CMD_DISCONNECT",
         ):
             self.assertIn(required, routes)
+
+        from pes18_server.handlers import ClientSession
+
+        s = ClientSession(peer="10.0.0.99:50099")
+        self.assertEqual(
+            self.dispatcher.dispatch(s, {"msgid": "CMD_SET_GAMEPLAYER_PLAYTIME", "rqid": 1})["result"],
+            RESULT_OK,
+        )
+        prod = self.dispatcher.dispatch(s, {"msgid": "CMD_GET_STORE_PRODUCT_LIST", "rqid": 2})
+        self.assertEqual(prod["product_list_num"], 0)
+        self.assertEqual(prod["product_list"], [])
+        tx = self.dispatcher.dispatch(s, {"msgid": "CMD_GET_STORE_TRANSACTION_STATE", "rqid": 3})
+        self.assertEqual(tx["used_present_product_id_list_num"], 0)
+        self.assertEqual(tx["used_present_product_id_list"], [])
+        ql = self.dispatcher.dispatch(s, {"msgid": "CMD_GET_GAMERELAY_QUALITYCHECKLIST", "rqid": 4})
+        self.assertEqual(ql["quality_check_data_num"], 0)
+        self.assertEqual(ql["quality_list_num"], 0)
 
     async def test_match_score_foul_and_verdict_push(self) -> None:
         from pes18_server.handlers import ClientSession

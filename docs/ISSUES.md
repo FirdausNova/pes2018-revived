@@ -18,10 +18,6 @@ Active and resolved issues tracked during reverse engineering and live testing.
 - **Status**: Open (Low Priority for Friendly Match Lobby; Required for Quick Match / Online Divisions).
 - **Details**: Friendly Match Lobby works without it, but Quick Match requires the server to provide selectable club entries (`team_id`, `team_class`, `division_point`).
 
-### [OPEN-06] `CMD_GET_STORE_PRODUCT_LIST` & `CMD_GET_STORE_TRANSACTION_STATE` log unhandled warnings
-- **Status**: Open (Cosmetic / Non-blocking).
-- **Details**: Sent when entering online menus; currently answered with bare `NOERR` and a `[WARNING]` log line.
-
 ---
 
 ## Resolved Issues
@@ -67,3 +63,6 @@ Active and resolved issues tracked during reverse engineering and live testing.
 ### [FIXED-11] Confusing 2-row identical Server/Lobby lists & silent abrupt room disconnect
 - **Cause**: Both `Select server` and `Select lobby` had 2 similarly named entries (`PES 18 Revived - ...`), making the native 2-tier navigation look like a bounce-back; `cleanup_session` also skipped room-leave broadcasts on abrupt TCP disconnect.
 - **Fix**: Simplified to 1 server (`PES 18 Revived Server`) and 1 lobby (`Friendly Match Rooms`), set `has_info="NO"` on `CMD_GET_LOBBYINFO`, used `list_type="RELOAD"` on initial `CMD_REQWATCHL_ROOMLIST` reply, and wired `_leave_room_and_broadcast()` (`DEL` + `AppointOwner`) into `cleanup_session()`. **Verified Live (lobby flow) & Unit Tests (disconnect handover).**
+
+### [FIXED-12] Unhandled warnings for store, playtime, and relay quality-check commands (was `OPEN-06`)
+- **Resolution**: Verified exact `PES2018.exe` response decoders for `CMD_GET_STORE_PRODUCT_LIST` (`sub_141B04040`), `CMD_GET_STORE_TRANSACTION_STATE` (`sub_141B05950`), `CMD_GET_GAMERELAY_QUALITYCHECKLIST` (`sub_141A1D260`), and `CMD_SET_GAMEPLAYER_PLAYTIME` (`0x142597cc8`), and registered dedicated handlers in `CommandDispatcher`. **Verified via Unit Tests.**

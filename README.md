@@ -31,19 +31,20 @@ pes18_revived/
 │   ├── tcp_server.py             # Async TCP Gate/Account/Menu/Lobby server + real-time push
 │   ├── http_server.py            # Async HTTP server (GateInfo, AuthSteam, Avatar, Flow, /admin)
 │   ├── stun_server.py            # Async UDP STUN server (RFC 5389)
-│   ├── models.py                 # AccountRecord, PlayerRecord & RoomRecord dataclasses
+│   ├── models.py                 # AccountRecord, PlayerRecord, MatchRecord & RoomRecord dataclasses
 │   ├── room_store.py             # In-memory lobby, match room & NTL endpoint state
+│   ├── match_store.py            # SQLite match history & Elo rating repository mixin
 │   ├── database.py               # SQLite persistence for accounts & player profiles
 │   └── handlers/                 # Modular PES 2018 NCL command dispatcher package
-│       ├── __init__.py           # CommandDispatcher route registry (80 routes)
+│       ├── __init__.py           # CommandDispatcher route registry (87 routes)
 │       ├── session.py            # Per-connection ClientSession state
-│       ├── gate.py               # Gate, auth/login, server info, news & heartbeat
+│       ├── gate.py               # Gate, auth/login, server info, store, news & heartbeat
 │       ├── player.py             # Player creation, profile, avatar & GP/achievements
 │       ├── lobby.py              # Server/lobby & block selection
 │       ├── room.py               # Match rooms, WatchList serialization & real-time pushes
-│       └── match.py              # P2P notices, NTL endpoints, Start Match & results
+│       └── match.py              # P2P notices, NTL endpoints, Start Match, Elo verdicts & results
 ├── tests/
-│   └── test_protocol.py          # Unit, route smoke & end-to-end protocol tests (11/11 passing)
+│   └── test_protocol.py          # Unit, route smoke & end-to-end protocol tests (13/13 passing)
 ├── tools/
 │   └── bot_opponent.py           # Test bot client for lobby/room verification
 └── docs/
