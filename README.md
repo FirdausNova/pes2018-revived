@@ -11,6 +11,7 @@ Clean-room private server emulator for **Pro Evolution Soccer 2018 (PC x64, Patc
 ![PES 2018 Revived — Live 2-Player Online Match](docs/assets/live_gameplay.jpg)
 
 - **Documentation**:
+  - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Module map, request flow, dependency rules, size budget, and testing strategy
   - [docs/PROTOCOL.md](docs/PROTOCOL.md) — Protocol specification, crypto, WatchList push rules, and `PES2018.exe` RE notes
   - [docs/MILESTONES.md](docs/MILESTONES.md) — Development milestones & roadmap
   - [docs/ISSUES.md](docs/ISSUES.md) — Open & resolved issue tracker
@@ -41,13 +42,21 @@ pes18_revived/
 │       ├── gate.py               # Gate, auth/login, server info, store, news & heartbeat
 │       ├── player.py             # Player creation, profile, avatar & GP/achievements
 │       ├── lobby.py              # Server/lobby & block selection
-│       ├── room.py               # Match rooms, WatchList serialization & real-time pushes
-│       └── match.py              # P2P notices, NTL endpoints, Start Match, Elo verdicts & results
-├── tests/
-│   └── test_protocol.py          # Unit, route smoke & end-to-end protocol tests (15/15 passing)
+│       ├── room.py               # Match rooms, WatchList serialization, text chat & real-time pushes
+│       ├── match.py              # Match start/leave, P2P notices, NTL endpoints, teams & phases
+│       └── results.py            # Score/foul tracking, post-match Elo verdicts & match history
+├── tests/                        # Modular unit, route smoke & in-process integration tests (15/15 passing)
+│   ├── helpers.py                # Shared ServerTestCase fixture & _rpc client helper
+│   ├── test_crypto_codec.py      # MessagePack, Blowfish/AES crypto & NclMio framing tests
+│   ├── test_servers.py           # HTTP (GateInfo, AuthSteam, Avatar, Flow) & UDP STUN tests
+│   ├── test_accounts.py          # Account/profile persistence & multi-instance auto-slot tests
+│   ├── test_lobby_room.py        # Login/lobby/room flow, text chat & owner handover tests
+│   ├── test_match.py             # Score/foul/verdict push & match_store Elo/streak tests
+│   └── test_routes.py            # CommandDispatcher 87-route smoke test
 ├── tools/
 │   └── bot_opponent.py           # Test bot client for lobby/room verification
 └── docs/
+    ├── ARCHITECTURE.md           # Codebase architecture, dependency rules & conventions
     ├── PROTOCOL.md               # Protocol reference & PES2018.exe RE findings
     ├── MILESTONES.md             # Milestones & roadmap
     └── ISSUES.md                 # Issue tracker (open & resolved)
@@ -57,13 +66,13 @@ pes18_revived/
 
 ## Running the Server
 
-No third-party Python packages are required (pure Python 3.10+ stdlib on Windows):
+**Windows only** (Python 3.10+ stdlib only, zero third-party packages — `pes18_server/crypto.py` uses Windows CNG `bcrypt.dll` for AES-256-CBC, so both the server and test suite currently require Windows):
 
 ```powershell
 python -u run_server.py --tcp-port 10000 --http-port 80 --stun-port 3478
 ```
 
-> Note: Binding port `80` on Windows requires an Administrator terminal. The Web Admin Panel is available at `http://127.0.0.1/admin`.
+> Note: Binding port `80` on Windows requires an Administrator terminal (or pass `--http-port 8080`). The Web Admin Panel is available at `http://127.0.0.1/admin`.
 
 ## Running Tests
 
@@ -75,19 +84,19 @@ python -m unittest discover -s tests -v
 
 ## Connecting PES 2018 Clients (Local / LAN)
 
-Point the 8 Konami domains to your server's IP address (e.g., `192.168.18.10` for LAN or `127.0.0.1` for local) in:
+Point the 8 Konami domains to your server's IP address (`<SERVER_IP>`, e.g., `127.0.0.1` for local or your host LAN IP) in:
 - **Windows**: `C:\Windows\System32\drivers\etc\hosts`
 - **Linux / Wine**: `/etc/hosts`
 
 ```text
-192.168.18.10 pes18-pc-gate.cs.konami.net
-192.168.18.10 pes18-pc-stun.cs.konami.net
-192.168.18.10 ntl.service.konami.net
-192.168.18.10 ntljp.service.konami.net
-192.168.18.10 ntleu.service.konami.net
-192.168.18.10 ntlus.service.konami.net
-192.168.18.10 info.service.konami.net
-192.168.18.10 pes18-trial.cs.konami.net
+<SERVER_IP> pes18-pc-gate.cs.konami.net
+<SERVER_IP> pes18-pc-stun.cs.konami.net
+<SERVER_IP> ntl.service.konami.net
+<SERVER_IP> ntljp.service.konami.net
+<SERVER_IP> ntleu.service.konami.net
+<SERVER_IP> ntlus.service.konami.net
+<SERVER_IP> info.service.konami.net
+<SERVER_IP> pes18-trial.cs.konami.net
 ```
 
 ### Multi-Client LAN (Auto-Slot)

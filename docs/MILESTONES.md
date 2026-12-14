@@ -10,8 +10,8 @@ Last updated: **2026-12-14**.
 - [x] Async TCP Gate/Account/Menu/Lobby server (`10000`), HTTP GateInfo/AuthSteam/Avatar/Flow server (`80`), and UDP STUN server (`3478`)
 - [x] Full login flow, player profile creation, SQLite persistence (`pes18_revived.db`), HTTP Avatars, News, and LiveUpdate check
 - [x] Web Admin Panel (`/admin`) for session logout, new account creation, and account switching
-- [x] Unit & end-to-end protocol test suite (`tests/test_protocol.py` — 15/15 passing, including 87-route smoke check)
-- [x] Modular server architecture: `pes18_server/handlers/` package (gate, player, lobby, room, match, session) + `models.py` + `room_store.py` + `match_store.py`
+- [x] Unit & end-to-end protocol test suite (`tests/` — 7 modular files, 15/15 passing, including 87-route smoke check)
+- [x] Modular server architecture (Phase 1 & 2): `pes18_server/handlers/` package (gate, player, lobby, room, match, results, session) + `models.py` + `room_store.py` + `match_store.py` + route-table `http_server.py` + helper-factored `tcp_server.py` + [docs/ARCHITECTURE.md](ARCHITECTURE.md)
 
 ---
 
