@@ -10,8 +10,8 @@ Last updated: **2026-12-14**.
 - [x] Async TCP Gate/Account/Menu/Lobby server (`10000`), HTTP GateInfo/AuthSteam/Avatar/Flow server (`80`), and UDP STUN server (`3478`)
 - [x] Full login flow, player profile creation, SQLite persistence (`pes18_revived.db`), HTTP Avatars, News, and LiveUpdate check
 - [x] Web Admin Panel (`/admin`) for session logout, new account creation, and account switching
-- [x] Unit & end-to-end protocol test suite (`tests/` — 12 modular files, 32/32 passing, including 165-route smoke check, GameRelay Lltcp protocol tests & memory hygiene tests)
-- [x] Modular server architecture (Phase 1 & 2): `pes18_server/handlers/` package (gate, player, lobby, room, match, quickmatch, divisions, coop_rooms, coop_matching, results, session) + `models.py` + `room_store.py` + `match_store.py` + `division_store.py` + `coop_store.py` + `team_data.py` + route-table `http_server.py` + helper-factored `tcp_server.py` + [docs/ARCHITECTURE.md](ARCHITECTURE.md)
+- [x] Unit & end-to-end protocol test suite (`tests/` — 13 modular files, 34/34 passing, including 193-route smoke check, Online Competition tests, GameRelay Lltcp protocol tests & memory hygiene tests)
+- [x] Modular server architecture (Phase 1 & 2): `pes18_server/handlers/` package (gate, player, lobby, room, match, quickmatch, divisions, competition, coop_rooms, coop_matching, results, session) + `models.py` + `room_store.py` + `match_store.py` + `division_store.py` + `competition_store.py` + `coop_store.py` + `team_data.py` + route-table `http_server.py` + helper-factored `tcp_server.py` + [docs/ARCHITECTURE.md](ARCHITECTURE.md)
 
 ---
 
@@ -50,5 +50,5 @@ Last updated: **2026-12-14**.
 ## Milestone 5: Extended Modes (Optional) — IN PROGRESS
 - [x] Online Divisions & Rankings (`OC_RANK` matchmaking, 10-match seasons D12–D1, `CMD_GET_DIVISION_INFO`, `CMD_GET_DIVISION_POINT_INFO`, `CMD_FINISH_SEASON`, and HTTP JSON rankings `CMD_GET_DIVISION_RANKING*` / `CMD_GET_RANKING*`) — **Verified Live** (`0-1 RANK_MATCH`, `D12`, `+370 pts`, `remaining=9`)
 - [ ] Online Co-op Lobby, Clans & UDP GameRelay (`MODE_CS` / `Lltcp`) — Lobby, Clans, Casual Match group matching, UDP `Lltcp` 256B handshake, `ch=0`/`ch=1`/`ch=5` roster ACK, `ch=14`/`ch=15` open & `CMD_SET_GAMERELAY_CHECK_RES NOERR` verified live; post-`NOERR` match entry deferred to `[OPEN-06]` in [docs/ISSUES.md](ISSUES.md)
-- [ ] Competition / Tournament Mode
+- [x] Competition / Tournament Mode (`COMPLG` — all 28 IDA-verified commands, 4 dynamic competitions, SQLite entries/standings/team rankings, per-competition P2P `COMPE` matchmaking & post-match result recording) — *Implemented & Verified via Unit Tests (pending live 2-client test)*
 - [ ] MyClub Emulation

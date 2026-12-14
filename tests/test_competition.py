@@ -1,0 +1,266 @@
+"""Unit and end-to-end tests for Online Competition (COMPLG) mode."""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from helpers import ServerTestCase
+from pes18_server.config import RESULT_OK
+from pes18_server.handlers import ClientSession
+from pes18_server.msgpack_codec import packb, unpackb
+
+
+class TestOnlineCompetition(ServerTestCase):
+    def _login_player(self, peer: str, username: str, pname: str) -> tuple[ClientSession, int]:
+        s = ClientSession(peer=peer)
+        self.dispatcher._active_sessions[s.peer] = s
+        self.dispatcher.dispatch(s, {"msgid": "CMD_LOGIN", "rqid": 1, "username": username})
+        pid = self.dispatcher.dispatch(s, {"msgid": "CMD_CREATE_PLAYER", "rqid": 2, "name": pname})["pid"]
+        self.dispatcher.dispatch(s, {"msgid": "CMD_SET_CURRENTPLAYER", "rqid": 3, "name": pname})
+        return s, pid
+
+    async def test_complg_catalog_entry_team_and_watch_push(self) -> None:
+        s1, p1 = self._login_player("10.0.5.1:51001", "comp_u1", "CompHost")
+        s2, p2 = self._login_player("10.0.5.2:51002", "comp_u2", "CompGuest")
+        try:
+            # Enter competition mode & verify no active entry yet
+            r = self.dispatcher.dispatch(s1, {"msgid": "CMD_JOIN_COMPLG_MODE", "rqid": 4})
+            self.assertEqual(r["result"], RESULT_OK)
+            my_id = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COMPLG_MYENTRY_COMPEID", "rqid": 5})
+            self.assertEqual(my_id["compe_id"], 0)
+
+            # List NORMAL competitions
+            lst = self.dispatcher.dispatch(
+                s1,
+                {"msgid": "CMD_GET_COMPLG_LIST", "rqid": 6, "compe_list_kind": "NOW_PLAY", "compe_kind": "NORMAL"},
+            )
+            self.assertEqual(lst["result"], RESULT_OK)
+            self.assertEqual(lst["compe_list_kind"], "NOW_PLAY")
+            self.assertEqual(lst["compe_kind"], "NORMAL")
+            self.assertEqual(lst["compe_num"], 3)
+            self.assertEqual(len(lst["compe_list"]), 3)
+            c0 = unpackb(lst["compe_list"][0])
+            self.assertEqual(c0["compe_id"], 1)
+            self.assertEqual(c0["status"], "STARTED")
+            self.assertEqual(c0["category"], "WEPES_CLUB_OPEN")
+            self.assertEqual(c0["compe_license"], "NO_LICENSE")
+            self.assertEqual(c0["guest_count"], "GUEST_NONE")
+            self.assertEqual(c0["condition"], "NORMAL")
+
+            # OLD_ALL returns empty list
+            old = self.dispatcher.dispatch(
+                s1,
+                {"msgid": "CMD_GET_COMPLG_LIST", "rqid": 7, "compe_list_kind": "OLD_ALL", "compe_kind": "NORMAL"},
+            )
+            self.assertEqual(old["compe_num"], 0)
+            self.assertEqual(old["compe_list"], [])
+
+            # Inspect competition detail (CMD_GET_COMPLG_INFO)
+            info = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COMPLG_INFO", "rqid": 8, "compe_id": 1})
+            detail = unpackb(info["compe_data"])
+            self.assertEqual(detail["compe_id"], 1)
+            self.assertEqual(detail["use_club"], "YES")
+            self.assertEqual(detail["use_national"], "YES")
+            self.assertEqual(detail["gametime"], "TIME_10")
+            self.assertEqual(detail["is_e_sports"], "NO")
+            self.assertEqual(detail["is_equalization"], "NO")
+
+            # Player 1 enters compe_id=1 -> not selected team yet
+            j1 = self.dispatcher.dispatch(
+                s1, {"msgid": "CMD_JOIN_COMPLG", "rqid": 9, "compe_id": 1, "is_entry": "YES"}
+            )
+            self.assertEqual(j1["is_select_team"], "NO")
+            self.assertEqual(
+                self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COMPLG_MYENTRY_COMPEID", "rqid": 10})["compe_id"],
+                1,
+            )
+
+            # Player 1 starts watching player count (1)
+            w1 = self.dispatcher.dispatch(
+                s1, {"msgid": "CMD_REQWATCH_COMPLG_PLAYERNUM", "rqid": 11, "compe_id": 1}
+            )
+            self.assertEqual(w1["player_num"], 1)
+            s1.pending_pushes.clear()
+
+            # Player 1 registers Arsenal (101) with 1 squad member blob
+            member_blob = packb({"gameplayer_id": 45023, "uniform_number": 7, "goal": 0, "assist": 0})
+            self.dispatcher.dispatch(
+                s1,
+                {
+                    "msgid": "CMD_SET_COMPLG_TEAM",
+                    "rqid": 12,
+                    "team_id": 101,
+                    "team_name": "Arsenal",
+                    "member_num": 1,
+                    "member": [member_blob],
+                },
+            )
+            # Re-joining reports is_select_team="YES"
+            j1_again = self.dispatcher.dispatch(
+                s1, {"msgid": "CMD_JOIN_COMPLG", "rqid": 13, "compe_id": 1, "is_entry": "YES"}
+            )
+            self.assertEqual(j1_again["is_select_team"], "YES")
+
+            # Verify CMD_GET_COMPLG_TEAM_DATA round-trip
+            tdata = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COMPLG_TEAM_DATA", "rqid": 14, "pid": p1})
+            self.assertEqual(tdata["pid"], p1)
+            self.assertEqual(tdata["team_id"], 101)
+            self.assertEqual(tdata["team_name"], "Arsenal")
+            self.assertEqual(tdata["name"], "CompHost")
+            self.assertEqual(unpackb(tdata["psn_user_id"])["account_id"], p1)
+            self.assertEqual(tdata["member_num"], 1)
+            self.assertEqual(unpackb(tdata["member"][0])["gameplayer_id"], 45023)
+
+            # Player 2 enters compe_id=1 -> Player 1 receives live player_num=2 push!
+            self.dispatcher.dispatch(
+                s2, {"msgid": "CMD_JOIN_COMPLG", "rqid": 4, "compe_id": 1, "is_entry": "YES"}
+            )
+            self.assertTrue(
+                any(
+                    m.get("msgid") == "CMD_REQWATCH_COMPLG_PLAYERNUM" and m.get("player_num") == 2
+                    for m in s1.pending_pushes
+                )
+            )
+        finally:
+            self.dispatcher.cleanup_session(s1)
+            self.dispatcher.cleanup_session(s2)
+
+    async def test_complg_matchmaking_verdict_and_standings(self) -> None:
+        s1, p1 = self._login_player("10.0.5.10:51010", "comp_m1", "CompHome")
+        s2, p2 = self._login_player("10.0.5.11:51011", "comp_m2", "CompAway")
+        s3, p3 = self._login_player("10.0.5.12:51012", "comp_m3", "CompOther")
+        try:
+            # P1 & P2 join compe_id=1; P3 joins compe_id=2 (must NOT cross-match!)
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_JOIN_COMPLG", "rqid": 4, "compe_id": 1, "is_entry": "YES"})
+            self.dispatcher.dispatch(
+                s1, {"msgid": "CMD_SET_COMPLG_TEAM", "rqid": 5, "team_id": 101, "team_name": "Arsenal", "member": []}
+            )
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_JOIN_COMPLG", "rqid": 4, "compe_id": 1, "is_entry": "YES"})
+            self.dispatcher.dispatch(
+                s2, {"msgid": "CMD_SET_COMPLG_TEAM", "rqid": 5, "team_id": 108, "team_name": "Barcelona", "member": []}
+            )
+            self.dispatcher.dispatch(s3, {"msgid": "CMD_JOIN_COMPLG", "rqid": 4, "compe_id": 2, "is_entry": "YES"})
+            self.dispatcher.dispatch(
+                s3, {"msgid": "CMD_SET_COMPLG_TEAM", "rqid": 5, "team_id": 109, "team_name": "Real Madrid", "member": []}
+            )
+
+            # P3 queues in compe_id=2, then P1 queues in compe_id=1 -> must stay SEARCHING (no cross-match)
+            self.dispatcher.dispatch(s3, {"msgid": "CMD_START_MATCHING", "rqid": 6, "pid": p3, "matching_type": "COMPE"})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_START_MATCHING", "rqid": 6, "pid": p1, "matching_type": "COMPE"})
+            self.assertEqual(s1.pending_pushes[-1]["matching_state"], "SEARCHING")
+            self.assertEqual(s3.pending_pushes[-1]["matching_state"], "SEARCHING")
+
+            # P2 queues in compe_id=1 -> pairs with P1 and includes their competition team IDs!
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_START_MATCHING", "rqid": 6, "pid": p2, "matching_type": "COMPE"})
+            finish = s1.pending_pushes[-1]
+            self.assertEqual(finish["matching_state"], "FINISH")
+            members = [unpackb(b) for b in finish["member"]]
+            self.assertEqual({m["pid"] for m in members}, {p1, p2})
+            team_by_pid = {m["pid"]: (m["base_team_id"], m["team_name"]) for m in members}
+            self.assertEqual(team_by_pid[p1], (101, "Arsenal"))
+            self.assertEqual(team_by_pid[p2], (108, "Barcelona"))
+
+            # GameRelay for Online Competition uses P2P
+            relay = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_GAMERELAY", "rqid": 7, "pid": p1})
+            self.assertEqual(relay["game_sycom"], "P2P")
+
+            # Complete match: Home (P1) wins 3-1
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_SET_GAMETEAM", "rqid": 8, "home_team_id": 101, "away_team_id": 108})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_CHANGE_GAMEPHASE", "rqid": 9, "phase": "FIRST_HALF"})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_ADD_SCORE", "rqid": 10, "goal_side": "HOME", "gtimer": 12})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_ADD_SCORE", "rqid": 11, "goal_side": "HOME", "gtimer": 34})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_ADD_SCORE", "rqid": 12, "goal_side": "AWAY", "gtimer": 55})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_ADD_SCORE", "rqid": 13, "goal_side": "HOME", "gtimer": 78})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_CHANGE_GAMEPHASE", "rqid": 14, "phase": "END"})
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_CHANGE_GAMEPHASE", "rqid": 14, "phase": "END"})
+
+            # Check qualifier standings (CMD_GET_COMPLG_PRE_RESULTS)
+            pre = self.dispatcher.dispatch(
+                s1,
+                {"msgid": "CMD_GET_COMPLG_PRE_RESULTS", "rqid": 15, "compe_id": 1, "start_rank": 1, "get_count": 10},
+            )
+            self.assertEqual(pre["rank_count"], 2)
+            self.assertEqual(pre["rank_num"], 2)
+            r0 = unpackb(pre["rank_list"][0])
+            r1 = unpackb(pre["rank_list"][1])
+            self.assertEqual(r0["pid"], p1)
+            self.assertEqual(r0["rank"], 1)
+            self.assertEqual(r0["point"], 3)
+            self.assertEqual(r0["win_count"], 1)
+            self.assertEqual(r0["score"], 3)
+            self.assertEqual(r0["loss"], 1)
+            self.assertEqual(r0["scorediff"], 2)
+            self.assertEqual(r0["is_qualifier"], "YES")
+            self.assertEqual(r1["pid"], p2)
+            self.assertEqual(r1["rank"], 2)
+            self.assertEqual(r1["point"], 0)
+            self.assertEqual(r1["lose_count"], 1)
+
+            # Check CMD_GET_COMPLG_MYRESULTS
+            myres = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COMPLG_MYRESULTS", "rqid": 16, "compe_id": 1})
+            self.assertEqual(myres["my_rank"], 1)
+            self.assertEqual(myres["team_id"], 101)
+            self.assertEqual(myres["match_result_num"], 1)
+            m0 = unpackb(myres["match_result_list"][0])
+            m0_home = unpackb(m0["home"])
+            m0_away = unpackb(m0["away"])
+            self.assertEqual(m0_home["pid"], p1)
+            self.assertEqual(unpackb(m0_home["score"])["score_1st"], 3)
+            self.assertEqual(m0_away["pid"], p2)
+            self.assertEqual(unpackb(m0_away["score"])["score_1st"], 1)
+            self.assertEqual(m0["gameend_reason"], "NORMAL_END")
+
+            # Check team ranking, goal/assist ranking, tournament, playoff, commendation, matchlist
+            tr = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COMPLG_TEAMRANKING", "rqid": 17, "compe_id": 1})
+            self.assertEqual(tr["rank_list_num"], 2)
+            self.assertEqual({unpackb(b)["team_id"] for b in tr["rank_list"]}, {101, 108})
+
+            gr = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COMPLG_GOALRANKING", "rqid": 18, "compe_id": 1})
+            self.assertEqual(unpackb(gr["rank_list"][0])["score"], 3)
+
+            ar = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COMPLG_ASSISTRANKING", "rqid": 19, "compe_id": 1})
+            self.assertEqual(ar["rank_num"], 2)
+
+            tn = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COMPLG_TOURNAMENT", "rqid": 20, "compe_id": 1})
+            self.assertEqual(tn["match_count"], "MATCH_1")
+            self.assertEqual(tn["player_list_num"], 2)
+            self.assertEqual(tn["game_result_1"], [])
+
+            po = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COMPLG_PLAYOFF_RESULTS", "rqid": 21, "compe_id": 1})
+            self.assertEqual(po["entry_count"], 2)
+
+            cm = self.dispatcher.dispatch(
+                s1, {"msgid": "CMD_GET_COMPLG_COMMENDATION_DATA", "rqid": 22, "compe_id": 1}
+            )
+            self.assertEqual(cm["pid"], p1)
+            self.assertEqual(cm["team_id"], 101)
+
+            ml = self.dispatcher.dispatch(
+                s1, {"msgid": "CMD_REQWATCHL_COMPLG_MATCHLIST", "rqid": 23, "compe_id": 1}
+            )
+            self.assertEqual(ml["list_key_name"], "match_id")
+            self.assertEqual(ml["list_num"], 0)
+
+            ntl = self.dispatcher.dispatch(
+                s1, {"msgid": "CMD_GET_COMPLG_PLAYOFF_MATCH_NTL", "rqid": 24, "compe_id": 1}
+            )
+            self.assertEqual(ntl["match_table_num"], 0)
+
+            # Leave competition -> entry cleared
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_LEAVE_COMPLG", "rqid": 25, "compe_id": 1})
+            self.assertEqual(
+                self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COMPLG_MYENTRY_COMPEID", "rqid": 26})["compe_id"],
+                0,
+            )
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_LEAVE_COMPLG_MODE", "rqid": 27})
+        finally:
+            self.dispatcher.cleanup_session(s1)
+            self.dispatcher.cleanup_session(s2)
+            self.dispatcher.cleanup_session(s3)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

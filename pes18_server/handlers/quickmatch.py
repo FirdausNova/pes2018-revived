@@ -87,9 +87,13 @@ class QuickMatchHandlersMixin:
         is_owner: bool,
         side: str,
         has_guestplayer: str = "NO",
+        compe_id: int = 0,
     ) -> bytes:
         p = self.db.get_player_by_pid(pid)
         ntl = self.db.player_ntl_endpoints.get(pid, {})
+        comp_entry = self.db.get_competition_entry(compe_id, pid) if compe_id > 0 else None
+        base_team_id = int(comp_entry["team_id"]) if comp_entry else 0
+        team_name = str(comp_entry["team_name"]) if comp_entry else ""
         empty_addr = packb({"address_family": 0, "sa_data": ""})
         division = f"D{p.division}" if (p and 1 <= p.division <= 12) else "NONE"
         entry: dict[str, Any] = {
@@ -123,8 +127,8 @@ class QuickMatchHandlersMixin:
             "division": division,
             "side": side,
             "retry_num": 0,
-            "base_team_id": 0,
-            "team_name": "",
+            "base_team_id": base_team_id,
+            "team_name": team_name,
             "hometown_info": packb({"nation_id": 0, "label": "", "name": ""}),
             "game_result_wdl": self._build_recent_wdl(pid),
             "is_pes_league_mode": "NO",
@@ -255,7 +259,10 @@ class QuickMatchHandlersMixin:
             self.db.quickmatch_relay_checks.pop(old_rm.room_id, None)
             self.db.leave_room(pid)
 
-        queue = self.db.matching_queues.setdefault(matching_type, [])
+        is_compe_match = matching_type in ("COMPE", "MYCLUB_COMPE", "PES_LEAGUE")
+        compe_id = self.db.get_player_competition_id(pid) if (is_compe_match and pid > 0) else 0
+        queue_key = f"{matching_type}:{compe_id}" if compe_id > 0 else matching_type
+        queue = self.db.matching_queues.setdefault(queue_key, [])
         # Drop any queued entries whose session is no longer connected
         active_pids = {s.current_pid for s in self._active_sessions.values() if s.current_pid is not None}
         queue[:] = [e for e in queue if e.pid != pid and (not active_pids or e.pid in active_pids)]
@@ -273,6 +280,7 @@ class QuickMatchHandlersMixin:
                     is_owner=True,
                     side="HOME",
                     has_guestplayer=peer_entry.has_guestplayer,
+                    compe_id=compe_id,
                 ),
                 self._pack_matching_member(
                     away_pid,
@@ -280,6 +288,7 @@ class QuickMatchHandlersMixin:
                     is_owner=False,
                     side="AWAY",
                     has_guestplayer=has_guest,
+                    compe_id=compe_id,
                 ),
             ]
             finish_payload = self._build_watch_matching_payload("FINISH", members_packed)

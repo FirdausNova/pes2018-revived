@@ -36,6 +36,7 @@ from typing import Any
 
 from ..config import RESULT_OK, ServerConfig
 from ..database import Database
+from .competition import CompetitionHandlersMixin
 from .coop_matching import CoopMatchingHandlersMixin
 from .coop_rooms import CoopRoomsHandlersMixin
 from .divisions import DivisionHandlersMixin
@@ -63,6 +64,7 @@ class CommandDispatcher(
     DivisionHandlersMixin,
     CoopRoomsHandlersMixin,
     CoopMatchingHandlersMixin,
+    CompetitionHandlersMixin,
     ResultsHandlersMixin,
 ):
     def __init__(self, cfg: ServerConfig, db: Database) -> None:
@@ -164,6 +166,34 @@ class CommandDispatcher(
             "CMD_GET_DIVISION_INFO": self._cmd_get_division_info,
             "CMD_GET_DIVISION_POINT_INFO": self._cmd_get_division_point_info,
             "CMD_FINISH_SEASON": self._cmd_finish_season,
+            "CMD_GET_COMPLG_LIST": self._cmd_get_complg_list,
+            "CMD_GET_COMPLG_INFO": self._cmd_get_complg_info,
+            "CMD_GET_COMPLG_MYENTRY_COMPEID": self._cmd_get_complg_myentry_compeid,
+            "CMD_JOIN_COMPLG_MODE": self._cmd_join_complg_mode,
+            "CMD_JOIN_COMPLG": self._cmd_join_complg,
+            "CMD_LEAVE_COMPLG": self._cmd_leave_complg,
+            "CMD_LEAVE_COMPLG_MODE": self._cmd_leave_complg_mode,
+            "CMD_SET_COMPLG_TEAM": self._cmd_set_complg_team,
+            "CMD_GET_COMPLG_TEAM_DATA": self._cmd_get_complg_team_data,
+            "CMD_REQWATCH_COMPLG_PLAYERNUM": self._cmd_reqwatch_complg_playernum,
+            "CMD_REQWATCHL_COMPLG_MATCHLIST": self._cmd_reqwatchl_complg_matchlist,
+            "CMD_GET_COMPLG_PRE_RESULTS": self._cmd_get_complg_pre_results,
+            "CMD_GET_COMPLG_PLAYOFF_RESULTS": self._cmd_get_complg_playoff_results,
+            "CMD_GET_COMPLG_TOURNAMENT": self._cmd_get_complg_tournament,
+            "CMD_GET_COMPLG_MYRESULTS": self._cmd_get_complg_myresults,
+            "CMD_GET_COMPLG_TEAMRANKING": self._cmd_get_complg_teamranking,
+            "CMD_GET_COMPLG_GOALRANKING": self._cmd_get_complg_goalranking,
+            "CMD_GET_COMPLG_ASSISTRANKING": self._cmd_get_complg_assistranking,
+            "CMD_GET_COMPLG_COMMENDATION_DATA": self._cmd_get_complg_commendation_data,
+            "CMD_GET_COMPLG_PLAYOFF_MATCH_NTL": self._cmd_get_complg_playoff_match_ntl,
+            "CMD_GET_COMPLG_PLAYOFF_PLAY_OK": self._cmd_noop_ok,
+            "CMD_ABSTAIN_COMPLG": self._cmd_abstain_complg,
+            "CMD_WATCH_COMPLG_ABORT": self._cmd_noop_ok,
+            "CMD_WATCH_COMPLG_END": self._cmd_noop_ok,
+            "CMD_WATCH_COMPLG_END_MATCH": self._cmd_noop_ok,
+            "CMD_WATCH_COMPLG_END_PRE": self._cmd_noop_ok,
+            "CMD_WATCH_COMPLG_MATCH_START": self._cmd_noop_ok,
+            "CMD_WATCH_COMPLG_MATCH_START_TIME": self._cmd_noop_ok,
             "CMD_GET_COOP_MAINMENU_INFO": self._cmd_get_coop_mainmenu_info,
             "CMD_GET_COOP_PROFILE": self._cmd_get_coop_profile,
             "CMD_GET_COOP_REJECT_LIST": self._cmd_get_coop_reject_list,
@@ -259,6 +289,7 @@ class CommandDispatcher(
         if pid is not None:
             self._cleanup_quickmatch_player(pid)
             self._cleanup_coop_session_player(pid)
+            self._cleanup_competition_session_player(pid)
             self._leave_room_and_broadcast(pid, exclude_peer=session.peer)
             self.db.leave_all_lobbies(pid)
             if not any(s.current_pid == pid for s in self._active_sessions.values()):

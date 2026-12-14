@@ -40,10 +40,12 @@ class ResultsHandlersMixin:
         elo_stats: dict[int, dict[str, Any]] = {}
         if home_pid and away_pid:
             match_id = str(100000 + rm.room_id * 100 + rm.game_no)
-            is_division_match = bool(rm.is_quick_match and getattr(rm, "matching_type", "") == "OC_RANK")
+            matching_type = str(getattr(rm, "matching_type", "") or "")
+            is_division_match = bool(rm.is_quick_match and matching_type == "OC_RANK")
+            is_compe_match = bool(rm.is_quick_match and matching_type in ("COMPE", "MYCLUB_COMPE", "PES_LEAGUE"))
             match_category = (
                 "RANK_MATCH"
-                if is_division_match
+                if (is_division_match or is_compe_match)
                 else ("QUICK_MATCH" if rm.is_quick_match else "FREE_MATCH_1VS1")
             )
             home_team_id = int(rm.teams.get(home_pid, 0))
@@ -63,6 +65,23 @@ class ResultsHandlersMixin:
                 gameend_reason="NORMAL_END",
                 match_category=match_category,
             )
+            if is_compe_match:
+                home_cid = self.db.get_player_competition_id(home_pid)
+                away_cid = self.db.get_player_competition_id(away_pid)
+                if home_cid > 0 and home_cid == away_cid:
+                    self.db.record_competition_match(
+                        compe_id=home_cid,
+                        home_pid=home_pid,
+                        away_pid=away_pid,
+                        home_score=home_goals,
+                        away_score=away_goals,
+                        home_pk=pk_home,
+                        away_pk=pk_away,
+                        winner_side=winner_side,
+                        gameend_reason="NORMAL_END",
+                        home_team_id=home_team_id,
+                        away_team_id=away_team_id,
+                    )
             if is_division_match:
                 home_base_pts = get_team_info(home_team_id)[1]
                 away_base_pts = get_team_info(away_team_id)[1]
