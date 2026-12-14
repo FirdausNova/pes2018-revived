@@ -78,7 +78,7 @@ class TestGameRelayProtocol(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(unwrap_outer_packet(bytes(bad), key))
 
     def test_middle_and_inner_chunk_roundtrip(self) -> None:
-        ch_ctrl = LltcpChunk(channel=5, frame_type=1, ack_seq=7, reliable_groups=[(3, [bytes([CTRL_SYN])])])
+        ch_ctrl = LltcpChunk(channel=0, frame_type=0, ack_seq=7, reliable_groups=[(3, [bytes([CTRL_SYN])])])
         ch_data = LltcpChunk(
             channel=14,
             frame_type=0,
@@ -95,7 +95,7 @@ class TestGameRelayProtocol(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(parsed.rtt_ping)
         self.assertEqual(parsed.rtt_echo, (41, 3))
         self.assertEqual(len(parsed.chunks), 2)
-        self.assertEqual(parsed.chunks[0].channel, 5)
+        self.assertEqual(parsed.chunks[0].channel, 0)
         self.assertEqual(parsed.chunks[0].reliable_groups, [(3, [bytes([CTRL_SYN])])])
         self.assertEqual(parsed.chunks[1].channel, 14)
         self.assertEqual(parsed.chunks[1].reliable_groups, [(10, [b"segA", b"segB"])])
@@ -161,10 +161,13 @@ class TestGameRelayProtocol(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(k1), LLTCP_CS_SESSION_KEY_LEN)
             self.assertEqual(len(k2), LLTCP_CS_SESSION_KEY_LEN)
 
-            # Control channel 5 SYN -> SYN|ACK and PING -> PONG
+            # Control channel 0 SYN -> SYN|ACK and PING -> PONG (plus ch=1 empty ACK chunk like real PES2018.exe)
             syn_pkt = build_middle_packet(
                 1,
-                [LltcpChunk(channel=LLTCP_CONTROL_CHANNEL, frame_type=0, ack_seq=0, reliable_groups=[(0, [bytes([CTRL_SYN])])])],
+                [
+                    LltcpChunk(channel=LLTCP_CONTROL_CHANNEL, frame_type=0, ack_seq=0, reliable_groups=[(0, [bytes([CTRL_SYN])])]),
+                    LltcpChunk(channel=1, frame_type=1, ack_seq=0),
+                ],
                 rtt_ping=True,
             )
             t1.sendto(wrap_outer_packet(syn_pkt, k1))
@@ -215,6 +218,10 @@ class TestGameRelayProtocol(unittest.IsolatedAsyncioTestCase):
             rel_mid = parse_middle_packet(unwrap_outer_packet(rel_raw, k2)[1])  # type: ignore[index]
             self.assertEqual(rel_mid.chunks[0].channel, LLTCP_MSP_RELIABLE_CH)  # type: ignore[union-attr]
             self.assertEqual(rel_mid.chunks[0].reliable_groups, [(0, segs)])  # type: ignore[union-attr]
+            # Reconnect with a fresh seed from the same UDP port resets session key and seq counters
+            k1_new = await handshake(t1, c1, 0x99AABBCC)
+            self.assertNotEqual(k1_new, k1)
+            self.assertEqual(len(k1_new), LLTCP_CS_SESSION_KEY_LEN)
         finally:
             t1.close()
             t2.close()

@@ -61,7 +61,8 @@ LLTCP_DEFAULT_SESSION_KEY_LEN = 16  # sub_141CC80A0: *(a1 + 64) = 16
 LLTCP_HANDSHAKE_PSK = bytes.fromhex("a977d392db0e55b99d1641c2d4f82739")  # VA 0x1426469D0
 LLTCP_RC4_CBC_IV = 0xEA  # sub_141CD8BC0: *(_WORD *)(a1 + 9) = 0xEAEA
 
-LLTCP_CONTROL_CHANNEL = 5  # VA 0x141C84790: mov al, 5; ret
+LLTCP_CONTROL_CHANNEL = 0  # Internal Lltcp connection control channel (SYN/FIN/RST/ACK/PING/PONG)
+LLTCP_APP_MIN_CHANNEL = 5  # VA 0x141C84790: mov al, 5; ret (user app channels 5..15)
 LLTCP_MSP_RELIABLE_CH = 14
 LLTCP_MSP_UNRELIABLE_CH = 15
 
@@ -459,9 +460,12 @@ class _ChannelState:
 class _RelayPeer:
     addr: tuple[str, int]
     session_key: bytes
+    seed: bytes
     created_at: float
     last_seen: float
     send_pkt_seq: int = 0
+    recv_pkt_count: int = 0
+    data_log_count: int = 0
     pending_rtt_echo: int | None = None
     channels: dict[int, _ChannelState] = field(default_factory=dict)
 
@@ -510,9 +514,21 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
     ) -> None:
         seed_plain = rc4_crypt(LLTCP_HANDSHAKE_PSK, payload)
         peer = self.peers.get(addr)
-        if peer is None or len(peer.session_key) != session_key_len:
+        is_same_retry = (
+            peer is not None
+            and peer.seed == seed_plain
+            and len(peer.session_key) == session_key_len
+            and peer.send_pkt_seq == 0
+        )
+        if not is_same_retry:
             session_key = os.urandom(session_key_len)
-            peer = _RelayPeer(addr=addr, session_key=session_key, created_at=now, last_seen=now)
+            peer = _RelayPeer(
+                addr=addr,
+                session_key=session_key,
+                seed=seed_plain,
+                created_at=now,
+                last_seen=now,
+            )
             self.peers[addr] = peer
             log.info(
                 "GameRelay HANDSHAKE NEW %s:%d seed=%s -> session_key=%s... (%dB, peers=%d)",
@@ -524,6 +540,7 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
                 len(self.peers),
             )
         else:
+            assert peer is not None
             peer.last_seen = now
             log.info("GameRelay HANDSHAKE RETRY %s:%d -> resending %dB session_key", addr[0], addr[1], len(peer.session_key))
         enc_key = rc4_crypt(LLTCP_HANDSHAKE_PSK, peer.session_key)
@@ -641,7 +658,8 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
             log.info("GameRelay %s:%d unparseable middle (%dB) hex=%s", addr[0], addr[1], len(mid_bytes), mid_bytes[:32].hex())
             return
 
-        if peer.send_pkt_seq < 5:
+        peer.recv_pkt_count += 1
+        if peer.recv_pkt_count <= 5:
             log.info(
                 "GameRelay SECURE %s:%d pkt_seq=%d rtt_ping=%s chunks=%s",
                 addr[0],
@@ -667,7 +685,7 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
                         ch_st.has_recv_seq = True
 
             if ch.channel == LLTCP_CONTROL_CHANNEL:
-                # Handle control messages on channel 5
+                # Handle Lltcp connection control messages on channel 0 (SYN/FIN/RST/ACK/PING/PONG)
                 handled_ctrl = False
                 for _bseq, msgs in ch.reliable_groups:
                     for m in msgs:
@@ -675,30 +693,45 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
                             reply_chunks.extend(self._handle_control_byte(peer, ch, m[0], via_rel=True))
                             handled_ctrl = True
                         else:
-                            log.info("GameRelay ch=5 rel %s:%d (%dB): %s", addr[0], addr[1], len(m), m[:32].hex())
+                            log.info("GameRelay ch=0 rel %s:%d (%dB): %s", addr[0], addr[1], len(m), m[:32].hex())
                 for m in ch.imm_q0 + ch.imm_q1:
                     if len(m) == 1:
                         reply_chunks.extend(self._handle_control_byte(peer, ch, m[0], via_rel=False))
                         handled_ctrl = True
                     else:
-                        log.info("GameRelay ch=5 imm %s:%d (%dB): %s", addr[0], addr[1], len(m), m[:32].hex())
+                        log.info("GameRelay ch=0 imm %s:%d (%dB): %s", addr[0], addr[1], len(m), m[:32].hex())
                 if got_reliable and not handled_ctrl:
                     reply_chunks.append(LltcpChunk(channel=ch.channel, frame_type=ch.frame_type, ack_seq=ch_st.recv_ack_seq))
-            else:
-                # Data channel (14=Msp reliable, 15=Msp unreliable, etc.)
+            elif ch.channel < LLTCP_APP_MIN_CHANNEL:
+                # Internal transport channels 1..4 (e.g. ch=1 auxiliary ACK/keepalive): ACK locally, do not relay
                 for _bseq, msgs in ch.reliable_groups:
                     for m in msgs:
-                        if ch.channel == LLTCP_MSP_RELIABLE_CH:
+                        log.info("GameRelay ch=%d rel %s:%d (%dB): %s", ch.channel, addr[0], addr[1], len(m), m[:32].hex())
+                for m in ch.imm_q0 + ch.imm_q1:
+                    log.info("GameRelay ch=%d imm %s:%d (%dB): %s", ch.channel, addr[0], addr[1], len(m), m[:32].hex())
+                if got_reliable:
+                    reply_chunks.append(LltcpChunk(channel=ch.channel, frame_type=ch.frame_type, ack_seq=ch_st.recv_ack_seq))
+            else:
+                # Application channels 5..15 (e.g. ch=5 CS session, ch=14 Msp reliable, ch=15 Msp unreliable)
+                for _bseq, msgs in ch.reliable_groups:
+                    for m in msgs:
+                        if peer.data_log_count < 20:
+                            peer.data_log_count += 1
+                            log.info("GameRelay APP ch=%d ft=%d rel %s:%d (%dB): %s", ch.channel, ch.frame_type, addr[0], addr[1], len(m), m[:48].hex())
+                        if ch.channel in (LLTCP_APP_MIN_CHANNEL, LLTCP_MSP_RELIABLE_CH):
                             for cmd in ch_st.sniffer.feed(m):
                                 log.info(
-                                    "GameRelay Msp ch=14 %s:%d msgid=%r keys=%s",
+                                    "GameRelay Msp ch=%d %s:%d msgid=%r keys=%s",
+                                    ch.channel,
                                     addr[0],
                                     addr[1],
                                     cmd.get("msgid"),
                                     list(cmd.keys())[:10],
                                 )
-                        else:
-                            log.debug("GameRelay ch=%d rel %s:%d (%dB)", ch.channel, addr[0], addr[1], len(m))
+                for m in ch.imm_q0 + ch.imm_q1:
+                    if peer.data_log_count < 20:
+                        peer.data_log_count += 1
+                        log.info("GameRelay APP ch=%d ft=%d imm %s:%d (%dB): %s", ch.channel, ch.frame_type, addr[0], addr[1], len(m), m[:48].hex())
                 if ch.reliable_groups or ch.imm_q0 or ch.imm_q1:
                     self._relay_to_others(peer, ch)
                 if got_reliable:
