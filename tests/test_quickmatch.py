@@ -208,11 +208,17 @@ class TestQuickMatch(ServerTestCase):
         s1, p1 = self._login_player("10.0.1.20:50020", "qm_cancel1", "CancelP1")
         s2, p2 = self._login_player("10.0.1.21:50021", "qm_cancel2", "CancelP2")
         try:
-            # Queue then cancel
+            # Queue then cancel -> must remove from queue AND push CMD_WATCH_MATCHING (CANCEL)
             self.dispatcher.dispatch(s1, {"msgid": "CMD_START_MATCHING", "rqid": 4, "pid": p1, "matching_type": "OC_QUICK"})
             self.assertEqual(len(self.db.matching_queues.get("OC_QUICK", [])), 1)
+            s1.pending_pushes.clear()
             self.dispatcher.dispatch(s1, {"msgid": "CMD_CANCEL_MATCHING", "rqid": 5, "pid": p1})
             self.assertEqual(len(self.db.matching_queues.get("OC_QUICK", [])), 0)
+            self.assertEqual(len(s1.pending_pushes), 1)
+            self.assertEqual(s1.pending_pushes[0]["msgid"], "CMD_WATCH_MATCHING")
+            self.assertEqual(s1.pending_pushes[0]["matching_state"], "CANCEL")
+            self.assertEqual(s1.pending_pushes[0]["player_num"], 0)
+            s1.pending_pushes.clear()
 
             # Match two players, then P1 disconnects before relay check completes -> P2 gets ER_CONNECT
             self.dispatcher.dispatch(s1, {"msgid": "CMD_START_MATCHING", "rqid": 6, "pid": p1, "matching_type": "OC_QUICK"})

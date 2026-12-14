@@ -324,9 +324,14 @@ class QuickMatchHandlersMixin:
         return {}
 
     def _cmd_cancel_matching(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_140EDC6F0 + sub_140F02A20 (TaskQuickMatching case 6):
+        # Client waits for CMD_WATCH_MATCHING with matching_state="CANCEL" (enum 4 -> state 6)
+        # before calling sub_140F05260 to exit the matchmaking screen.
         pid = int(req.get("pid") or session.current_pid or 0)
         removed = self._remove_from_matching_queues(pid)
-        log.info("[%s] CMD_CANCEL_MATCHING pid=%d removed=%s", session.peer, pid, removed)
+        if pid > 0:
+            self._push_to_pid(pid, "CMD_WATCH_MATCHING", self._build_watch_matching_payload("CANCEL", []))
+        log.info("[%s] CMD_CANCEL_MATCHING pid=%d removed=%s -> pushed CANCEL", session.peer, pid, removed)
         return {}
 
     def _cmd_get_gamerelay(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
