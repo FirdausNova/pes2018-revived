@@ -199,6 +199,7 @@ class Pes18TcpServer:
         finally:
             self.active_sessions.pop(peer, None)
             self.dispatcher.cleanup_session(session)
+            await self._flush_other_pushes(peer)
             try:
                 writer.close()
                 await writer.wait_closed()

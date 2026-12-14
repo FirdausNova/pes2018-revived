@@ -7,16 +7,19 @@ can migrate this to composition (`self.rooms = RoomStore()`).
 
 from __future__ import annotations
 
-from .models import RoomRecord
+from .models import QuickMatchEntry, QuickMatchOption, RoomRecord
 
 
 class RoomStoreMixin:
-    """In-memory lobby/room/NTL store. Has zero dependencies on SQLite."""
+    """In-memory lobby/room/NTL/matchmaking store. Has zero dependencies on SQLite."""
 
     def _init_room_store(self) -> None:
         self.lobby_members: dict[int, set[int]] = {}
         self.rooms: dict[int, RoomRecord] = {}
         self.player_ntl_endpoints: dict[int, dict[str, object]] = {}
+        self.quickmatch_options: dict[int, QuickMatchOption] = {}
+        self.matching_queues: dict[str, list[QuickMatchEntry]] = {}
+        self.quickmatch_relay_checks: dict[int, dict[int, str]] = {}
         self._next_room_id = 1
 
     # --- Lobbies & Rooms ---
@@ -91,6 +94,33 @@ class RoomStoreMixin:
 
     def get_rooms_in_lobby(self, lobby_id: int) -> list[RoomRecord]:
         return [r for r in self.rooms.values() if r.lobby_id == lobby_id]
+
+    def create_quickmatch_room(
+        self,
+        home_pid: int,
+        away_pid: int,
+        matching_type: str = "OC_QUICK",
+    ) -> RoomRecord:
+        self.leave_room(home_pid)
+        self.leave_room(away_pid)
+        rid = self._next_room_id
+        self._next_room_id += 1
+        room = RoomRecord(
+            room_id=rid,
+            lobby_id=0,
+            owner_pid=home_pid,
+            name=f"QuickMatch-{rid}",
+            match_type="PL_VS_PL",
+            max_players=2,
+            password="",
+            members=[home_pid, away_pid],
+            state="SETENV",
+            game_no=1,
+            is_quick_match=True,
+            matching_type=matching_type,
+        )
+        self.rooms[rid] = room
+        return room
 
     def get_room_by_id(self, room_id: int) -> RoomRecord | None:
         return self.rooms.get(room_id)

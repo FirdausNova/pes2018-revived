@@ -101,6 +101,8 @@ class RoomRecord:
     shootout_gtimer: int | None = None
     verdict_pushed: bool = False
     verdict_body: dict[str, Any] | None = None
+    is_quick_match: bool = False
+    matching_type: str = ""
 
     def reset_match_state(self) -> None:
         self.left_game.clear()
@@ -111,3 +113,33 @@ class RoomRecord:
         self.shootout_gtimer = None
         self.verdict_pushed = False
         self.verdict_body = None
+
+
+@dataclass
+class QuickMatchOption:
+    """Per-player Quick Match filter settings (PES2018.exe sub_141A24520)."""
+
+    is_pass_level: str = "NO"
+    rating_level: str = "RATING_LEVEL_NONE"
+    ping_level: str = "PING_LEVEL_NONE"
+    team_class: str = "TEAM_NONE"
+    is_league: str = "NO"
+    is_team_power_lv: str = "NO"
+
+
+@dataclass
+class QuickMatchEntry:
+    """Player queued for Quick Match / automatic matchmaking."""
+
+    pid: int
+    matching_type: str = "OC_QUICK"
+    has_guestplayer: str = "NO"
+    pass_level: int = 0
+    is_pass_level: str = "NO"
+    is_coach_mode: str = "NO"
+    rating_level: str = "RATING_LEVEL_NONE"
+    ping_level: str = "PING_LEVEL_NONE"
+    class_type: str = "TEAM_NONE"
+    use_team_class_type: str = "TEAM_NONE"
+    is_team_power_lv: str = "NO"
+    enqueued_at: float = 0.0

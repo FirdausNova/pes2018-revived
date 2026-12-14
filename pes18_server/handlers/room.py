@@ -244,6 +244,9 @@ class RoomHandlersMixin:
         rm_before = self.db.get_room_for_player(pid)
         if rm_before is None:
             return
+        if rm_before.is_quick_match:
+            self.db.leave_room(pid)
+            return
         prev_owner = rm_before.owner_pid
         rm_before.entries.pop(pid, None)
         rm_before.listening.discard(pid)

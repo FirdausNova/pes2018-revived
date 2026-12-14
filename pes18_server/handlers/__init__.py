@@ -38,6 +38,7 @@ from .gate import GateHandlersMixin
 from .lobby import LobbyHandlersMixin
 from .match import MatchHandlersMixin
 from .player import PlayerHandlersMixin
+from .quickmatch import QuickMatchHandlersMixin
 from .results import ResultsHandlersMixin
 from .room import RoomHandlersMixin
 from .session import ClientSession
@@ -53,6 +54,7 @@ class CommandDispatcher(
     LobbyHandlersMixin,
     RoomHandlersMixin,
     MatchHandlersMixin,
+    QuickMatchHandlersMixin,
     ResultsHandlersMixin,
 ):
     def __init__(self, cfg: ServerConfig, db: Database) -> None:
@@ -139,7 +141,21 @@ class CommandDispatcher(
             "CMD_SEND_GAME_RESULT": self._cmd_send_game_result,
             "CMD_GET_GAMERESULTS": self._cmd_get_gameresults,
             "CMD_REQ_GAMEADDPOINT": self._cmd_req_gameaddpoint,
-            "CMD_GET_GAME_TEAM_LIST": self._cmd_noop_ok,
+            "CMD_GET_GAME_TEAM_LIST": self._cmd_get_game_team_list,
+            "CMD_GET_OFTEN_USED_TEAM_LIST": self._cmd_get_often_used_team_list,
+            "CMD_GET_QUICKMATCHOPTION": self._cmd_get_quickmatchoption,
+            "CMD_SET_QUICKMATCHOPTION": self._cmd_set_quickmatchoption,
+            "CMD_START_MATCHING": self._cmd_start_matching,
+            "CMD_CANCEL_MATCHING": self._cmd_cancel_matching,
+            "CMD_WATCH_MATCHING": self._cmd_noop_ok,
+            "CMD_WATCH_MATCHING_CONDITION": self._cmd_noop_ok,
+            "CMD_GET_GAMERELAY": self._cmd_get_gamerelay,
+            "CMD_SET_GAMERELAY_CHECK_RES": self._cmd_set_gamerelay_check_res,
+            "CMD_WATCH_GAMERELAY_CHECK_RES": self._cmd_noop_ok,
+            "CMD_SEND_MATCHING_RESULT": self._cmd_send_matching_result,
+            "CMD_SET_GAMERELAY_ERROR": self._cmd_noop_ok,
+            "CMD_SET_GAMERELAY_QUALITY": self._cmd_noop_ok,
+            "CMD_SET_GAMERELAY_MATCH_QUALITY": self._cmd_noop_ok,
             "CMD_GET_MATCH_ANALYZE_ENV": self._cmd_noop_ok,
             "CMD_GET_MANNER_WARN": self._cmd_noop_ok,
             "CMD_GET_DMM_NOTIFICATION": self._cmd_noop_ok,
@@ -168,5 +184,6 @@ class CommandDispatcher(
     def cleanup_session(self, session: ClientSession) -> None:
         self._active_sessions.pop(session.peer, None)
         if session.current_pid is not None:
+            self._cleanup_quickmatch_player(session.current_pid)
             self._leave_room_and_broadcast(session.current_pid, exclude_peer=session.peer)
             self.db.leave_all_lobbies(session.current_pid)

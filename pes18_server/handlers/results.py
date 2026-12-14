@@ -52,7 +52,7 @@ class ResultsHandlersMixin:
                 away_pk=pk_away,
                 winner_side=winner_side,
                 gameend_reason="NORMAL_END",
-                match_category="FREE_MATCH_1VS1",
+                match_category="QUICK_MATCH" if rm.is_quick_match else "FREE_MATCH_1VS1",
             )
         player_list: list[bytes] = []
         for m_pid in rm.members:

@@ -54,7 +54,12 @@ class MatchHandlersMixin:
     def _cmd_set_gamemember(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         pid = session.current_pid or 0
         rm = self.db.get_room_for_player(pid)
-        if rm is None or rm.owner_pid != pid or rm.state != "WAITING":
+        if rm is None:
+            return {}
+        if rm.is_quick_match:
+            log.info("[%s] CMD_SET_GAMEMEMBER quickmatch room_id=%d members=%s", session.peer, rm.room_id, rm.members)
+            return {}
+        if rm.owner_pid != pid or rm.state != "WAITING":
             return {}
         if len(rm.members) < 2 or len(rm.entries) == 0:
             log.info(
@@ -100,6 +105,12 @@ class MatchHandlersMixin:
         pid = session.current_pid or 0
         rm = self.db.get_room_for_player(pid)
         if rm is None:
+            return {}
+        if rm.is_quick_match:
+            self.db.leave_room(pid)
+            if self.db.get_room_by_id(rm.room_id) is None:
+                self.db.quickmatch_relay_checks.pop(rm.room_id, None)
+            log.info("[%s] CMD_LEAVE_GAME quickmatch room_id=%d pid=%d", session.peer, rm.room_id, pid)
             return {}
         rm.left_game.add(pid)
         if rm.state != "WAITING" and rm.left_game >= set(rm.members):
