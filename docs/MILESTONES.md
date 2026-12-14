@@ -10,8 +10,8 @@ Last updated: **2026-12-14**.
 - [x] Async TCP Gate/Account/Menu/Lobby server (`10000`), HTTP GateInfo/AuthSteam/Avatar/Flow server (`80`), and UDP STUN server (`3478`)
 - [x] Full login flow, player profile creation, SQLite persistence (`pes18_revived.db`), HTTP Avatars, News, and LiveUpdate check
 - [x] Web Admin Panel (`/admin`) for session logout, new account creation, and account switching
-- [x] Unit & end-to-end protocol test suite (`tests/` — 10 modular files, 26/26 passing, including 106-route smoke check & memory hygiene tests)
-- [x] Modular server architecture (Phase 1 & 2): `pes18_server/handlers/` package (gate, player, lobby, room, match, quickmatch, divisions, results, session) + `models.py` + `room_store.py` + `match_store.py` + `division_store.py` + `team_data.py` + route-table `http_server.py` + helper-factored `tcp_server.py` + [docs/ARCHITECTURE.md](ARCHITECTURE.md)
+- [x] Unit & end-to-end protocol test suite (`tests/` — 11 modular files, 28/28 passing, including 165-route smoke check & memory hygiene tests)
+- [x] Modular server architecture (Phase 1 & 2): `pes18_server/handlers/` package (gate, player, lobby, room, match, quickmatch, divisions, coop_rooms, coop_matching, results, session) + `models.py` + `room_store.py` + `match_store.py` + `division_store.py` + `coop_store.py` + `team_data.py` + route-table `http_server.py` + helper-factored `tcp_server.py` + [docs/ARCHITECTURE.md](ARCHITECTURE.md)
 
 ---
 
@@ -49,6 +49,6 @@ Last updated: **2026-12-14**.
 
 ## Milestone 5: Extended Modes (Optional) — IN PROGRESS
 - [x] Online Divisions & Rankings (`OC_RANK` matchmaking, 10-match seasons D12–D1, `CMD_GET_DIVISION_INFO`, `CMD_GET_DIVISION_POINT_INFO`, `CMD_FINISH_SEASON`, and HTTP JSON rankings `CMD_GET_DIVISION_RANKING*` / `CMD_GET_RANKING*`) — **Verified Live** (`0-1 RANK_MATCH`, `D12`, `+370 pts`, `remaining=9`)
-- [ ] Online Co-op Lobby
+- [x] Online Co-op Lobby & Clans (`CMD_GET_COOP_MAINMENU_INFO`, `CMD_GET_COOP_ROOMLIST`, `CMD_CREATEJOIN_COOP_ROOM`, `CMD_JOIN_COOP_ROOM`, `CMD_REQWATCHL_COOP_ROOM_MEMBER`, `CMD_START_COOP_MATCHING`, `CMD_START_COOP_GROUP_MATCHING`, `CMD_START_COOP_VSCOM_OPPONENT`, `CMD_GET_COOP_LEVEL_RESULT`, and Clan CRUD) — *Verified via Unit Tests*
 - [ ] Competition / Tournament Mode
 - [ ] MyClub Emulation

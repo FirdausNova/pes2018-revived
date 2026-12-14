@@ -36,6 +36,8 @@ from typing import Any
 
 from ..config import RESULT_OK, ServerConfig
 from ..database import Database
+from .coop_matching import CoopMatchingHandlersMixin
+from .coop_rooms import CoopRoomsHandlersMixin
 from .divisions import DivisionHandlersMixin
 from .gate import GateHandlersMixin
 from .lobby import LobbyHandlersMixin
@@ -59,6 +61,8 @@ class CommandDispatcher(
     MatchHandlersMixin,
     QuickMatchHandlersMixin,
     DivisionHandlersMixin,
+    CoopRoomsHandlersMixin,
+    CoopMatchingHandlersMixin,
     ResultsHandlersMixin,
 ):
     def __init__(self, cfg: ServerConfig, db: Database) -> None:
@@ -160,6 +164,65 @@ class CommandDispatcher(
             "CMD_GET_DIVISION_INFO": self._cmd_get_division_info,
             "CMD_GET_DIVISION_POINT_INFO": self._cmd_get_division_point_info,
             "CMD_FINISH_SEASON": self._cmd_finish_season,
+            "CMD_GET_COOP_MAINMENU_INFO": self._cmd_get_coop_mainmenu_info,
+            "CMD_GET_COOP_PROFILE": self._cmd_get_coop_profile,
+            "CMD_GET_COOP_REJECT_LIST": self._cmd_get_coop_reject_list,
+            "CMD_SET_COOP_REJECT": self._cmd_noop_ok,
+            "CMD_GET_COOP_ROOMLIST": self._cmd_get_coop_roomlist,
+            "CMD_CREATEJOIN_COOP_ROOM": self._cmd_createjoin_coop_room,
+            "CMD_JOIN_COOP_ROOM": self._cmd_join_coop_room,
+            "CMD_LEAVE_COOP_ROOM": self._cmd_leave_coop_room,
+            "CMD_RETURN_COOP_ROOM": self._cmd_return_coop_room,
+            "CMD_GET_COOP_ROOM_OPTION": self._cmd_get_coop_room_option,
+            "CMD_SET_COOP_ROOM_OPTION": self._cmd_set_coop_room_option,
+            "CMD_WATCH_COOP_ROOM_OPTION": self._cmd_noop_ok,
+            "CMD_GET_COOP_ROOM_MEMBER": self._cmd_get_coop_room_member,
+            "CMD_REQWATCHL_COOP_ROOM_MEMBER": self._cmd_reqwatchl_coop_room_member,
+            "CMD_SET_COOP_ROOM_GUEST": self._cmd_noop_ok,
+            "CMD_SET_COOP_MATCH_READY": self._cmd_set_coop_match_ready,
+            "CMD_WATCH_BREAKUP_COOP_ROOM": self._cmd_noop_ok,
+            "CMD_SET_COOP_ROOM_TO_MATCHING": self._cmd_set_coop_room_to_matching,
+            "CMD_WATCH_COOP_ROOM_TO_MATCHING_MEMBER": self._cmd_noop_ok,
+            "CMD_REQWATCH_ERROR_COOP_ROOM_TO_MATCHING": self._cmd_noop_ok,
+            "CMD_WATCH_ERROR_COOP_ROOM_TO_MATCHING": self._cmd_noop_ok,
+            "CMD_GET_COOP_ROOM_PLATFORM_SESSION": self._cmd_noop_ok,
+            "CMD_SET_COOP_ROOM_PLATFORM_SESSION": self._cmd_noop_ok,
+            "CMD_GET_COOP_QUICKMATCHOPTION": self._cmd_get_coop_quickmatchoption,
+            "CMD_SET_COOP_QUICKMATCHOPTION": self._cmd_set_coop_quickmatchoption,
+            "CMD_START_COOP_MATCHING": self._cmd_start_coop_matching,
+            "CMD_CANCEL_COOP_MATCHING": self._cmd_cancel_coop_matching,
+            "CMD_WATCH_COOP_MATCHING": self._cmd_noop_ok,
+            "CMD_WATCH_COOP_MATCHING_CONDITION": self._cmd_noop_ok,
+            "CMD_START_COOP_GROUP_MATCHING": self._cmd_start_coop_group_matching,
+            "CMD_CANCEL_COOP_GROUP_MATCHING": self._cmd_cancel_coop_group_matching,
+            "CMD_WATCH_COOP_GROUP_MATCHING": self._cmd_noop_ok,
+            "CMD_START_COOP_VSCOM_OPPONENT": self._cmd_start_coop_vscom_opponent,
+            "CMD_WATCH_COOP_VSCOM_OPPONENT": self._cmd_noop_ok,
+            "CMD_GET_COOP_MATCH_DATA": self._cmd_get_coop_match_data,
+            "CMD_SET_COOP_MATCH_DATA": self._cmd_set_coop_match_data,
+            "CMD_GET_COOP_LEVEL_RESULT": self._cmd_get_coop_level_result,
+            "CMD_GET_COOP_ASSIST_BEGINNER_BONUS": self._cmd_get_coop_assist_beginner_bonus,
+            "CMD_SET_COOP_PLAYER_GRADE": self._cmd_noop_ok,
+            "CMD_SEND_COOP_ALIVE": self._cmd_noop_ok,
+            "CMD_GET_CLAN_INFO": self._cmd_get_clan_info,
+            "CMD_GET_CLAN_LIST": self._cmd_get_clan_list,
+            "CMD_CREATE_CLAN": self._cmd_create_clan,
+            "CMD_LEAVE_CLAN": self._cmd_leave_clan,
+            "CMD_GET_CLAN_SETTINGS": self._cmd_get_clan_settings,
+            "CMD_SET_CLAN_SETTINGS": self._cmd_set_clan_settings,
+            "CMD_GET_CLAN_SIMPLE_INFO_LIST": self._cmd_get_clan_empty_list,
+            "CMD_GET_CLAN_REQUEST_LIST": self._cmd_get_clan_empty_list,
+            "CMD_GET_CLAN_PENDING_LIST": self._cmd_get_clan_empty_list,
+            "CMD_GET_CLAN_MEMBER_MODE": self._cmd_get_clan_empty_list,
+            "CMD_ENTRY_CLAN": self._cmd_noop_ok,
+            "CMD_CANCEL_CLAN_ENTRY": self._cmd_noop_ok,
+            "CMD_ACCEPT_CLAN_ENTRY": self._cmd_noop_ok,
+            "CMD_INVITE_CLAN": self._cmd_noop_ok,
+            "CMD_CANCEL_CLAN_INVITE": self._cmd_noop_ok,
+            "CMD_ACCEPT_CLAN_INVITE": self._cmd_noop_ok,
+            "CMD_CONFIRM_CLAN_REQUEST": self._cmd_noop_ok,
+            "CMD_REJECT_CLAN_REQUEST": self._cmd_noop_ok,
+            "CMD_EXPEL_CLAN_MEMBER": self._cmd_noop_ok,
             "CMD_SET_GAMERELAY_ERROR": self._cmd_noop_ok,
             "CMD_SET_GAMERELAY_QUALITY": self._cmd_noop_ok,
             "CMD_SET_GAMERELAY_MATCH_QUALITY": self._cmd_noop_ok,
@@ -195,6 +258,7 @@ class CommandDispatcher(
         pid = session.current_pid
         if pid is not None:
             self._cleanup_quickmatch_player(pid)
+            self._cleanup_coop_session_player(pid)
             self._leave_room_and_broadcast(pid, exclude_peer=session.peer)
             self.db.leave_all_lobbies(pid)
             if not any(s.current_pid == pid for s in self._active_sessions.values()):
