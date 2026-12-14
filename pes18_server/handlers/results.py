@@ -203,6 +203,17 @@ class ResultsHandlersMixin:
         log.info("[%s] CMD_SEND_STATS_DATA pid=%s match_id=%r", session.peer, session.current_pid, req.get("match_id"))
         return {}
 
+    def _cmd_get_match_analyze(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified response schema in PES2018.exe sub_1418DEC20
+        return {
+            "analyze_data_size": 0,
+            "analyze_data_list": [],
+        }
+
+    def _cmd_send_match_analyze(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified response ctor in PES2018.exe sub_141973140 (expects only msgid, rqid, result)
+        return {}
+
     def _cmd_send_game_result(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         log.info(
             "[%s] CMD_SEND_GAME_RESULT pid=%s reason=%r score=%r-%r phase=%r",

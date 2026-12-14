@@ -164,6 +164,8 @@ class CommandDispatcher(
             "CMD_SET_GAMERELAY_QUALITY": self._cmd_noop_ok,
             "CMD_SET_GAMERELAY_MATCH_QUALITY": self._cmd_noop_ok,
             "CMD_GET_MATCH_ANALYZE_ENV": self._cmd_noop_ok,
+            "CMD_GET_MATCH_ANALYZE": self._cmd_get_match_analyze,
+            "CMD_SEND_MATCH_ANALYZE": self._cmd_send_match_analyze,
             "CMD_GET_MANNER_WARN": self._cmd_noop_ok,
             "CMD_GET_DMM_NOTIFICATION": self._cmd_noop_ok,
             "CMD_GET_DMM_ONLINE_NEWS": self._cmd_noop_ok,

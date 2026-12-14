@@ -15,7 +15,7 @@ from pes18_server.handlers import ClientSession
 class TestRoutes(ServerTestCase):
     async def test_dispatcher_routes_smoke(self) -> None:
         routes = self.dispatcher._routes
-        self.assertEqual(len(routes), 104)
+        self.assertEqual(len(routes), 106)
         for msgid, handler in routes.items():
             self.assertTrue(msgid.startswith("CMD_"), f"Unexpected route key: {msgid}")
             self.assertTrue(callable(handler), f"Handler for {msgid} is not callable")
@@ -51,6 +51,8 @@ class TestRoutes(ServerTestCase):
             "CMD_GET_DIVISION_INFO",
             "CMD_GET_DIVISION_POINT_INFO",
             "CMD_FINISH_SEASON",
+            "CMD_GET_MATCH_ANALYZE",
+            "CMD_SEND_MATCH_ANALYZE",
             "CMD_SET_GAMEPLAYER_PLAYTIME",
             "CMD_GET_STORE_PRODUCT_LIST",
             "CMD_GET_STORE_TRANSACTION_STATE",
@@ -73,6 +75,13 @@ class TestRoutes(ServerTestCase):
         ql = self.dispatcher.dispatch(s, {"msgid": "CMD_GET_GAMERELAY_QUALITYCHECKLIST", "rqid": 4})
         self.assertEqual(ql["quality_check_data_num"], 0)
         self.assertEqual(ql["quality_list_num"], 0)
+        ma = self.dispatcher.dispatch(s, {"msgid": "CMD_GET_MATCH_ANALYZE", "rqid": 5})
+        self.assertEqual(ma["analyze_data_size"], 0)
+        self.assertEqual(ma["analyze_data_list"], [])
+        self.assertEqual(
+            self.dispatcher.dispatch(s, {"msgid": "CMD_SEND_MATCH_ANALYZE", "rqid": 6})["result"],
+            RESULT_OK,
+        )
 
 
 if __name__ == "__main__":
