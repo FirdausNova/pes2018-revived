@@ -1,0 +1,64 @@
+"""Smoke tests for CommandDispatcher route table integrity."""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from helpers import ServerTestCase
+from pes18_server.config import RESULT_OK
+from pes18_server.handlers import ClientSession
+
+
+class TestRoutes(ServerTestCase):
+    async def test_dispatcher_routes_smoke(self) -> None:
+        routes = self.dispatcher._routes
+        self.assertEqual(len(routes), 87)
+        for msgid, handler in routes.items():
+            self.assertTrue(msgid.startswith("CMD_"), f"Unexpected route key: {msgid}")
+            self.assertTrue(callable(handler), f"Handler for {msgid} is not callable")
+        for required in (
+            "CMD_GET_SVRLIST",
+            "CMD_LOGIN",
+            "CMD_GET_PLAYERINFO",
+            "CMD_GET_LOBBYLIST",
+            "CMD_GET_BLOCKLIST",
+            "CMD_CREATEJOIN_ROOM",
+            "CMD_JOIN_ROOM_NTL",
+            "CMD_ENTRY_GAME",
+            "CMD_SET_GAMEMEMBER",
+            "CMD_SEND_SYSTEM_NOTICE",
+            "CMD_GET_PLAYER_PARAMETERLIST",
+            "CMD_GET_MATCHID",
+            "CMD_ADD_SCORE",
+            "CMD_ADD_FOUL",
+            "CMD_GET_GAMERESULTS",
+            "CMD_REQ_GAMEADDPOINT",
+            "CMD_SET_GAMEPLAYER_PLAYTIME",
+            "CMD_GET_STORE_PRODUCT_LIST",
+            "CMD_GET_STORE_TRANSACTION_STATE",
+            "CMD_GET_GAMERELAY_QUALITYCHECKLIST",
+            "CMD_DISCONNECT",
+        ):
+            self.assertIn(required, routes)
+
+        s = ClientSession(peer="10.0.0.99:50099")
+        self.assertEqual(
+            self.dispatcher.dispatch(s, {"msgid": "CMD_SET_GAMEPLAYER_PLAYTIME", "rqid": 1})["result"],
+            RESULT_OK,
+        )
+        prod = self.dispatcher.dispatch(s, {"msgid": "CMD_GET_STORE_PRODUCT_LIST", "rqid": 2})
+        self.assertEqual(prod["product_list_num"], 0)
+        self.assertEqual(prod["product_list"], [])
+        tx = self.dispatcher.dispatch(s, {"msgid": "CMD_GET_STORE_TRANSACTION_STATE", "rqid": 3})
+        self.assertEqual(tx["used_present_product_id_list_num"], 0)
+        self.assertEqual(tx["used_present_product_id_list"], [])
+        ql = self.dispatcher.dispatch(s, {"msgid": "CMD_GET_GAMERELAY_QUALITYCHECKLIST", "rqid": 4})
+        self.assertEqual(ql["quality_check_data_num"], 0)
+        self.assertEqual(ql["quality_list_num"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
