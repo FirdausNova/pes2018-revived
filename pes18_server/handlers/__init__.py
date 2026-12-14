@@ -38,6 +38,7 @@ from .gate import GateHandlersMixin
 from .lobby import LobbyHandlersMixin
 from .match import MatchHandlersMixin
 from .player import PlayerHandlersMixin
+from .results import ResultsHandlersMixin
 from .room import RoomHandlersMixin
 from .session import ClientSession
 
@@ -52,6 +53,7 @@ class CommandDispatcher(
     LobbyHandlersMixin,
     RoomHandlersMixin,
     MatchHandlersMixin,
+    ResultsHandlersMixin,
 ):
     def __init__(self, cfg: ServerConfig, db: Database) -> None:
         self.cfg = cfg
