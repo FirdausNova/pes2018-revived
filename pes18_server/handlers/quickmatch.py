@@ -345,9 +345,31 @@ class QuickMatchHandlersMixin:
         return {}
 
     def _cmd_get_gamerelay(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified schema in sub_14196A5B0 & sub_147B2E2C0:
-        # game_sycom="P2P" sets is_use_relay=False so both peers establish direct UDP P2P.
+        # Verified schema in sub_14196A5B0 & sub_147B2E2C0 (game_sycom enum in sub_1402B7E50: "P2P" / "SC"):
+        # - 1v1 QuickMatch / Divisions use "P2P" (direct UDP P2P between peers).
+        # - Online Co-op (OnlineModeTaskCoopSession sub_140F0B710) hardcodes MODE_CS ("SC") and refuses "P2P",
+        #   so Co-op sessions receive our UDP GameRelay endpoint (<public_host>:<gamerelay_udp_port>).
         pid = int(req.get("pid") or session.current_pid or 0)
+        coop_rm = self.db.get_coop_room_for_player(pid) if pid > 0 else None
+        vrm = self.db.get_room_for_player(pid) if pid > 0 else None
+        is_coop = coop_rm is not None or (vrm is not None and "COOP" in str(vrm.matching_type or "").upper())
+        if is_coop:
+            rid = coop_rm.room_id if coop_rm is not None else (vrm.room_id if vrm is not None else 1)
+            ip_addr = self.cfg.public_host
+            port = int(self.cfg.gamerelay_udp_port)
+            log.info("[%s] CMD_GET_GAMERELAY pid=%d -> SC (%s:%d grid=%d)", session.peer, pid, ip_addr, port, rid)
+            return {
+                "gamerelay": packb(
+                    {
+                        "gamerelay_index": 1,
+                        "ip_addr": ip_addr,
+                        "port": port,
+                        "sg_identifier": f"coop_{rid}",
+                        "grid": int(rid),
+                    }
+                ),
+                "game_sycom": "SC",
+            }
         log.info("[%s] CMD_GET_GAMERELAY pid=%d -> P2P", session.peer, pid)
         return {
             "gamerelay": packb(

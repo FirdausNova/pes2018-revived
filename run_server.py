@@ -11,6 +11,7 @@ from pathlib import Path
 
 from pes18_server.config import BUILD_ID, ServerConfig
 from pes18_server.database import Database
+from pes18_server.gamerelay_server import Pes18GameRelayServer
 from pes18_server.handlers import CommandDispatcher
 from pes18_server.http_server import Pes18HttpServer
 from pes18_server.stun_server import Pes18StunServer
@@ -23,10 +24,12 @@ async def serve(cfg: ServerConfig) -> None:
     tcp_srv = Pes18TcpServer(cfg, dispatcher)
     http_srv = Pes18HttpServer(cfg, db, tcp_server=tcp_srv)
     stun_srv = Pes18StunServer(cfg)
+    relay_srv = Pes18GameRelayServer(cfg)
 
     await tcp_srv.start()
     await http_srv.start()
     await stun_srv.start()
+    await relay_srv.start()
 
     stop_event = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -46,6 +49,7 @@ async def serve(cfg: ServerConfig) -> None:
         await tcp_srv.stop()
         await http_srv.stop()
         await stun_srv.stop()
+        await relay_srv.stop()
         dispatcher.close()
         db.close()
 
@@ -56,6 +60,7 @@ def main() -> int:
     parser.add_argument("--tcp-port", type=int, default=None, help="Override Gate TCP port (default 10000)")
     parser.add_argument("--http-port", type=int, default=None, help="Override HTTP port")
     parser.add_argument("--stun-port", type=int, default=None, help="Override UDP STUN port")
+    parser.add_argument("--gamerelay-port", type=int, default=None, help="Override UDP GameRelay (SC) port")
     args = parser.parse_args()
 
     cfg_path = Path(args.config)
@@ -66,6 +71,8 @@ def main() -> int:
         cfg.http_port = args.http_port
     if args.stun_port is not None:
         cfg.stun_udp_port = args.stun_port
+    if args.gamerelay_port is not None:
+        cfg.gamerelay_udp_port = args.gamerelay_port
 
     logging.basicConfig(
         level=getattr(logging, cfg.log_level.upper(), logging.INFO),

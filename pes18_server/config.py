@@ -86,6 +86,7 @@ class ServerConfig:
     gate_tcp_port: int = DEFAULT_GATE_PORT
     http_port: int = 8080
     stun_udp_port: int = 3478
+    gamerelay_udp_port: int = 15000
     db_path: str = "pes18_revived.db"
     log_level: str = "INFO"
 
@@ -112,6 +113,7 @@ class ServerConfig:
             gate_tcp_port=int(srv.get("gate_tcp_port", DEFAULT_GATE_PORT)),
             http_port=int(srv.get("http_port", 8080)),
             stun_udp_port=int(srv.get("stun_udp_port", 3478)),
+            gamerelay_udp_port=int(srv.get("gamerelay_udp_port", 15000)),
             db_path=srv.get("db_path", "pes18_revived.db"),
             log_level=srv.get("log_level", "INFO"),
             version=str(game.get("version", "1.05.00")),

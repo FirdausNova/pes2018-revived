@@ -106,6 +106,14 @@ class TestOnlineCoop(ServerTestCase):
             self.assertNotEqual(my_team_s["base_team_id"], com_team_s["base_team_id"])
             self.assertEqual(com_team_s["pid"], 0xFFFFFFFF)
 
+            # Co-op CMD_GET_GAMERELAY must return MODE_CS ("SC") + GameRelay endpoint
+            gr = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_GAMERELAY", "rqid": 13, "pid": p1})
+            self.assertEqual(gr["game_sycom"], "SC")
+            gr_info = unpackb(gr["gamerelay"])
+            self.assertEqual(gr_info["ip_addr"], self.cfg.public_host)
+            self.assertEqual(gr_info["port"], self.cfg.gamerelay_udp_port)
+            self.assertGreater(gr_info["grid"], 0)
+
             # Post-match Co-op level XP & profile update
             lvl = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COOP_LEVEL_RESULT", "rqid": 12, "match_id": "100101"})
             self.assertEqual(len(lvl["coop_level_user_list"]), 2)
