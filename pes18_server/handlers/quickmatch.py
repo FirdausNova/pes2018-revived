@@ -102,6 +102,16 @@ class QuickMatchHandlersMixin:
             "relayed_addr": ntl.get("relayed_addr") if ntl.get("relayed_addr") is not None else empty_addr,
             "ntl_nat_type": int(ntl.get("ntl_nat_type") or 0),
             "has_guestplayer": has_guestplayer or "NO",
+            "xuid": 0,
+            "xuid_one": "",
+            "psn_user_id": packb({"account_id": int(pid), "online_id": "", "is_valid_cache": "YES"}),
+            "npid": packb(
+                {
+                    "handler": packb({"data": "", "term": 0, "dummy": []}),
+                    "opt": [],
+                    "reserved": [],
+                }
+            ),
             "rating": int(p.rating) if p else 400,
             "ml_team_name": "",
             "ml_base_team_id": 0,

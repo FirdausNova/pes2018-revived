@@ -116,12 +116,15 @@ class TestOnlineCoop(ServerTestCase):
             self.assertEqual(s1.pending_pushes[-1]["matching_state"], "CANCEL")
             s1.pending_pushes.clear()
 
-            # Group matching pairs P1 + P2
-            self.dispatcher.dispatch(s1, {"msgid": "CMD_START_COOP_GROUP_MATCHING", "rqid": 6, "matching_type": "COOP_CASUAL"})
+            # Group matching pairs P1 + P2 (with GUEST_NONE so neither is treated as a platform guest)
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_START_COOP_GROUP_MATCHING", "rqid": 6, "matching_type": "ONLINE_VSCOM_COOP"})
             s1.pending_pushes.clear()
-            self.dispatcher.dispatch(s2, {"msgid": "CMD_START_COOP_GROUP_MATCHING", "rqid": 4, "matching_type": "COOP_CASUAL"})
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_START_COOP_GROUP_MATCHING", "rqid": 4, "matching_type": "ONLINE_VSCOM_COOP"})
             self.assertEqual(s1.pending_pushes[-1]["matching_state"], "FINISH")
             self.assertEqual(s1.pending_pushes[-1]["member_list_num"], 2)
+            self.assertEqual(unpackb(s1.pending_pushes[-1]["member_list"][0])["guest_kind"], "GUEST_NONE")
+            self.assertEqual(unpackb(s1.pending_pushes[-1]["member_list"][1])["guest_kind"], "GUEST_NONE")
+            self.assertIsNotNone(self.db.get_room_for_player(p1))
             self.assertEqual(s2.pending_pushes[-1]["matching_state"], "FINISH")
             s1.pending_pushes.clear()
             s2.pending_pushes.clear()

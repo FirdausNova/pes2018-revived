@@ -15,7 +15,7 @@ import logging
 import time
 from typing import Any
 
-from ..msgpack_codec import packb
+from ..msgpack_codec import packb, unpackb
 from .session import ClientSession
 
 log = logging.getLogger("pes18.handlers")
@@ -50,8 +50,10 @@ class CoopMatchingHandlersMixin:
         matching_order: int,
         is_owner: bool,
         side: str,
-        guest_kind: str = "NONE",
+        guest_kind: str = "GUEST_NONE",
     ) -> bytes:
+        # Verified in PES2018.exe sub_1402B8F40 & sub_141A9F4D0:
+        # guest_kind enum is ("GUEST_NONE", "GUEST", "PLATFORM_GUEST").
         prof = self.db.get_or_create_coop_profile(pid) if pid > 0 else {}
         base_member = self._pack_matching_member(
             pid,
@@ -127,6 +129,9 @@ class CoopMatchingHandlersMixin:
                 self.db.coop_group_queues.pop(mtype, None)
             owner_pid = int(peer["pids"][0])
             group_pids = [owner_pid, pid]
+            if "VSCOM" in mtype.upper():
+                vroom = self.db.create_quickmatch_room(owner_pid, pid, matching_type=mtype)
+                self.db.quickmatch_relay_checks[vroom.room_id] = {}
             members = [
                 self._pack_coop_matching_member(m, matching_order=i, is_owner=(m == owner_pid), side="HOME")
                 for i, m in enumerate(group_pids)
@@ -175,13 +180,40 @@ class CoopMatchingHandlersMixin:
             )
         return {}
 
+    def _extract_coop_group_pids(self, pid: int, req: dict[str, Any]) -> list[int]:
+        pids: list[int] = []
+        raw_list = req.get("coop_player_info_list")
+        if isinstance(raw_list, (list, tuple)):
+            for item in raw_list:
+                obj = item
+                if isinstance(obj, (bytes, bytearray)):
+                    try:
+                        obj = unpackb(bytes(obj))
+                    except Exception:
+                        continue
+                if isinstance(obj, dict):
+                    uid = obj.get("user_id")
+                    if isinstance(uid, (bytes, bytearray)):
+                        try:
+                            uid = unpackb(bytes(uid))
+                        except Exception:
+                            uid = {}
+                    mpid = int(uid.get("pid") or 0) if isinstance(uid, dict) else int(obj.get("pid") or 0)
+                    if mpid > 0 and mpid not in pids:
+                        pids.append(mpid)
+        if not pids:
+            rm = self.db.get_coop_room_for_player(pid)
+            pids = list(rm.members) if rm is not None else ([pid] if pid > 0 else [])
+        elif pid > 0 and pid not in pids:
+            pids.insert(0, pid)
+        return pids
+
     def _cmd_start_coop_matching(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         pid = self._resolve_coop_pid(session, req)
         mtype = str(req.get("matching_type") or "COOP_MATCH")
         use_team_id = int(req.get("use_team_id") or 0)
         owner_pid = int(req.get("owner_pid") or pid)
-        rm = self.db.get_coop_room_for_player(pid)
-        group_pids = list(rm.members) if rm is not None else [pid]
+        group_pids = self._extract_coop_group_pids(pid, req)
 
         active_pids = {s.current_pid for s in self._active_sessions.values() if s.current_pid is not None}
         queue = self.db.coop_match_queues.setdefault(mtype, [])
@@ -293,8 +325,19 @@ class CoopMatchingHandlersMixin:
             }
         )
         rm = self.db.get_coop_room_for_player(pid)
-        targets = list(rm.members) if rm is not None else [pid]
+        vrm = self.db.get_room_for_player(pid)
+        targets = list(rm.members) if rm is not None else (list(vrm.members) if vrm is not None else [pid])
         payload = {"my_team": my_team, "com_team": com_team, "owner_pid": owner_pid}
+        log.info(
+            "[%s] CMD_START_COOP_VSCOM_OPPONENT pid=%d owner=%d my_team=%d vs_team=%d com_level=%s -> targets=%s",
+            session.peer,
+            pid,
+            owner_pid,
+            my_team_id,
+            vs_team_id,
+            com_level,
+            targets,
+        )
         for m_pid in targets:
             self._push_to_pid(m_pid, "CMD_WATCH_COOP_VSCOM_OPPONENT", payload)
         return {}
