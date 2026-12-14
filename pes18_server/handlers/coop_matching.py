@@ -114,8 +114,15 @@ class CoopMatchingHandlersMixin:
                 opt[key] = str(req[key])
         return {}
 
+    def _mark_coop_mode(self, pids: list[int], enabled: bool = True) -> None:
+        pid_set = {int(p) for p in pids if p}
+        for s in self._active_sessions.values():
+            if s.current_pid in pid_set:
+                s.in_coop_mode = enabled
+
     def _cmd_start_coop_group_matching(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         pid = self._resolve_coop_pid(session, req)
+        session.in_coop_mode = True
         mtype = str(req.get("matching_type") or "COOP_CASUAL")
         com_min = str(req.get("com_level_min") or "NORMAL")
         com_max = str(req.get("com_level_max") or "NORMAL")
@@ -143,6 +150,7 @@ class CoopMatchingHandlersMixin:
                 "com_level_min": com_min,
                 "com_level_max": com_max,
             }
+            self._mark_coop_mode(group_pids, True)
             for m in group_pids:
                 self._push_to_pid(m, "CMD_WATCH_COOP_GROUP_MATCHING", payload)
             log.info("[%s] CMD_START_COOP_GROUP_MATCHING (%s) MATCHED group=%s", session.peer, mtype, group_pids)
@@ -210,6 +218,7 @@ class CoopMatchingHandlersMixin:
 
     def _cmd_start_coop_matching(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         pid = self._resolve_coop_pid(session, req)
+        session.in_coop_mode = True
         mtype = str(req.get("matching_type") or "COOP_MATCH")
         use_team_id = int(req.get("use_team_id") or 0)
         owner_pid = int(req.get("owner_pid") or pid)
@@ -245,6 +254,7 @@ class CoopMatchingHandlersMixin:
                 away_pids, owner_pid=away_owner, group_id=gid2, side="AWAY", order_offset=len(home_pids), use_team_id=use_team_id
             )
             payload = {"group_list": [g1, g2], "group_list_num": 2, "matching_state": "FINISH"}
+            self._mark_coop_mode(vroom.members, True)
             for m_pid in vroom.members:
                 self._push_to_pid(m_pid, "CMD_WATCH_COOP_MATCHING", payload)
             log.info("[%s] CMD_START_COOP_MATCHING (%s) MATCHED room_id=%d home=%s away=%s", session.peer, mtype, vroom.room_id, home_pids, away_pids)
@@ -279,6 +289,7 @@ class CoopMatchingHandlersMixin:
         #   sub_1418E8A50 defaults it to 0, which makes sub_140E6E320 take the MyClub squad path and
         #   dereference coach_id_list[0] (**(uint**)(a2+240) == NULL) -> immediate client crash.
         pid = self._resolve_coop_pid(session, req)
+        session.in_coop_mode = True
         owner_pid = int(req.get("owner_pid") or pid)
         raw_my_team = int(req.get("my_team_id") or 0)
         raw_vs_team = int(req.get("vs_team_id") or 0)
@@ -348,6 +359,7 @@ class CoopMatchingHandlersMixin:
             com_level,
             targets,
         )
+        self._mark_coop_mode(targets, True)
         for m_pid in targets:
             self._push_to_pid(m_pid, "CMD_WATCH_COOP_VSCOM_OPPONENT", payload)
         return {}

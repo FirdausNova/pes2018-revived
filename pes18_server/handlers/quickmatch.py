@@ -244,6 +244,7 @@ class QuickMatchHandlersMixin:
             if players:
                 session.current_pid = players[0].pid
         pid = int(req.get("pid") or session.current_pid or 0)
+        session.in_coop_mode = False
         matching_type = str(req.get("matching_type") or "OC_QUICK")
         has_guest = str(req.get("has_guestplayer") or "NO")
 
@@ -352,7 +353,11 @@ class QuickMatchHandlersMixin:
         pid = int(req.get("pid") or session.current_pid or 0)
         coop_rm = self.db.get_coop_room_for_player(pid) if pid > 0 else None
         vrm = self.db.get_room_for_player(pid) if pid > 0 else None
-        is_coop = coop_rm is not None or (vrm is not None and "COOP" in str(vrm.matching_type or "").upper())
+        is_coop = (
+            coop_rm is not None
+            or (vrm is not None and "COOP" in str(vrm.matching_type or "").upper())
+            or session.in_coop_mode
+        )
         if is_coop:
             rid = coop_rm.room_id if coop_rm is not None else (vrm.room_id if vrm is not None else 1)
             ip_addr = self.cfg.public_host

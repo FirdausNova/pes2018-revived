@@ -40,8 +40,24 @@ from .msgpack_codec import unpackb
 
 log = logging.getLogger("pes18.gamerelay")
 
-# Binary-verified 16-byte keys from PES2018.exe
-LLTCP_OUTER_KEY = bytes.fromhex("90fed75b368f7d5c5969fa7100b49c11")  # VA 0x142643F58
+# Binary-verified keys from PES2018.exe:
+# - LLTCP_CS_OUTER_KEY     : 256-byte MODE_CS ("SC") override key built in sub_140F4B3E0 (a2==0, 0x140F4B7F1..0x140F4BA67)
+# - LLTCP_DEFAULT_OUTER_KEY: 16-byte Dlcp default key at VA 0x142643F58 (sub_141CC80D0)
+# - LLTCP_HANDSHAKE_PSK    : 16-byte SimpleExchangeKeyExchanger PSK at VA 0x1426469D0 (sub_141CDFB60)
+LLTCP_CS_OUTER_KEY = bytes.fromhex(
+    "c03ba3fcf2b1988afcc6d2aa69180880563ef6020015cf73bec5cb694b5b6f9c"
+    "d24b88778222c8fffb9129e749296bbc60a87fa37e42d4b5c859f6bb555306cb"
+    "2e377b75f700077d4adf7dae97c89c43903492cb428e6aad23df9cbb616c0118"
+    "3d1315e7931052c5301496aa8b24ac6c47c90bfe8983b1e6c0aad3a0ae422cae"
+    "6fd12d565a1f3edfcdecfa30644171b85a5be37cd775c946d472ab06cf427283"
+    "6c1ebf0e9fcdc37dd4a8d3e5a1479810427aeea3660f36e8593eef038ae32d8e"
+    "8599b97f7565316bdb1946d6866dd1ee3b01519717b72bad633acced934b78ac"
+    "9e3ab13ea9eebf127c453f934d0ac7f20a561be06346f45464face6d6f358b22"
+)
+LLTCP_DEFAULT_OUTER_KEY = bytes.fromhex("90fed75b368f7d5c5969fa7100b49c11")  # VA 0x142643F58
+LLTCP_OUTER_KEY = LLTCP_CS_OUTER_KEY
+LLTCP_CS_SESSION_KEY_LEN = 256  # sub_140F4B3E0: v38 = 256 (verified in sub_141CE0270)
+LLTCP_DEFAULT_SESSION_KEY_LEN = 16  # sub_141CC80A0: *(a1 + 64) = 16
 LLTCP_HANDSHAKE_PSK = bytes.fromhex("a977d392db0e55b99d1641c2d4f82739")  # VA 0x1426469D0
 LLTCP_RC4_CBC_IV = 0xEA  # sub_141CD8BC0: *(_WORD *)(a1 + 9) = 0xEAEA
 
@@ -483,26 +499,35 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
         wire = wrap_outer_packet(mid, peer.session_key, is_handshake=False)
         self.transport.sendto(wire, peer.addr)
 
-    def _handle_handshake(self, addr: tuple[str, int], payload: bytes, now: float) -> None:
+    def _handle_handshake(
+        self,
+        addr: tuple[str, int],
+        payload: bytes,
+        now: float,
+        *,
+        outer_key: bytes = LLTCP_CS_OUTER_KEY,
+        session_key_len: int = LLTCP_CS_SESSION_KEY_LEN,
+    ) -> None:
         seed_plain = rc4_crypt(LLTCP_HANDSHAKE_PSK, payload)
         peer = self.peers.get(addr)
-        if peer is None:
-            session_key = os.urandom(16)
+        if peer is None or len(peer.session_key) != session_key_len:
+            session_key = os.urandom(session_key_len)
             peer = _RelayPeer(addr=addr, session_key=session_key, created_at=now, last_seen=now)
             self.peers[addr] = peer
             log.info(
-                "GameRelay HANDSHAKE NEW %s:%d seed=%s -> session_key=%s (peers=%d)",
+                "GameRelay HANDSHAKE NEW %s:%d seed=%s -> session_key=%s... (%dB, peers=%d)",
                 addr[0],
                 addr[1],
                 seed_plain.hex(),
-                session_key.hex(),
+                session_key[:8].hex(),
+                len(session_key),
                 len(self.peers),
             )
         else:
             peer.last_seen = now
-            log.info("GameRelay HANDSHAKE RETRY %s:%d -> resending session_key", addr[0], addr[1])
+            log.info("GameRelay HANDSHAKE RETRY %s:%d -> resending %dB session_key", addr[0], addr[1], len(peer.session_key))
         enc_key = rc4_crypt(LLTCP_HANDSHAKE_PSK, peer.session_key)
-        resp = wrap_outer_packet(enc_key, LLTCP_OUTER_KEY, is_handshake=True)
+        resp = wrap_outer_packet(enc_key, outer_key, is_handshake=True)
         if self.transport:
             self.transport.sendto(resp, addr)
 
@@ -582,12 +607,16 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
         unwrapped: tuple[bool, bytes] | None = None
         if peer is not None:
             unwrapped = unwrap_outer_packet(data, peer.session_key)
-        # 2. Fall back to initial OUTER_KEY (new peer or handshake retry)
+        # 2. Fall back to MODE_CS 256B outer key (or 16B default outer key) for handshake
         if unwrapped is None:
-            hs = unwrap_outer_packet(data, LLTCP_OUTER_KEY)
-            if hs is not None and hs[0]:
-                self._handle_handshake(addr, hs[1], now)
-                return
+            for cand_key, sk_len in (
+                (LLTCP_CS_OUTER_KEY, LLTCP_CS_SESSION_KEY_LEN),
+                (LLTCP_DEFAULT_OUTER_KEY, LLTCP_DEFAULT_SESSION_KEY_LEN),
+            ):
+                hs = unwrap_outer_packet(data, cand_key)
+                if hs is not None and hs[0]:
+                    self._handle_handshake(addr, hs[1], now, outer_key=cand_key, session_key_len=sk_len)
+                    return
             log.info(
                 "GameRelay unknown UDP %s:%d (%dB) raw=%s",
                 addr[0],
@@ -602,13 +631,25 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
             return
         peer.last_seen = now
         if is_handshake:
-            self._handle_handshake(addr, mid_bytes, now)
+            sk_len = len(peer.session_key)
+            okey = LLTCP_CS_OUTER_KEY if sk_len == LLTCP_CS_SESSION_KEY_LEN else LLTCP_DEFAULT_OUTER_KEY
+            self._handle_handshake(addr, mid_bytes, now, outer_key=okey, session_key_len=sk_len)
             return
 
         mid = parse_middle_packet(mid_bytes)
         if mid is None:
             log.info("GameRelay %s:%d unparseable middle (%dB) hex=%s", addr[0], addr[1], len(mid_bytes), mid_bytes[:32].hex())
             return
+
+        if peer.send_pkt_seq < 5:
+            log.info(
+                "GameRelay SECURE %s:%d pkt_seq=%d rtt_ping=%s chunks=%s",
+                addr[0],
+                addr[1],
+                mid.pkt_seq,
+                mid.rtt_ping,
+                [(c.channel, c.frame_type, c.ack_seq, len(c.reliable_groups), len(c.imm_q0), len(c.imm_q1)) for c in mid.chunks],
+            )
 
         if mid.rtt_ping:
             peer.pending_rtt_echo = mid.pkt_seq

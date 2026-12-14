@@ -16,5 +16,6 @@ class ClientSession:
     current_lobby_id: int | None = None
     seq_out: int = 1
     enhanced_mode: bool = False
+    in_coop_mode: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
     pending_pushes: list[dict[str, Any]] = field(default_factory=list)

@@ -169,6 +169,14 @@ class TestOnlineCoop(ServerTestCase):
             self.assertEqual(s1.pending_pushes[-1]["matching_state"], "FINISH")
             self.assertEqual(s1.pending_pushes[-1]["group_list_num"], 2)
             self.assertEqual(s2.pending_pushes[-1]["matching_state"], "FINISH")
+
+            # Co-op CMD_GET_GAMERELAY must stay on SC even after CMD_LEAVE_ROOM retry, and revert to P2P on 1v1 lobby/QM
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_LEAVE_ROOM", "rqid": 10})
+            gr_retry = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_GAMERELAY", "rqid": 11})
+            self.assertEqual(gr_retry["game_sycom"], "SC")
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_JOIN_LOBBY", "rqid": 12, "lobby_id": 1})
+            gr_1v1 = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_GAMERELAY", "rqid": 13})
+            self.assertEqual(gr_1v1["game_sycom"], "P2P")
         finally:
             self.dispatcher.cleanup_session(s1)
             self.dispatcher.cleanup_session(s2)

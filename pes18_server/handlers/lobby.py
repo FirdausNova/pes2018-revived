@@ -70,6 +70,7 @@ class LobbyHandlersMixin:
     def _cmd_join_lobby(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         lobby_id = int(req.get("lobby_id", 1))
         pid = session.current_pid or 0
+        session.in_coop_mode = False
         if pid > 0:
             self.db.join_lobby(lobby_id, pid)
         session.current_lobby_id = lobby_id

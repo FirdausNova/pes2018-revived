@@ -14,6 +14,10 @@ from pes18_server.gamerelay_server import (
     CTRL_PONG,
     CTRL_SYN,
     LLTCP_CONTROL_CHANNEL,
+    LLTCP_CS_OUTER_KEY,
+    LLTCP_CS_SESSION_KEY_LEN,
+    LLTCP_DEFAULT_OUTER_KEY,
+    LLTCP_DEFAULT_SESSION_KEY_LEN,
     LLTCP_HANDSHAKE_PSK,
     LLTCP_MSP_RELIABLE_CH,
     LLTCP_OUTER_KEY,
@@ -98,6 +102,32 @@ class TestGameRelayProtocol(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(parsed.chunks[1].imm_q0, [b"imm0"])
         self.assertEqual(parsed.chunks[1].imm_q1, [b"imm1"])
 
+    def test_real_pes2018_captured_handshake_packets(self) -> None:
+        # Real 7-byte MODE_CS ("SC") UDP handshake packets captured live from two PES2018.exe Patch 1.05.00 clients
+        c1_captures = [
+            "0ef1e385047c58",
+            "04c5d7b130486c",
+            "37c1d3b5344c68",
+            "39cddfb9384064",
+            "10cddfb9384064",
+        ]
+        c2_captures = [
+            "2b9996e6ebf626",
+            "3cbdb2c2cfd202",
+            "08959aeae7fa2a",
+            "09959aeae7fa2a",
+        ]
+        for captures, expected_seed in ((c1_captures, 0x58405913), (c2_captures, 0x4ECC3CE7)):
+            for hex_pkt in captures:
+                res = unwrap_outer_packet(bytes.fromhex(hex_pkt), LLTCP_CS_OUTER_KEY)
+                self.assertIsNotNone(res, f"failed to unwrap live packet {hex_pkt}")
+                assert res is not None
+                is_hs, payload = res
+                self.assertTrue(is_hs)
+                self.assertEqual(len(payload), 4)
+                seed = struct.unpack(">I", rc4_crypt(LLTCP_HANDSHAKE_PSK, payload))[0]
+                self.assertEqual(seed, expected_seed)
+
     async def test_udp_handshake_control_and_peer_relay(self) -> None:
         cfg = ServerConfig(bind_host="127.0.0.1", public_host="127.0.0.1", gamerelay_udp_port=0)
         srv = Pes18GameRelayServer(cfg)
@@ -114,12 +144,22 @@ class TestGameRelayProtocol(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNotNone(unw)
                 assert unw is not None
                 self.assertTrue(unw[0])
-                self.assertEqual(len(unw[1]), 16)
+                self.assertEqual(len(unw[1]), LLTCP_CS_SESSION_KEY_LEN)
                 return rc4_crypt(LLTCP_HANDSHAKE_PSK, unw[1])
 
-            k1 = await handshake(t1, c1, 0x11223344)
+            # Verify real captured PES2018.exe handshake packet also triggers 256-byte session key response
+            t1.sendto(bytes.fromhex("0ef1e385047c58"))
+            live_resp = await asyncio.wait_for(c1.inbox.get(), timeout=2.0)
+            live_unw = unwrap_outer_packet(live_resp, LLTCP_CS_OUTER_KEY)
+            self.assertIsNotNone(live_unw)
+            assert live_unw is not None
+            self.assertTrue(live_unw[0])
+            self.assertEqual(len(live_unw[1]), LLTCP_CS_SESSION_KEY_LEN)
+            k1 = rc4_crypt(LLTCP_HANDSHAKE_PSK, live_unw[1])
             k2 = await handshake(t2, c2, 0x55667788)
             self.assertNotEqual(k1, k2)
+            self.assertEqual(len(k1), LLTCP_CS_SESSION_KEY_LEN)
+            self.assertEqual(len(k2), LLTCP_CS_SESSION_KEY_LEN)
 
             # Control channel 5 SYN -> SYN|ACK and PING -> PONG
             syn_pkt = build_middle_packet(
