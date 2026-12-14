@@ -36,6 +36,10 @@ class Pes18HttpServer:
             "CMD_AUTH_STEAM": self._handle_auth_steam,
             "CMD_GET_AVATAR_HTTP": self._handle_avatar,
             "CMD_GET_DLC_FILELIST": self._handle_flow,
+            "CMD_GET_DIVISION_RANKING": self._handle_ranking,
+            "CMD_GET_DIVISION_RANKING_BYID_CLIENT": self._handle_ranking,
+            "CMD_GET_RANKING": self._handle_ranking,
+            "CMD_GET_RANKING_BYID_CLIENT": self._handle_ranking,
         }
         self._exact_routes = {
             ("GET", "/admin"): self._handle_admin_page,
@@ -50,6 +54,10 @@ class Pes18HttpServer:
             ("/auth_steam", self._handle_auth_steam),
             ("/avatar", self._handle_avatar),
             ("/flow", self._handle_flow),
+            ("/division_rank_byid", self._handle_ranking),
+            ("/division_rank", self._handle_ranking),
+            ("/rank_byid", self._handle_ranking),
+            ("/rank", self._handle_ranking),
             ("get_trial_url_list.php", self._handle_trial_url_list),
         )
 
@@ -202,6 +210,93 @@ class Pes18HttpServer:
             "result": RESULT_OK,
             "dlcfile_list_count": 0,
             "dlcfile_list": [],
+        }
+        return 200, "application/json", json.dumps(resp).encode("utf-8")
+
+    def _handle_ranking(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        # Verified JSON schema in PES2018.exe sub_141A16980, sub_141A259F0, sub_140EC4A70
+        rqid = int(params.get("rqid", "0") or "0")
+        urltype = str(params.get("urltype", "") or "").upper()
+        msgid = str(params.get("msgid", "") or "")
+        if not msgid:
+            msgid = {
+                "DIVISION_RANK": "CMD_GET_DIVISION_RANKING",
+                "DIVISION_RANK_BYID": "CMD_GET_DIVISION_RANKING_BYID_CLIENT",
+                "RANK": "CMD_GET_RANKING",
+                "RANK_BYID": "CMD_GET_RANKING_BYID_CLIENT",
+            }.get(urltype, "CMD_GET_DIVISION_RANKING")
+
+        is_division = msgid.startswith("CMD_GET_DIVISION") or urltype.startswith("DIVISION")
+        is_byid = msgid.endswith("_BYID_CLIENT") or "BYID" in urltype
+
+        pid_filter: int | None = None
+        if is_byid:
+            for key in ("pid", "np_account_id", "account_id", "xuid"):
+                raw_val = str(params.get(key, "") or "").strip()
+                if raw_val.isdigit() and int(raw_val) > 0:
+                    pid_filter = int(raw_val)
+                    break
+
+        start_index = int(params.get("start_index", "0") or "0")
+        division = params.get("division", "") if is_division else ""
+        sort = params.get("sort", "")
+        order = params.get("order", "DESC")
+
+        total_rank_num, ranked_rows = self.db.get_ranked_players(
+            division=division,
+            sort=sort,
+            order=order,
+            start_index=start_index,
+            limit=100,
+            pid_filter=pid_filter,
+            is_division_ranking=is_division,
+        )
+
+        rank_list: list[dict[str, Any]] = []
+        for rank_no, p in ranked_rows:
+            div_num = min(12, max(1, int(p.division)))
+            rank_list.append(
+                {
+                    "user": {
+                        "pid": p.pid,
+                        "name": p.name,
+                        "xuid": 0,
+                        "xuid_one": "",
+                        "psn_user_id": {
+                            "account_id": p.pid,
+                            "online_id": "",
+                            "is_valid_cache": "YES",
+                        },
+                        "npid": {
+                            "handler": {"data": "", "term": 0, "dummy": []},
+                            "opt": [],
+                            "reserved": [],
+                        },
+                        "division": f"D{div_num}",
+                        "favoriteTeam": p.favorite_team,
+                        "favoritePlayer": p.favorite_player,
+                        "intro": p.intro,
+                        "manner": p.manner or "AAA",
+                        "match_record": {
+                            "win_count": p.win_num,
+                            "draw_count": p.draw_num,
+                            "lose_count": p.lose_num,
+                            "win_s_max": p.cont_win_max_num,
+                            "rating": p.rating,
+                        },
+                    },
+                    "rank": rank_no,
+                    "point": p.point if is_division else p.rating,
+                }
+            )
+
+        resp = {
+            "msgid": msgid,
+            "rqid": rqid,
+            "result": RESULT_OK,
+            "date": int(time.time()),
+            "total_rank_num": total_rank_num,
+            "rank_list": rank_list,
         }
         return 200, "application/json", json.dumps(resp).encode("utf-8")
 

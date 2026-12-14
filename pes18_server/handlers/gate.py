@@ -103,6 +103,10 @@ class GateHandlersMixin:
             packb({"type": "LIVE_UPDATE", "url": f"{base}/pes18/live_update"}),
             packb({"type": "LIVEDATA", "url": f"{base}/pes18/livedata"}),
             packb({"type": "FLOW", "url": f"{base}/pes18/flow"}),
+            packb({"type": "DIVISION_RANK", "url": f"{base}/pes18/division_rank"}),
+            packb({"type": "DIVISION_RANK_BYID", "url": f"{base}/pes18/division_rank_byid"}),
+            packb({"type": "RANK", "url": f"{base}/pes18/rank"}),
+            packb({"type": "RANK_BYID", "url": f"{base}/pes18/rank_byid"}),
         ]
         return {
             "url_num": len(ulist),

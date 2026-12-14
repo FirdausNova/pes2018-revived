@@ -34,6 +34,7 @@ from typing import Any
 
 from ..config import RESULT_OK, ServerConfig
 from ..database import Database
+from .divisions import DivisionHandlersMixin
 from .gate import GateHandlersMixin
 from .lobby import LobbyHandlersMixin
 from .match import MatchHandlersMixin
@@ -55,6 +56,7 @@ class CommandDispatcher(
     RoomHandlersMixin,
     MatchHandlersMixin,
     QuickMatchHandlersMixin,
+    DivisionHandlersMixin,
     ResultsHandlersMixin,
 ):
     def __init__(self, cfg: ServerConfig, db: Database) -> None:
@@ -153,6 +155,9 @@ class CommandDispatcher(
             "CMD_SET_GAMERELAY_CHECK_RES": self._cmd_set_gamerelay_check_res,
             "CMD_WATCH_GAMERELAY_CHECK_RES": self._cmd_noop_ok,
             "CMD_SEND_MATCHING_RESULT": self._cmd_send_matching_result,
+            "CMD_GET_DIVISION_INFO": self._cmd_get_division_info,
+            "CMD_GET_DIVISION_POINT_INFO": self._cmd_get_division_point_info,
+            "CMD_FINISH_SEASON": self._cmd_finish_season,
             "CMD_SET_GAMERELAY_ERROR": self._cmd_noop_ok,
             "CMD_SET_GAMERELAY_QUALITY": self._cmd_noop_ok,
             "CMD_SET_GAMERELAY_MATCH_QUALITY": self._cmd_noop_ok,

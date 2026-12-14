@@ -58,10 +58,20 @@ class TestQuickMatch(ServerTestCase):
             self.assertEqual(opt2["is_team_power_lv"], "YES")
 
             tlist = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_GAME_TEAM_LIST", "rqid": 7, "pid": p1})
-            self.assertEqual(tlist["team_list_num"], 0)
-            self.assertEqual(tlist["team_list"], [])
+            self.assertEqual(tlist["team_list_num"], 478)
+            self.assertEqual(len(tlist["team_list"]), 478)
+            teams_by_id = {unpackb(b)["team_id"]: unpackb(b) for b in tlist["team_list"]}
+            self.assertEqual(teams_by_id[101]["team_class"], "TEAM_A")
+            self.assertEqual(teams_by_id[108]["team_class"], "TEAM_A")
 
-            often = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_OFTEN_USED_TEAM_LIST", "rqid": 8, "pid": p1})
+            tlist_a = self.dispatcher.dispatch(
+                s1,
+                {"msgid": "CMD_GET_GAME_TEAM_LIST", "rqid": 8, "pid": p1, "team_class": "TEAM_A"},
+            )
+            self.assertEqual(tlist_a["team_list_num"], 29)
+            self.assertTrue(all(unpackb(b)["team_class"] == "TEAM_A" for b in tlist_a["team_list"]))
+
+            often = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_OFTEN_USED_TEAM_LIST", "rqid": 9, "pid": p1})
             self.assertEqual(often["used_team_id_list_num"], 0)
             self.assertEqual(often["used_team_id_list"], [])
             self.assertEqual(often["last_used_team_id"], 0x3FFFF)

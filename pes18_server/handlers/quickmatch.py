@@ -24,6 +24,7 @@ from typing import Any
 
 from ..models import QuickMatchEntry, QuickMatchOption
 from ..msgpack_codec import packb
+from ..team_data import list_game_teams
 from .session import ClientSession
 
 log = logging.getLogger("pes18.handlers")
@@ -149,9 +150,28 @@ class QuickMatchHandlersMixin:
     def _cmd_get_game_team_list(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified schema in sub_1419A2620 & sub_140EA46B0:
         # team_list_num (int), team_list (list of packb({team_id, team_class, division_point}))
+        team_class = str(req.get("team_class") or "TEAM_NONE")
+        teams = list_game_teams(team_class)
+        packed = [
+            packb(
+                {
+                    "team_id": tid,
+                    "team_class": tc,
+                    "division_point": pts,
+                }
+            )
+            for tid, tc, pts in teams
+        ]
+        log.info(
+            "[%s] CMD_GET_GAME_TEAM_LIST team_class=%s is_pesleague=%r -> %d teams",
+            session.peer,
+            team_class,
+            req.get("is_pesleague"),
+            len(packed),
+        )
         return {
-            "team_list_num": 0,
-            "team_list": [],
+            "team_list_num": len(packed),
+            "team_list": packed,
         }
 
     def _cmd_get_often_used_team_list(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:

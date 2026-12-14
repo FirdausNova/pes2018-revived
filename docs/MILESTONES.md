@@ -10,8 +10,8 @@ Last updated: **2026-12-14**.
 - [x] Async TCP Gate/Account/Menu/Lobby server (`10000`), HTTP GateInfo/AuthSteam/Avatar/Flow server (`80`), and UDP STUN server (`3478`)
 - [x] Full login flow, player profile creation, SQLite persistence (`pes18_revived.db`), HTTP Avatars, News, and LiveUpdate check
 - [x] Web Admin Panel (`/admin`) for session logout, new account creation, and account switching
-- [x] Unit & end-to-end protocol test suite (`tests/` — 7 modular files, 15/15 passing, including 87-route smoke check)
-- [x] Modular server architecture (Phase 1 & 2): `pes18_server/handlers/` package (gate, player, lobby, room, match, results, session) + `models.py` + `room_store.py` + `match_store.py` + route-table `http_server.py` + helper-factored `tcp_server.py` + [docs/ARCHITECTURE.md](ARCHITECTURE.md)
+- [x] Unit & end-to-end protocol test suite (`tests/` — 9 modular files, 21/21 passing, including 104-route smoke check)
+- [x] Modular server architecture (Phase 1 & 2): `pes18_server/handlers/` package (gate, player, lobby, room, match, quickmatch, divisions, results, session) + `models.py` + `room_store.py` + `match_store.py` + `division_store.py` + `team_data.py` + route-table `http_server.py` + helper-factored `tcp_server.py` + [docs/ARCHITECTURE.md](ARCHITECTURE.md)
 
 ---
 
@@ -39,15 +39,15 @@ Last updated: **2026-12-14**.
 - [x] Persist match history & Elo rating (`K=32`, W/L/D/streak/goal stats) to SQLite (`match_store.py`) and serve `CMD_GET_GAMERESULTS` (`PES2018.exe sub_14197E810` schema) — *Verified via Unit Tests*
 - [x] Register remaining menu/match telemetry & store commands (`CMD_SET_GAMEPLAYER_PLAYTIME`, `CMD_GET_STORE_PRODUCT_LIST`, `CMD_GET_STORE_TRANSACTION_STATE`, `CMD_GET_GAMERELAY_QUALITYCHECKLIST`) with IDA-verified response schemas — *Verified via Unit Tests*
 - [x] Room & Block Text Chat (`CMD_SEND_TEXTCHAT` -> echo `CMD_WATCH_TEXTCHAT` with `PES2018.exe sub_141999A00` schema & `CHAT_SEND`/`CHAT_BAN` filtering) — *Verified via Unit Tests*
-- [ ] `CMD_GET_GAME_TEAM_LIST` (full club list for Quick Match / Online Divisions)
-- [ ] Quick Match (`CMD_START_MATCHING` -> `CMD_WATCH_MATCHING`)
+- [x] `CMD_GET_GAME_TEAM_LIST` (all 478 official PES 2018 Data Pack 4.00 clubs & national teams with `TEAM_A`–`TEAM_E` classes & `division_point` values) — *Verified via Unit Tests*
+- [x] Quick Match (`CMD_START_MATCHING` -> `CMD_WATCH_MATCHING` -> `CMD_GET_GAMERELAY` P2P -> full match to Full Time) — **Verified Live**
 - [ ] LiveUpdate CPK hosting via `/flow` (`CMD_GET_DLC_FILELIST`) for squad/option file syncing across clients
 - [ ] Proper `CMD_GET_SERVER_ENV` timeout configuration (to prevent premature `GNCX331` timeouts on slower machines)
 
 ---
 
-## Milestone 5: Extended Modes (Optional) — BACKLOG
-- [ ] Online Divisions & Rankings (`CMD_GET_RANKING`, `CMD_GET_DIVISION_RANKING`)
+## Milestone 5: Extended Modes (Optional) — IN PROGRESS
+- [x] Online Divisions & Rankings (`OC_RANK` matchmaking, 10-match seasons D12–D1, `CMD_GET_DIVISION_INFO`, `CMD_GET_DIVISION_POINT_INFO`, `CMD_FINISH_SEASON`, and HTTP JSON rankings `CMD_GET_DIVISION_RANKING*` / `CMD_GET_RANKING*`) — *Verified via Unit Tests*
 - [ ] Online Co-op Lobby
 - [ ] Competition / Tournament Mode
 - [ ] MyClub Emulation

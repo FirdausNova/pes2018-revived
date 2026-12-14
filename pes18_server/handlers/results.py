@@ -6,6 +6,7 @@ import logging
 from typing import Any
 
 from ..msgpack_codec import packb
+from ..team_data import get_team_info
 from .session import ClientSession
 
 log = logging.getLogger("pes18.handlers")
@@ -39,21 +40,63 @@ class ResultsHandlersMixin:
         elo_stats: dict[int, dict[str, Any]] = {}
         if home_pid and away_pid:
             match_id = str(100000 + rm.room_id * 100 + rm.game_no)
+            is_division_match = bool(rm.is_quick_match and getattr(rm, "matching_type", "") == "OC_RANK")
+            match_category = (
+                "RANK_MATCH"
+                if is_division_match
+                else ("QUICK_MATCH" if rm.is_quick_match else "FREE_MATCH_1VS1")
+            )
+            home_team_id = int(rm.teams.get(home_pid, 0))
+            away_team_id = int(rm.teams.get(away_pid, 0))
             elo_stats = self.db.record_match_result(
                 match_id=match_id,
                 room_id=rm.room_id,
                 home_pid=home_pid,
                 away_pid=away_pid,
-                home_team_id=int(rm.teams.get(home_pid, 0)),
-                away_team_id=int(rm.teams.get(away_pid, 0)),
+                home_team_id=home_team_id,
+                away_team_id=away_team_id,
                 home_score=home_goals,
                 away_score=away_goals,
                 home_pk=pk_home,
                 away_pk=pk_away,
                 winner_side=winner_side,
                 gameend_reason="NORMAL_END",
-                match_category="QUICK_MATCH" if rm.is_quick_match else "FREE_MATCH_1VS1",
+                match_category=match_category,
             )
+            if is_division_match:
+                home_base_pts = get_team_info(home_team_id)[1]
+                away_base_pts = get_team_info(away_team_id)[1]
+                if winner_side == "WINNER_HOME":
+                    home_wl, away_wl = "WIN", "LOSE"
+                    home_div_pts, away_div_pts = home_base_pts, 0
+                elif winner_side == "WINNER_AWAY":
+                    home_wl, away_wl = "LOSE", "WIN"
+                    home_div_pts, away_div_pts = 0, away_base_pts
+                else:
+                    home_wl, away_wl = "DRAW", "DRAW"
+                    home_div_pts, away_div_pts = home_base_pts // 3, away_base_pts // 3
+                home_name = str(elo_stats.get(home_pid, {}).get("name") or f"Player{home_pid}")
+                away_name = str(elo_stats.get(away_pid, {}).get("name") or f"Player{away_pid}")
+                self.db.record_division_match(
+                    pid=home_pid,
+                    enemy_name=away_name,
+                    enemy_team_id=away_team_id,
+                    enemy_side="AWAY",
+                    home_score=home_goals,
+                    away_score=away_goals,
+                    win_lose=home_wl,
+                    division_point=home_div_pts,
+                )
+                self.db.record_division_match(
+                    pid=away_pid,
+                    enemy_name=home_name,
+                    enemy_team_id=home_team_id,
+                    enemy_side="HOME",
+                    home_score=home_goals,
+                    away_score=away_goals,
+                    win_lose=away_wl,
+                    division_point=away_div_pts,
+                )
         player_list: list[bytes] = []
         for m_pid in rm.members:
             st = elo_stats.get(m_pid)
