@@ -133,6 +133,8 @@ class Pes18TcpServer:
                     resp = self.dispatcher.dispatch(session, payload)
                     messages_to_send = [resp]
                     if session.pending_pushes:
+                        for pmsg in session.pending_pushes:
+                            log.info("[%s] <- PUSH %s (rqid=0)", peer, pmsg.get("msgid"))
                         messages_to_send.extend(session.pending_pushes)
                         session.pending_pushes.clear()
                     for msg in messages_to_send:
@@ -155,6 +157,7 @@ class Pes18TcpServer:
                         other_sess.pending_pushes.clear()
                         try:
                             for pmsg in pushes:
+                                log.info("[%s] <- PUSH %s (rqid=0)", other_peer, pmsg.get("msgid"))
                                 p_frames, other_sess.seq_out = encode_message_frames(
                                     pmsg,
                                     other_sess.seq_out,

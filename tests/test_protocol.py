@@ -963,6 +963,99 @@ class TestEndToEndServers(unittest.IsolatedAsyncioTestCase):
             for s in (s1, s2, s3):
                 self.dispatcher.cleanup_session(s)
 
+    async def test_owner_handover_entry_reset_and_set_room_option(self) -> None:
+        """Regression test for AppointOwner -> Leave Match Room infinite loading (sub_140E1D240 / sub_140EAFE80)."""
+        from pes18_server.handlers import ClientSession
+
+        s1 = ClientSession(peer="10.0.2.1:50001")
+        s2 = ClientSession(peer="10.0.2.2:50002")
+        for s in (s1, s2):
+            self.dispatcher._active_sessions[s.peer] = s
+        try:
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_LOGIN", "rqid": 1, "username": "ho_u1"})
+            p1 = self.dispatcher.dispatch(s1, {"msgid": "CMD_CREATE_PLAYER", "rqid": 2, "name": "HostOne"})["pid"]
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_SET_CURRENTPLAYER", "rqid": 3, "name": "HostOne"})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_JOIN_LOBBY", "rqid": 4, "lobby_id": 1})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_REQWATCHL_ROOMLIST", "rqid": 5, "lobby_id": 1})
+            room_id = self.dispatcher.dispatch(s1, {"msgid": "CMD_CREATEJOIN_ROOM", "rqid": 6, "name": "Room HostOne", "max_players": 2})["room_id"]
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_ENTRY_GAME", "rqid": 7, "entry": "FALSE"})
+
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_LOGIN", "rqid": 1, "username": "ho_u2"})
+            p2 = self.dispatcher.dispatch(s2, {"msgid": "CMD_CREATE_PLAYER", "rqid": 2, "name": "GuestTwo"})["pid"]
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_SET_CURRENTPLAYER", "rqid": 3, "name": "GuestTwo"})
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_JOIN_LOBBY", "rqid": 4, "lobby_id": 1})
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_REQWATCHL_ROOMLIST", "rqid": 5, "lobby_id": 1})
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_JOIN_ROOM_NTL", "rqid": 6, "room_id": room_id, "password": ""})
+            pl_init = self.dispatcher.dispatch(s2, {"msgid": "CMD_REQWATCHL_ROOMPLAYERLIST_NTL", "rqid": 7, "room_id": room_id})
+            # Un-entered players MUST report game_entry_no == -1 (sub_140EAFE80 checks game_entry_no >= 0)
+            init_entries = {unpackb(b)["pid"]: unpackb(b)["game_entry_no"] for b in pl_init["list_data"]}
+            self.assertEqual(init_entries, {p1: -1, p2: -1})
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_ENTRY_GAME", "rqid": 8, "entry": "FALSE"})
+
+            # P2 clicks Start Match -> game_entry_no >= 0; then cancels -> back to -1
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_ENTRY_GAME", "rqid": 9, "entry": "TRUE"})
+            pl_entered = self.dispatcher.dispatch(s2, {"msgid": "CMD_REQWATCHL_ROOMPLAYERLIST_NTL", "rqid": 10, "room_id": room_id})
+            entered_map = {unpackb(b)["pid"]: unpackb(b)["game_entry_no"] for b in pl_entered["list_data"]}
+            self.assertGreaterEqual(entered_map[p2], 0)
+            self.assertEqual(entered_map[p1], -1)
+
+            s1.pending_pushes.clear()
+            s2.pending_pushes.clear()
+
+            # P1 leaves room -> ownership hands over to P2
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_LEAVE_ROOM", "rqid": 8})
+            p2_msgids = [m["msgid"] for m in s2.pending_pushes]
+            self.assertIn("CMD_REQWATCHL_ROOMLIST", p2_msgids)
+            self.assertIn("CMD_WATCH_ROOMSTATE", p2_msgids)
+            # Roomlist UPDATE (is_room_owner="YES") must precede AppointOwner
+            self.assertLess(p2_msgids.index("CMD_REQWATCHL_ROOMLIST"), p2_msgids.index("CMD_WATCH_ROOMSTATE"))
+            rl_push = next(m for m in s2.pending_pushes if m["msgid"] == "CMD_REQWATCHL_ROOMLIST")
+            room_obj = unpackb(rl_push["list_data"][0])
+            self.assertEqual(len(room_obj["gamer"]), 1)
+            gamer_p2 = unpackb(room_obj["gamer"][0])
+            self.assertEqual(gamer_p2["pid"], p2)
+            self.assertEqual(gamer_p2["is_room_owner"], "YES")
+
+            # P2 executes sub_140E1D240 AppointOwner flow: CMD_ENTRY_GAME(FALSE) -> CMD_SET_ROOM_OPTION
+            s1.pending_pushes.clear()
+            s2.pending_pushes.clear()
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_ENTRY_GAME", "rqid": 11, "entry": "FALSE"})
+            pl_push = next(m for m in s2.pending_pushes if m["msgid"] == "CMD_REQWATCHL_ROOMPLAYERLIST_NTL")
+            self.assertEqual(unpackb(pl_push["list_data"][0])["game_entry_no"], -1)
+
+            s1.pending_pushes.clear()
+            s2.pending_pushes.clear()
+            opt_resp = self.dispatcher.dispatch(
+                s2,
+                {
+                    "msgid": "CMD_SET_ROOM_OPTION",
+                    "rqid": 12,
+                    "pid": p2,
+                    "name": "Room GuestTwo",
+                    "password": "",
+                    "is_anyplayers": "NO",
+                    "auto_start_num": 0,
+                    "game_rating_limit": "NONE",
+                },
+            )
+            self.assertEqual(opt_resp["result"], RESULT_OK)
+            # Both P1 (back in Match Room List) and P2 receive updated room name
+            for sess in (s1, s2):
+                rl_upd = next(m for m in sess.pending_pushes if m["msgid"] == "CMD_REQWATCHL_ROOMLIST")
+                self.assertEqual(rl_upd["list_type"], "UPDATE")
+                self.assertEqual(unpackb(rl_upd["list_data"][0])["name"], "Room GuestTwo")
+
+            # Finally P2 leaves room cleanly -> room deleted and P1 notified via DEL
+            s1.pending_pushes.clear()
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_LEAVE_ROOM", "rqid": 13})
+            self.assertIsNone(self.db.get_room_by_id(room_id))
+            rl_del = next(m for m in s1.pending_pushes if m["msgid"] == "CMD_REQWATCHL_ROOMLIST")
+            self.assertEqual(rl_del["list_type"], "DEL")
+            self.assertEqual(unpackb(rl_del["list_data"][0])["room_id"], room_id)
+        finally:
+            for s in (s1, s2):
+                self.dispatcher.cleanup_session(s)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

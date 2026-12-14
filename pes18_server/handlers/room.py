@@ -78,22 +78,24 @@ class RoomHandlersMixin:
                 "owner_pname": owner_pname,
                 "owner_lang": "US",
                 "room_user_count": len(rm.members),
-                "is_anyplayers": "NO",
+                "is_anyplayers": rm.is_anyplayers,
                 "is_select_gk": "NO",
-                "auto_start_num": 0,
+                "auto_start_num": rm.auto_start_num,
                 "room_number": room_number,
-                "game_rating_limit": "NONE",
+                "game_rating_limit": rm.game_rating_limit,
             }
         )
 
     def _pack_room_player_entry(self, rm: Any, pos: int, m_pid: int) -> bytes:
         p = self.db.get_player_by_pid(m_pid)
         ntl = self.db.player_ntl_endpoints.get(m_pid, {})
+        # Verified in sub_1419BED00 + sub_140EAFE80: PES2018.exe evaluates
+        # `is_entered = (game_entry_no >= 0)` (signed), so -1 means not entered.
         entry: dict[str, Any] = {
             "pid": m_pid,
             "room_player_id": pos + 1,
             "room_entry_no": pos + 1,
-            "game_entry_no": rm.entries.get(m_pid, 0),
+            "game_entry_no": rm.entries.get(m_pid, -1),
             "name": p.name if p else f"Player{m_pid}",
             "lang": "US",
             "is_owner": "YES" if m_pid == rm.owner_pid else "NO",
@@ -173,6 +175,12 @@ class RoomHandlersMixin:
             max_players=int(req.get("max_players", 2)),
             password=str(req.get("password", "")),
         )
+        if "is_anyplayers" in req:
+            room.is_anyplayers = str(req["is_anyplayers"])
+        if "auto_start_num" in req:
+            room.auto_start_num = int(req["auto_start_num"])
+        if "game_rating_limit" in req:
+            room.game_rating_limit = str(req["game_rating_limit"])
         safe_req = {k: ("***" if k == "password" and v else v) for k, v in req.items() if k not in ("msgid", "rqid", "svrtype", "client")}
         log.info("[%s] Created room_id=%d name=%r lobby_id=%d owner_pid=%d params=%s", session.peer, room.room_id, room.name, lobby_id, pid, safe_req)
         rooms = self.db.get_rooms_in_lobby(lobby_id)
@@ -242,8 +250,15 @@ class RoomHandlersMixin:
             self._broadcast_roomlist_update(rm_before.lobby_id, "DEL", [packb({"room_id": rm_before.room_id})])
             return
         self._broadcast_roomplayerlist_update(rm_after, "DEL", [packb({"pid": pid})], exclude_peer=exclude_peer)
+        rooms = self.db.get_rooms_in_lobby(rm_after.lobby_id)
+        idx = next((i for i, r in enumerate(rooms, 1) if r.room_id == rm_after.room_id), 1)
+        # Broadcast updated roomlist (with new owner's is_room_owner="YES") BEFORE AppointOwner
+        # so OnlineModeTaskLobbyRoomMain's sub_140E1D240 case 3 sees is_room_owner == True immediately.
+        self._broadcast_roomlist_update(rm_after.lobby_id, "UPDATE", [self._pack_room_entry(rm_after, idx)])
         if rm_after.owner_pid != prev_owner:
             new_owner = rm_after.owner_pid
+            all_players = [self._pack_room_player_entry(rm_after, i, m) for i, m in enumerate(rm_after.members)]
+            self._broadcast_roomplayerlist_update(rm_after, "UPDATE", all_players, exclude_peer=exclude_peer)
             self._push_to_pid(
                 new_owner,
                 "CMD_WATCH_ROOMSTATE",
@@ -256,11 +271,6 @@ class RoomHandlersMixin:
                         "CMD_WATCH_ROOMSTATE",
                         {"event": "OwnerChanged", "state": rm_after.state, "owner_pid": new_owner, "password": ""},
                     )
-            all_players = [self._pack_room_player_entry(rm_after, i, m) for i, m in enumerate(rm_after.members)]
-            self._broadcast_roomplayerlist_update(rm_after, "UPDATE", all_players, exclude_peer=exclude_peer)
-        rooms = self.db.get_rooms_in_lobby(rm_after.lobby_id)
-        idx = next((i for i, r in enumerate(rooms, 1) if r.room_id == rm_after.room_id), 1)
-        self._broadcast_roomlist_update(rm_after.lobby_id, "UPDATE", [self._pack_room_entry(rm_after, idx)])
 
     def _cmd_leave_room(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         session.extra.pop("playerlist_watch_room", None)
@@ -304,7 +314,35 @@ class RoomHandlersMixin:
         }
 
     def _cmd_set_room_option(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified request fields in sub_141948C90 (pid, name, password, is_anyplayers, auto_start_num, game_rating_limit)
         # Verified response schema in sub_1419494E0 (expects only msgid, rqid, result)
+        pid = session.current_pid or 0
+        rm = self.db.get_room_for_player(pid)
+        if rm is not None and rm.owner_pid == pid:
+            if "name" in req and str(req["name"]):
+                rm.name = str(req["name"])
+            if "password" in req:
+                rm.password = str(req["password"])
+            if "is_anyplayers" in req:
+                rm.is_anyplayers = str(req["is_anyplayers"])
+            if "auto_start_num" in req:
+                rm.auto_start_num = int(req["auto_start_num"])
+            if "game_rating_limit" in req:
+                rm.game_rating_limit = str(req["game_rating_limit"])
+            rooms = self.db.get_rooms_in_lobby(rm.lobby_id)
+            idx = next((i for i, r in enumerate(rooms, 1) if r.room_id == rm.room_id), 1)
+            self._broadcast_roomlist_update(rm.lobby_id, "UPDATE", [self._pack_room_entry(rm, idx)])
+            log.info(
+                "[%s] CMD_SET_ROOM_OPTION room_id=%d owner_pid=%d name=%r passwd=%s anyplayers=%s auto_start=%d rating_limit=%s",
+                session.peer,
+                rm.room_id,
+                pid,
+                rm.name,
+                "***" if rm.password else "",
+                rm.is_anyplayers,
+                rm.auto_start_num,
+                rm.game_rating_limit,
+            )
         return {}
 
     def _cmd_send_textchat(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:

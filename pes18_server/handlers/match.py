@@ -106,11 +106,14 @@ class MatchHandlersMixin:
             rm.reset_match_state()
             rm.game_no += 1
             for m in rm.members:
+                self._push_to_pid(m, "CMD_WATCH_ENTRY_GAME", {"entry_count": 0, "entrygame": []})
                 self._push_to_pid(
                     m,
                     "CMD_WATCH_ROOMSTATE",
                     {"event": "StateChanged", "state": "WAITING", "owner_pid": rm.owner_pid, "password": ""},
                 )
+            all_players = [self._pack_room_player_entry(rm, i, m) for i, m in enumerate(rm.members)]
+            self._broadcast_roomplayerlist_update(rm, "UPDATE", all_players)
             rooms = self.db.get_rooms_in_lobby(rm.lobby_id)
             idx = next((i for i, r in enumerate(rooms, 1) if r.room_id == rm.room_id), 1)
             self._broadcast_roomlist_update(rm.lobby_id, "UPDATE", [self._pack_room_entry(rm, idx)])

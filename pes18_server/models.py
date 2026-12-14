@@ -88,6 +88,9 @@ class RoomRecord:
     gameenv_bytes: bytes = b""
     state: str = "WAITING"
     game_no: int = 0
+    is_anyplayers: str = "NO"
+    auto_start_num: int = 0
+    game_rating_limit: str = "NONE"
     entries: dict[int, int] = field(default_factory=dict)
     listening: set[int] = field(default_factory=set)
     left_game: set[int] = field(default_factory=set)
