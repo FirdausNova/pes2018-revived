@@ -22,6 +22,7 @@ from pes18_server.gamerelay_server import (
     LLTCP_DEFAULT_SESSION_KEY_LEN,
     LLTCP_HANDSHAKE_PSK,
     LLTCP_MSP_RELIABLE_CH,
+    LLTCP_MSP_UNRELIABLE_CH,
     LLTCP_OUTER_KEY,
     LLTCP_SUBCH_CONTROL_CHANNEL,
     LltcpChunk,
@@ -304,17 +305,26 @@ class TestGameRelayProtocol(unittest.IsolatedAsyncioTestCase):
             m_pong = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c1.inbox.get(), timeout=2.0), k1)[1])  # type: ignore[index]
             self.assertEqual(m_pong.chunks[0].imm_q0[0][0], CTRL_PONG)  # type: ignore[union-attr]
 
-            # C1 opens ch=14, sends CS-enveloped Msp payload to node 2 BEFORE C2 opens ch=14
+            # C1 opens BOTH ch=14 and ch=15 in ONE ch=1 reliable group (exact real PES2018.exe pkt_seq=5!).
+            # Server MUST reply with ONE merged ch=1 chunk (duplicate channel IDs abort PES2018 sub_141CD4AB5).
             t1.sendto(
                 wrap_outer_packet(
                     build_middle_packet(
-                        4,
+                        5,
                         [
                             LltcpChunk(
                                 channel=LLTCP_SUBCH_CONTROL_CHANNEL,
                                 frame_type=1,
                                 ack_seq=1,
-                                reliable_groups=[(1, [bytes([CTRL_SYN, LLTCP_MSP_RELIABLE_CH])])],
+                                reliable_groups=[
+                                    (
+                                        1,
+                                        [
+                                            bytes([CTRL_SYN, LLTCP_MSP_RELIABLE_CH]),
+                                            bytes([CTRL_SYN, LLTCP_MSP_UNRELIABLE_CH]),
+                                        ],
+                                    )
+                                ],
                             )
                         ],
                     ),
@@ -323,7 +333,13 @@ class TestGameRelayProtocol(unittest.IsolatedAsyncioTestCase):
             )
             m1_o14 = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c1.inbox.get(), timeout=2.0), k1)[1])  # type: ignore[index]
             assert m1_o14 is not None
-            self.assertEqual(m1_o14.chunks[0].reliable_groups, [(1, [bytes([CTRL_SYN | CTRL_ACK, 14])])])
+            self.assertEqual(len(m1_o14.chunks), 1)
+            self.assertEqual(m1_o14.chunks[0].channel, LLTCP_SUBCH_CONTROL_CHANNEL)
+            self.assertEqual(m1_o14.chunks[0].ack_seq, 3)
+            self.assertEqual(
+                m1_o14.chunks[0].reliable_groups,
+                [(1, [bytes([CTRL_SYN | CTRL_ACK, 14]), bytes([CTRL_SYN | CTRL_ACK, 15])])],
+            )
 
             zpayload = zlib.compress(packb({"msgid": "CMD_REVISION_CHECK", "rqid": 1}))
             framed = struct.pack(">H", len(zpayload) & 0x7FFF) + zpayload[:14]
@@ -351,17 +367,25 @@ class TestGameRelayProtocol(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(ack_mid.chunks[0].channel, LLTCP_MSP_RELIABLE_CH)
             self.assertEqual(ack_mid.chunks[0].ack_seq, len(env_segs_c1_to_c2))
 
-            # C2 opens ch=14 -> receives SYN|ACK(90 0E) AND immediately receives the queued relayed segments with src=1!
+            # C2 opens BOTH ch=14 and ch=15 in one packet -> gets ONE merged ch=1 SYN|ACK + queued relayed segments!
             t2.sendto(
                 wrap_outer_packet(
                     build_middle_packet(
-                        1,
+                        2,
                         [
                             LltcpChunk(
                                 channel=LLTCP_SUBCH_CONTROL_CHANNEL,
                                 frame_type=1,
                                 ack_seq=1,
-                                reliable_groups=[(1, [bytes([CTRL_SYN, LLTCP_MSP_RELIABLE_CH])])],
+                                reliable_groups=[
+                                    (
+                                        1,
+                                        [
+                                            bytes([CTRL_SYN, LLTCP_MSP_RELIABLE_CH]),
+                                            bytes([CTRL_SYN, LLTCP_MSP_UNRELIABLE_CH]),
+                                        ],
+                                    )
+                                ],
                             )
                         ],
                     ),
@@ -370,7 +394,11 @@ class TestGameRelayProtocol(unittest.IsolatedAsyncioTestCase):
             )
             m2_o14 = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c2.inbox.get(), timeout=2.0), k2)[1])  # type: ignore[index]
             assert m2_o14 is not None
-            self.assertEqual(m2_o14.chunks[0].reliable_groups, [(1, [bytes([CTRL_SYN | CTRL_ACK, 14])])])
+            self.assertEqual(len(m2_o14.chunks), 1)
+            self.assertEqual(
+                m2_o14.chunks[0].reliable_groups,
+                [(1, [bytes([CTRL_SYN | CTRL_ACK, 14]), bytes([CTRL_SYN | CTRL_ACK, 15])])],
+            )
             rel_mid = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c2.inbox.get(), timeout=2.0), k2)[1])  # type: ignore[index]
             assert rel_mid is not None
             self.assertEqual(rel_mid.chunks[0].channel, LLTCP_MSP_RELIABLE_CH)
@@ -381,13 +409,13 @@ class TestGameRelayProtocol(unittest.IsolatedAsyncioTestCase):
             t2.sendto(
                 wrap_outer_packet(
                     build_middle_packet(
-                        2,
+                        3,
                         [
                             LltcpChunk(
                                 channel=LLTCP_SUBCH_CONTROL_CHANNEL,
                                 frame_type=1,
-                                ack_seq=2,
-                                reliable_groups=[(2, [bytes([CTRL_FIN, LLTCP_CS_CONTROL_CHANNEL])])],
+                                ack_seq=3,
+                                reliable_groups=[(3, [bytes([CTRL_FIN, LLTCP_CS_CONTROL_CHANNEL])])],
                             )
                         ],
                     ),
@@ -396,7 +424,7 @@ class TestGameRelayProtocol(unittest.IsolatedAsyncioTestCase):
             )
             m2_fin = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c2.inbox.get(), timeout=2.0), k2)[1])  # type: ignore[index]
             assert m2_fin is not None
-            self.assertEqual(m2_fin.chunks[0].reliable_groups, [(2, [bytes([CTRL_FIN | CTRL_ACK, 5])])])
+            self.assertEqual(m2_fin.chunks[0].reliable_groups, [(3, [bytes([CTRL_FIN | CTRL_ACK, 5])])])
             m1_ch5_3 = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c1.inbox.get(), timeout=2.0), k1)[1])  # type: ignore[index]
             assert m1_ch5_3 is not None
             self.assertEqual(m1_ch5_3.chunks[0].reliable_groups, [(2, [bytes([0x00, 0xC1])])])

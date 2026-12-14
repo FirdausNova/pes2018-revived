@@ -401,6 +401,41 @@ def build_chunk_bytes(chunk: LltcpChunk) -> bytes:
     return bytes(out)
 
 
+def merge_chunks_by_channel(chunks: list[LltcpChunk]) -> list[LltcpChunk]:
+    """Merge chunks sharing the same channel ID into one chunk per channel.
+
+    PES2018.exe (sub_141CD4AB5) inserts parsed chunks into a std::map keyed by
+    channel ID and aborts the connection if the same channel appears twice in
+    one Middle Packet.
+    """
+    by_ch: dict[int, LltcpChunk] = {}
+    for ch in chunks:
+        existing = by_ch.get(ch.channel)
+        if existing is None:
+            by_ch[ch.channel] = LltcpChunk(
+                channel=ch.channel,
+                frame_type=ch.frame_type,
+                ack_seq=ch.ack_seq,
+                reliable_groups=[(bseq, list(msgs)) for bseq, msgs in ch.reliable_groups if msgs],
+                imm_q0=list(ch.imm_q0),
+                imm_q1=list(ch.imm_q1),
+            )
+            continue
+        existing.ack_seq = ch.ack_seq
+        for bseq, msgs in ch.reliable_groups:
+            if not msgs:
+                continue
+            if existing.reliable_groups:
+                prev_bseq, prev_msgs = existing.reliable_groups[-1]
+                if ((prev_bseq + len(prev_msgs)) & 0xFFFFFFFF) == (bseq & 0xFFFFFFFF):
+                    prev_msgs.extend(msgs)
+                    continue
+            existing.reliable_groups.append((bseq, list(msgs)))
+        existing.imm_q0.extend(ch.imm_q0)
+        existing.imm_q1.extend(ch.imm_q1)
+    return [by_ch[k] for k in sorted(by_ch)]
+
+
 def build_middle_packet(
     pkt_seq: int,
     chunks: list[LltcpChunk],
@@ -592,9 +627,10 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
     def _send_middle(self, peer: _RelayPeer, chunks: list[LltcpChunk]) -> None:
         if not self.transport or not chunks:
             return
+        merged = merge_chunks_by_channel(chunks)
         rtt_echo = (peer.pending_rtt_echo, 0) if peer.pending_rtt_echo is not None else None
         peer.pending_rtt_echo = None
-        mid = build_middle_packet(peer.send_pkt_seq, chunks, rtt_ping=False, rtt_echo=rtt_echo)
+        mid = build_middle_packet(peer.send_pkt_seq, merged, rtt_ping=False, rtt_echo=rtt_echo)
         peer.send_pkt_seq = (peer.send_pkt_seq + 1) & 0xFFFFFFFF
         wire = wrap_outer_packet(mid, peer.session_key, is_handshake=False)
         self.transport.sendto(wire, peer.addr)
