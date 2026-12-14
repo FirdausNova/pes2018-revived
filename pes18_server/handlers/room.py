@@ -11,6 +11,8 @@ from .session import ClientSession
 
 log = logging.getLogger("pes18.handlers")
 
+MAX_PENDING_PUSHES = 256
+
 
 class RoomHandlersMixin:
     """Room creation/join/leave, gameenv, WatchList replies, and real-time pushes.
@@ -109,44 +111,49 @@ class RoomHandlersMixin:
                 entry[k] = ntl[k]
         return packb(entry)
 
+    @staticmethod
+    def _enqueue_push(session: ClientSession, msg: dict[str, Any]) -> None:
+        if len(session.pending_pushes) >= MAX_PENDING_PUSHES:
+            del session.pending_pushes[: len(session.pending_pushes) - MAX_PENDING_PUSHES + 1]
+        session.pending_pushes.append(msg)
+
     def _push_to_pid(self, pid: int, msgid: str, body: dict[str, Any]) -> None:
+        msg = {"msgid": msgid, "rqid": 0, "result": RESULT_OK, **body}
         for s in list(self._active_sessions.values()):
             if s.current_pid == pid:
-                s.pending_pushes.append({"msgid": msgid, "rqid": 0, "result": RESULT_OK, **body})
+                self._enqueue_push(s, msg)
 
     def _broadcast_roomlist_update(self, lobby_id: int, list_type: str, items: list[bytes]) -> None:
+        msg = {
+            "msgid": "CMD_REQWATCHL_ROOMLIST",
+            "rqid": 0,
+            "result": RESULT_OK,
+            "list_type": list_type,
+            "list_num": len(items),
+            "list_key_name": "room_id",
+            "list_data": items,
+        }
         for s in list(self._active_sessions.values()):
             if s.extra.get("roomlist_watch_lobby") != lobby_id:
                 continue
-            s.pending_pushes.append(
-                {
-                    "msgid": "CMD_REQWATCHL_ROOMLIST",
-                    "rqid": 0,
-                    "result": RESULT_OK,
-                    "list_type": list_type,
-                    "list_num": len(items),
-                    "list_key_name": "room_id",
-                    "list_data": items,
-                }
-            )
+            self._enqueue_push(s, msg)
 
     def _broadcast_roomplayerlist_update(self, rm: Any, list_type: str, items: list[bytes], exclude_peer: str | None = None) -> None:
+        msg = {
+            "msgid": "CMD_REQWATCHL_ROOMPLAYERLIST_NTL",
+            "rqid": 0,
+            "result": RESULT_OK,
+            "list_type": list_type,
+            "list_num": len(items),
+            "list_key_name": "pid",
+            "list_data": items,
+        }
         for peer, s in list(self._active_sessions.items()):
             if peer == exclude_peer:
                 continue
             if s.current_pid not in rm.listening:
                 continue
-            s.pending_pushes.append(
-                {
-                    "msgid": "CMD_REQWATCHL_ROOMPLAYERLIST_NTL",
-                    "rqid": 0,
-                    "result": RESULT_OK,
-                    "list_type": list_type,
-                    "list_num": len(items),
-                    "list_key_name": "pid",
-                    "list_data": items,
-                }
-            )
+            self._enqueue_push(s, msg)
 
     def _cmd_reqwatchl_roomlist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified response schema in sub_1419AC6E0 & WatchList merger sub_140F67CE0:

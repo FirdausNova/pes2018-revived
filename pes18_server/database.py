@@ -144,6 +144,7 @@ class Database(RoomStoreMixin, MatchStoreMixin, DivisionStoreMixin):
         self._conn.commit()
 
     def close(self) -> None:
+        self.clear_room_store()
         self._conn.close()
 
     def _row_to_account(self, r: sqlite3.Row) -> AccountRecord:

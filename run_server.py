@@ -46,6 +46,7 @@ async def serve(cfg: ServerConfig) -> None:
         await tcp_srv.stop()
         await http_srv.stop()
         await stun_srv.stop()
+        dispatcher.close()
         db.close()
 
 

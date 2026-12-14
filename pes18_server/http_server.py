@@ -24,6 +24,7 @@ log = logging.getLogger("pes18.http")
 
 MAX_HTTP_HEADER = 16 * 1024
 MAX_HTTP_BODY = 256 * 1024
+HTTP_READ_TIMEOUT = 15.0
 
 
 class Pes18HttpServer:
@@ -88,12 +89,16 @@ class Pes18HttpServer:
         writer: asyncio.StreamWriter,
     ) -> None:
         try:
-            raw_hdr = await reader.readuntil(b"\r\n\r\n")
+            raw_hdr = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout=HTTP_READ_TIMEOUT)
             if len(raw_hdr) > MAX_HTTP_HEADER:
                 await self._send_response(writer, 431, "text/plain", b"Headers too large")
                 return
-        except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, ConnectionResetError):
+        except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, asyncio.TimeoutError, ConnectionResetError):
             writer.close()
+            try:
+                await writer.wait_closed()
+            except Exception:
+                pass
             return
 
         try:
@@ -114,9 +119,15 @@ class Pes18HttpServer:
                 await self._send_response(writer, 413, "text/plain", b"Payload too large")
                 return
 
-            body = await reader.readexactly(content_len) if content_len > 0 else b""
+            body = (
+                await asyncio.wait_for(reader.readexactly(content_len), timeout=HTTP_READ_TIMEOUT)
+                if content_len > 0
+                else b""
+            )
             status, ctype, resp_body = self._route(method, target, body)
             await self._send_response(writer, status, ctype, resp_body)
+        except (asyncio.IncompleteReadError, asyncio.TimeoutError, ConnectionResetError):
+            pass
         except Exception:
             log.exception("HTTP request handling error")
             try:

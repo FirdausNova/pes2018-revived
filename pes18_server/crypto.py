@@ -187,6 +187,70 @@ class NclCryptBlowfish:
 # ---------------------------------------------------------------------------
 
 _bcrypt = ctypes.WinDLL("bcrypt")
+_NTSTATUS = ctypes.c_long
+_BCRYPT_HANDLE = ctypes.c_void_p
+
+# Explicit x64-safe prototypes so 64-bit CNG handles are never truncated on Destroy/Close.
+_bcrypt.BCryptOpenAlgorithmProvider.argtypes = [
+    ctypes.POINTER(_BCRYPT_HANDLE),
+    ctypes.c_wchar_p,
+    ctypes.c_wchar_p,
+    wintypes.ULONG,
+]
+_bcrypt.BCryptOpenAlgorithmProvider.restype = _NTSTATUS
+
+_bcrypt.BCryptSetProperty.argtypes = [
+    _BCRYPT_HANDLE,
+    ctypes.c_wchar_p,
+    ctypes.c_void_p,
+    wintypes.ULONG,
+    wintypes.ULONG,
+]
+_bcrypt.BCryptSetProperty.restype = _NTSTATUS
+
+_bcrypt.BCryptGetProperty.argtypes = [
+    _BCRYPT_HANDLE,
+    ctypes.c_wchar_p,
+    ctypes.c_void_p,
+    wintypes.ULONG,
+    ctypes.POINTER(wintypes.ULONG),
+    wintypes.ULONG,
+]
+_bcrypt.BCryptGetProperty.restype = _NTSTATUS
+
+_bcrypt.BCryptGenerateSymmetricKey.argtypes = [
+    _BCRYPT_HANDLE,
+    ctypes.POINTER(_BCRYPT_HANDLE),
+    ctypes.c_void_p,
+    wintypes.ULONG,
+    ctypes.c_void_p,
+    wintypes.ULONG,
+    wintypes.ULONG,
+]
+_bcrypt.BCryptGenerateSymmetricKey.restype = _NTSTATUS
+
+_bcrypt.BCryptEncrypt.argtypes = [
+    _BCRYPT_HANDLE,
+    ctypes.c_void_p,
+    wintypes.ULONG,
+    ctypes.c_void_p,
+    ctypes.c_void_p,
+    wintypes.ULONG,
+    ctypes.c_void_p,
+    wintypes.ULONG,
+    ctypes.POINTER(wintypes.ULONG),
+    wintypes.ULONG,
+]
+_bcrypt.BCryptEncrypt.restype = _NTSTATUS
+
+_bcrypt.BCryptDecrypt.argtypes = list(_bcrypt.BCryptEncrypt.argtypes)
+_bcrypt.BCryptDecrypt.restype = _NTSTATUS
+
+_bcrypt.BCryptDestroyKey.argtypes = [_BCRYPT_HANDLE]
+_bcrypt.BCryptDestroyKey.restype = _NTSTATUS
+
+_bcrypt.BCryptCloseAlgorithmProvider.argtypes = [_BCRYPT_HANDLE, wintypes.ULONG]
+_bcrypt.BCryptCloseAlgorithmProvider.restype = _NTSTATUS
 
 _BCRYPT_AES_ALGORITHM = "AES"
 _BCRYPT_CHAINING_MODE = "ChainingMode"

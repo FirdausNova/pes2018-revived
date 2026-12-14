@@ -132,6 +132,7 @@ GAME_TEAMS: tuple[tuple[int, str, int], ...] = (
 )
 
 _TEAM_MAP: dict[int, tuple[str, int]] = {tid: (tc, pts) for tid, tc, pts in GAME_TEAMS}
+_PACKED_CACHE: dict[str, tuple[bytes, ...]] = {}
 
 
 def get_team_info(team_id: int) -> tuple[str, int]:
@@ -145,3 +146,21 @@ def list_game_teams(team_class: str = "TEAM_NONE") -> list[tuple[int, str, int]]
     if not tc or tc in ("TEAM_NONE", "TEAM_SAME", "NONE", "ALL", "NOTIMPLEMENT"):
         return list(GAME_TEAMS)
     return [entry for entry in GAME_TEAMS if entry[1] == tc]
+
+
+def list_packed_game_teams(team_class: str = "TEAM_NONE") -> list[bytes]:
+    """Return cached msgpack-encoded CMD_GET_GAME_TEAM_LIST entries (zero per-call churn)."""
+    from .msgpack_codec import packb
+
+    tc = (team_class or "").upper()
+    key = "ALL" if (not tc or tc in ("TEAM_NONE", "TEAM_SAME", "NONE", "ALL", "NOTIMPLEMENT")) else tc
+    cached = _PACKED_CACHE.get(key)
+    if cached is None:
+        items = GAME_TEAMS if key == "ALL" else [e for e in GAME_TEAMS if e[1] == key]
+        cached = tuple(
+            packb({"team_id": tid, "team_class": tcls, "division_point": pts})
+            for tid, tcls, pts in items
+        )
+        if key in ("ALL", "TEAM_A", "TEAM_B", "TEAM_C", "TEAM_D", "TEAM_E"):
+            _PACKED_CACHE[key] = cached
+    return list(cached)

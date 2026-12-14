@@ -205,6 +205,9 @@ def serialize_frame(
 class MioMessageAssembler:
     """Reassembles single and multi-chunk NclMioMessage payloads."""
 
+    MAX_ASSEMBLED_MSG = 1024 * 1024
+    MAX_DECOMPRESSED_MSG = 4 * 1024 * 1024
+
     def __init__(self) -> None:
         self._buf = bytearray()
         self._expected_total: int = 0
@@ -225,6 +228,9 @@ class MioMessageAssembler:
             if len(frame.body) < 13:
                 raise MioProtocolError("Chunk start body shorter than 13 bytes")
             total_len, chunk_len, orig_size, is_comp = struct.unpack_from(">IIIB", frame.body, 0)
+            if total_len > self.MAX_ASSEMBLED_MSG or chunk_len > self.MAX_ASSEMBLED_MSG:
+                self._reset()
+                raise MioProtocolError(f"Multi-chunk payload exceeds max {self.MAX_ASSEMBLED_MSG} bytes")
             self._buf = bytearray(frame.body[13 : 13 + chunk_len])
             self._expected_total = total_len
             self._original_size = orig_size
@@ -238,6 +244,9 @@ class MioMessageAssembler:
             if len(frame.body) < 4:
                 raise MioProtocolError("Continuation chunk shorter than 4 bytes")
             chunk_len = struct.unpack_from(">I", frame.body, 0)[0]
+            if len(self._buf) + chunk_len > self.MAX_ASSEMBLED_MSG:
+                self._reset()
+                raise MioProtocolError(f"Assembled payload exceeded max {self.MAX_ASSEMBLED_MSG} bytes")
             self._buf.extend(frame.body[4 : 4 + chunk_len])
             return False, None
 
@@ -247,6 +256,9 @@ class MioMessageAssembler:
             if len(frame.body) < 4:
                 raise MioProtocolError("End chunk shorter than 4 bytes")
             chunk_len = struct.unpack_from(">I", frame.body, 0)[0]
+            if len(self._buf) + chunk_len > self.MAX_ASSEMBLED_MSG:
+                self._reset()
+                raise MioProtocolError(f"Assembled payload exceeded max {self.MAX_ASSEMBLED_MSG} bytes")
             self._buf.extend(frame.body[4 : 4 + chunk_len])
             raw = bytes(self._buf[: self._expected_total])
             is_comp = self._is_compressed
@@ -256,7 +268,7 @@ class MioMessageAssembler:
         raise MioProtocolError(f"Unhandled msgId: 0x{frame.msg_id:04x}")
 
     def _reset(self) -> None:
-        self._buf.clear()
+        self._buf = bytearray()
         self._expected_total = 0
         self._original_size = 0
         self._is_compressed = False
@@ -275,7 +287,11 @@ class MioMessageAssembler:
 
     def _decompress_and_unpack(self, payload: bytes, is_compressed: bool) -> Any:
         if is_compressed:
-            payload = zlib.decompress(payload)
+            decomp = zlib.decompressobj()
+            out = decomp.decompress(payload, self.MAX_DECOMPRESSED_MSG + 1)
+            if len(out) > self.MAX_DECOMPRESSED_MSG or decomp.unconsumed_tail:
+                raise MioProtocolError(f"Decompressed payload exceeded max {self.MAX_DECOMPRESSED_MSG} bytes")
+            payload = out + decomp.flush()
         return unpackb(payload)
 
 

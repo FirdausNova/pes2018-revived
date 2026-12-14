@@ -70,7 +70,8 @@ class LobbyHandlersMixin:
     def _cmd_join_lobby(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         lobby_id = int(req.get("lobby_id", 1))
         pid = session.current_pid or 0
-        self.db.join_lobby(lobby_id, pid)
+        if pid > 0:
+            self.db.join_lobby(lobby_id, pid)
         session.current_lobby_id = lobby_id
         log.info("[%s] Joined lobby_id=%d pid=%d", session.peer, lobby_id, pid)
         return {

@@ -29,7 +29,9 @@ All request/response field names below were extracted directly from PES2018.exe 
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import logging
+import time
 from typing import Any
 
 from ..config import RESULT_OK, ServerConfig
@@ -63,7 +65,7 @@ class CommandDispatcher(
         self.cfg = cfg
         self.db = db
         self._active_sessions: dict[str, ClientSession] = {}
-        self._ip_slots: dict[tuple[str, str], int] = {}
+        self._ip_slots: OrderedDict[tuple[str, str], int] = OrderedDict()
         self._pending_menu_leases: dict[tuple[str, str], list[tuple[int, int, str, float]]] = {}
         self._routes = {
             "CMD_GET_SVRLIST": self._cmd_get_svrlist,
@@ -188,7 +190,20 @@ class CommandDispatcher(
 
     def cleanup_session(self, session: ClientSession) -> None:
         self._active_sessions.pop(session.peer, None)
-        if session.current_pid is not None:
-            self._cleanup_quickmatch_player(session.current_pid)
-            self._leave_room_and_broadcast(session.current_pid, exclude_peer=session.peer)
-            self.db.leave_all_lobbies(session.current_pid)
+        pid = session.current_pid
+        if pid is not None:
+            self._cleanup_quickmatch_player(pid)
+            self._leave_room_and_broadcast(pid, exclude_peer=session.peer)
+            self.db.leave_all_lobbies(pid)
+            if not any(s.current_pid == pid for s in self._active_sessions.values()):
+                self.db.cleanup_player_state(pid)
+        self._prune_login_leases(time.monotonic())
+        session.pending_pushes.clear()
+        session.extra.clear()
+
+    def close(self) -> None:
+        """Break bound-method reference cycles and release in-memory session caches."""
+        self._active_sessions.clear()
+        self._ip_slots.clear()
+        self._pending_menu_leases.clear()
+        self._routes.clear()

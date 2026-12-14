@@ -26,6 +26,24 @@ class GateHandlersMixin:
     """
 
     ACCOUNT_HANDOFF_TTL = 5.0
+    MAX_IP_SLOTS = 256
+
+    def _pin_ip_slot(self, ip_key: tuple[str, str], slot: int) -> None:
+        self._ip_slots[ip_key] = slot
+        self._ip_slots.move_to_end(ip_key)
+        if len(self._ip_slots) <= self.MAX_IP_SLOTS:
+            return
+        active_ips = {
+            peer.rsplit(":", 1)[0] if ":" in peer else peer
+            for peer in self._active_sessions
+        }
+        protected_ips = {"127.0.0.1", self.cfg.public_host} | active_ips
+        for old_key in list(self._ip_slots):
+            if len(self._ip_slots) <= self.MAX_IP_SLOTS:
+                break
+            if old_key == ip_key or old_key in self._pending_menu_leases or old_key[1] in protected_ips:
+                continue
+            self._ip_slots.pop(old_key, None)
 
     def clear_login_leases(self) -> None:
         self._pending_menu_leases.clear()
@@ -157,10 +175,12 @@ class GateHandlersMixin:
             busy_account_ids = active_account_ids | reserved_account_ids
             is_local_host = client_ip in ("127.0.0.1", self.cfg.public_host)
             pinned_slot = self._ip_slots.get(ip_key)
+            if pinned_slot is not None:
+                self._ip_slots.move_to_end(ip_key)
             if pinned_slot is None and is_local_host:
                 # Always reserve slot=1 for the local Windows host PC (127.0.0.1 / public_host)
                 pinned_slot = 1
-                self._ip_slots[ip_key] = 1
+                self._pin_ip_slot(ip_key, 1)
             if pinned_slot is not None:
                 slot = pinned_slot
                 username = base_username if slot == 1 else f"{base_username}_p{slot}"
@@ -179,7 +199,7 @@ class GateHandlersMixin:
                     if slot not in used_slots and account_id not in busy_account_ids:
                         break
                     slot += 1
-                self._ip_slots[ip_key] = slot
+                self._pin_ip_slot(ip_key, slot)
 
             if svrtype == "ACCOUNT":
                 self._pending_menu_leases.setdefault(ip_key, []).append(

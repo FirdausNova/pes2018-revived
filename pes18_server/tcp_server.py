@@ -19,6 +19,7 @@ from .mio import (
 log = logging.getLogger("pes18.tcp")
 
 MAX_RECV_BUFFER = 256 * 1024
+TCP_IDLE_TIMEOUT = 300.0
 
 
 class Pes18TcpServer:
@@ -79,6 +80,7 @@ class Pes18TcpServer:
         return int(self._server.sockets[0].getsockname()[1])
 
     async def stop(self) -> None:
+        self.kick_all_sessions()
         if self._server is not None:
             self._server.close()
             await self._server.wait_closed()
@@ -132,7 +134,11 @@ class Pes18TcpServer:
                     enhanced=other_sess.enhanced_mode,
                 )
             except Exception:
-                log.debug("[%s] Failed flushing push to peer", other_peer)
+                log.debug("[%s] Failed flushing push to peer; closing dead socket", other_peer)
+                try:
+                    other_writer.close()
+                except Exception:
+                    pass
 
     async def _process_frame(
         self,
@@ -179,7 +185,7 @@ class Pes18TcpServer:
         self.active_sessions[peer] = (session, writer)
         try:
             while True:
-                chunk = await reader.read(4096)
+                chunk = await asyncio.wait_for(reader.read(4096), timeout=TCP_IDLE_TIMEOUT)
                 if not chunk:
                     break
                 buf.extend(chunk)
@@ -192,11 +198,17 @@ class Pes18TcpServer:
                         break
                     if await self._process_frame(session, writer, assembler, frame):
                         return
+                if not buf:
+                    buf = bytearray()
+        except asyncio.TimeoutError:
+            log.info("[%s] TCP idle timeout after %.0fs; closing session", peer, TCP_IDLE_TIMEOUT)
         except (MioProtocolError, ConnectionResetError, BrokenPipeError) as exc:
             log.warning("[%s] Protocol/connection closed: %s", peer, exc)
         except Exception:
             log.exception("[%s] Unhandled error in TCP client loop", peer)
         finally:
+            assembler._reset()
+            buf.clear()
             self.active_sessions.pop(peer, None)
             self.dispatcher.cleanup_session(session)
             await self._flush_other_pushes(peer)

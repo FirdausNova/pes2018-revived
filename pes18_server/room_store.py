@@ -29,8 +29,13 @@ class RoomStoreMixin:
         self.lobby_members.setdefault(lobby_id, set()).add(pid)
 
     def leave_all_lobbies(self, pid: int) -> None:
-        for members in self.lobby_members.values():
+        empty: list[int] = []
+        for lid, members in self.lobby_members.items():
             members.discard(pid)
+            if not members:
+                empty.append(lid)
+        for lid in empty:
+            self.lobby_members.pop(lid, None)
 
     def lobby_player_count(self, lobby_id: int) -> int:
         return len(self.lobby_members.get(lobby_id, set()))
@@ -85,6 +90,7 @@ class RoomStoreMixin:
                     room.owner_pid = room.members[0]
         for rid in empty:
             self.rooms.pop(rid, None)
+            self.quickmatch_relay_checks.pop(rid, None)
 
     def get_room_for_player(self, pid: int) -> RoomRecord | None:
         for room in self.rooms.values():
@@ -124,3 +130,18 @@ class RoomStoreMixin:
 
     def get_room_by_id(self, room_id: int) -> RoomRecord | None:
         return self.rooms.get(room_id)
+
+    def cleanup_player_state(self, pid: int) -> None:
+        """Release transient per-player in-memory state when a player has no active sessions."""
+        self.player_ntl_endpoints.pop(pid, None)
+        self.quickmatch_options.pop(pid, None)
+        self.leave_all_lobbies(pid)
+
+    def clear_room_store(self) -> None:
+        """Release all transient in-memory collections on database shutdown."""
+        self.lobby_members.clear()
+        self.rooms.clear()
+        self.player_ntl_endpoints.clear()
+        self.quickmatch_options.clear()
+        self.matching_queues.clear()
+        self.quickmatch_relay_checks.clear()
