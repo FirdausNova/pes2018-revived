@@ -13,6 +13,12 @@ import sqlite3
 import time
 from typing import Any
 
+# PES2018.exe UtilDlImg (sub_140F3CE10 / sub_140F3D4C0) allocates a 256 KB buffer
+# and decodes raw PNG bytes via libpng 1.6.28 (sub_1418B9B80).
+MAX_COMP_ASSET_BYTES = 256 * 1024
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+VALID_ASSET_KINDS = ("banner", "logo", "adfile")
+
 # Always-available competition templates whose timestamps float relative to now()
 # so players on a private server can enter and immediately play qualifier matches.
 COMPETITION_TEMPLATES: tuple[dict[str, Any], ...] = (
@@ -25,10 +31,10 @@ COMPETITION_TEMPLATES: tuple[dict[str, Any], ...] = (
         "category": "",
         "use_national": "YES",
         "use_club": "YES",
-        "gametime": "TIME_10",
+        "gametime": ["TIME_10", "TIME_10", "TIME_10"],
         "condition": "NORMAL",
         "player_capacity": 100,
-        "guest_count": "GUEST_NONE",
+        "guest_count": 0,
         "is_coach_mode": "NO",
         "is_random_selection": "NO",
         "is_e_sports": "NO",
@@ -43,10 +49,10 @@ COMPETITION_TEMPLATES: tuple[dict[str, Any], ...] = (
         "category": "",
         "use_national": "NO",
         "use_club": "YES",
-        "gametime": "TIME_10",
+        "gametime": ["TIME_10", "TIME_10", "TIME_10"],
         "condition": "NORMAL",
         "player_capacity": 100,
-        "guest_count": "GUEST_NONE",
+        "guest_count": 0,
         "is_coach_mode": "NO",
         "is_random_selection": "NO",
         "is_e_sports": "NO",
@@ -61,10 +67,10 @@ COMPETITION_TEMPLATES: tuple[dict[str, Any], ...] = (
         "category": "",
         "use_national": "YES",
         "use_club": "NO",
-        "gametime": "TIME_10",
+        "gametime": ["TIME_10", "TIME_10", "TIME_10"],
         "condition": "NORMAL",
         "player_capacity": 100,
-        "guest_count": "GUEST_NONE",
+        "guest_count": 0,
         "is_coach_mode": "NO",
         "is_random_selection": "NO",
         "is_e_sports": "NO",
@@ -79,10 +85,10 @@ COMPETITION_TEMPLATES: tuple[dict[str, Any], ...] = (
         "category": "",
         "use_national": "YES",
         "use_club": "YES",
-        "gametime": "TIME_10",
+        "gametime": ["TIME_10", "TIME_10", "TIME_10"],
         "condition": "NORMAL",
         "player_capacity": 100,
-        "guest_count": "GUEST_NONE",
+        "guest_count": 0,
         "is_coach_mode": "NO",
         "is_random_selection": "NO",
         "is_e_sports": "YES",
@@ -164,10 +170,21 @@ class CompetitionStoreMixin:
                 gameend_reason TEXT NOT NULL DEFAULT 'NORMAL_END'
             );
 
+            CREATE TABLE IF NOT EXISTS comp_assets (
+                compe_id INTEGER NOT NULL,
+                kind TEXT NOT NULL,
+                filename TEXT NOT NULL UNIQUE,
+                png_data BLOB NOT NULL,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY (compe_id, kind)
+            );
+
             CREATE INDEX IF NOT EXISTS idx_comp_entries_pid
                 ON comp_entries(pid);
             CREATE INDEX IF NOT EXISTS idx_comp_matches_compe
                 ON comp_matches(compe_id, id DESC);
+            CREATE INDEX IF NOT EXISTS idx_comp_assets_filename
+                ON comp_assets(filename);
             """
         )
         self._conn.commit()
@@ -182,7 +199,9 @@ class CompetitionStoreMixin:
         ts = int(now) if now is not None else int(time.time())
         compe_id = int(tpl["compe_id"])
         player_num = self.get_competition_player_count(compe_id)
+        assets = self.get_competition_assets(compe_id)
         item = dict(tpl)
+        item["gametime"] = list(tpl["gametime"])
         item["status"] = "STARTED"
         item["entry_start_time"] = ts - 600
         item["entry_end_time"] = ts + 7200
@@ -190,7 +209,96 @@ class CompetitionStoreMixin:
         item["match_end_time"] = ts + 7200
         item["compe_end_time"] = ts + 10800
         item["player_num"] = player_num
+        item["banner_file_name"] = assets.get("banner", "")
+        item["logo_file_name"] = assets.get("logo", "")
+        item["ad_file_name"] = assets.get("adfile", "")
         return item
+
+    def get_competition_assets(self, compe_id: int) -> dict[str, str]:
+        rows = self._conn.execute(
+            "SELECT kind, filename FROM comp_assets WHERE compe_id = ?",
+            (int(compe_id),),
+        ).fetchall()
+        return {str(r["kind"]): str(r["filename"]) for r in rows}
+
+    def set_competition_asset(
+        self, compe_id: int, kind: str, png_bytes: bytes
+    ) -> tuple[bool, str]:
+        cid = int(compe_id)
+        k = (kind or "").strip().lower()
+        if cid not in _TEMPLATES_BY_ID:
+            return False, "Competition not found"
+        if k not in VALID_ASSET_KINDS:
+            return False, f"Invalid asset kind (must be {', '.join(VALID_ASSET_KINDS)})"
+        raw = bytes(png_bytes)
+        if not raw:
+            return False, "Empty file"
+        if len(raw) > MAX_COMP_ASSET_BYTES:
+            return False, f"File exceeds 256 KB PES 2018 UtilDlImg limit ({len(raw)} bytes)"
+        if not raw.startswith(PNG_MAGIC):
+            return False, "File must be a valid PNG image"
+        ts_ms = int(time.time() * 1000)
+        filename = f"compe_{cid}_{k}_{ts_ms}.png"
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO comp_assets (compe_id, kind, filename, png_data, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(compe_id, kind) DO UPDATE SET
+                    filename = excluded.filename,
+                    png_data = excluded.png_data,
+                    updated_at = excluded.updated_at
+                """,
+                (cid, k, filename, sqlite3.Binary(raw), int(time.time())),
+            )
+        return True, filename
+
+    def delete_competition_asset(self, compe_id: int, kind: str) -> bool:
+        k = (kind or "").strip().lower()
+        if k not in VALID_ASSET_KINDS:
+            return False
+        with self._conn:
+            cur = self._conn.execute(
+                "DELETE FROM comp_assets WHERE compe_id = ? AND kind = ?",
+                (int(compe_id), k),
+            )
+        return cur.rowcount > 0
+
+    def get_competition_asset_by_filename(self, filename: str) -> bytes | None:
+        clean = (filename or "").strip()
+        if not clean:
+            return None
+        row = self._conn.execute(
+            "SELECT png_data FROM comp_assets WHERE filename = ?",
+            (clean,),
+        ).fetchone()
+        return bytes(row["png_data"]) if row is not None else None
+
+    def list_competition_assets_summary(self) -> list[dict[str, Any]]:
+        rows = self._conn.execute(
+            "SELECT compe_id, kind, filename, LENGTH(png_data) AS size_bytes FROM comp_assets"
+        ).fetchall()
+        by_cid: dict[int, dict[str, dict[str, Any]]] = {}
+        for r in rows:
+            by_cid.setdefault(int(r["compe_id"]), {})[str(r["kind"])] = {
+                "filename": str(r["filename"]),
+                "size": int(r["size_bytes"] or 0),
+            }
+        out: list[dict[str, Any]] = []
+        for tpl in COMPETITION_TEMPLATES:
+            cid = int(tpl["compe_id"])
+            assets = by_cid.get(cid, {})
+            out.append(
+                {
+                    "compe_id": cid,
+                    "compe_name": str(tpl["compe_name"]),
+                    "compe_mode": str(tpl["compe_mode"]),
+                    "banner": assets.get("banner"),
+                    "logo": assets.get("logo"),
+                    "adfile": assets.get("adfile"),
+                }
+            )
+        return out
 
     def list_competitions(
         self,

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -11,6 +13,14 @@ from helpers import ServerTestCase
 from pes18_server.config import RESULT_OK
 from pes18_server.handlers import ClientSession
 from pes18_server.msgpack_codec import packb, unpackb
+
+# Minimal valid 1x1 PNG (67 bytes) for UtilDlImg / libpng tests
+SAMPLE_PNG = (
+    b"\x89PNG\r\n\x1a\n"
+    b"\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
+    b"\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0\x00\x00\x03\x01\x01\x00\x18\xdd\x8d\xb0"
+    b"\x00\x00\x00\x00IEND\xaeB`\x82"
+)
 
 
 class TestOnlineCompetition(ServerTestCase):
@@ -53,7 +63,7 @@ class TestOnlineCompetition(ServerTestCase):
             self.assertEqual(c0["status"], "STARTED")
             self.assertEqual(c0["compe_kind"], "WEPES_CLUB_OPEN")
             self.assertEqual(c0["compe_license"], "NO_LICENSE")
-            self.assertEqual(c0["guest_count"], "GUEST_NONE")
+            self.assertEqual(c0["guest_count"], 0)
             self.assertEqual(c0["condition"], "NORMAL")
 
             # OLD_ALL returns empty list
@@ -70,7 +80,8 @@ class TestOnlineCompetition(ServerTestCase):
             self.assertEqual(detail["compe_id"], 1)
             self.assertEqual(detail["use_club"], "YES")
             self.assertEqual(detail["use_national"], "YES")
-            self.assertEqual(detail["gametime"], "TIME_10")
+            self.assertEqual(detail["gametime"], ["TIME_10", "TIME_10", "TIME_10"])
+            self.assertEqual(detail["guest_count"], 0)
             self.assertEqual(detail["is_e_sports"], "NO")
             self.assertEqual(detail["is_equalization"], "NO")
 
@@ -266,6 +277,111 @@ class TestOnlineCompetition(ServerTestCase):
             self.dispatcher.cleanup_session(s1)
             self.dispatcher.cleanup_session(s2)
             self.dispatcher.cleanup_session(s3)
+
+    async def _http_raw(
+        self, method: str, path: str, body: bytes = b"", content_type: str = "application/octet-stream"
+    ) -> tuple[int, dict[str, str], bytes]:
+        reader, writer = await asyncio.open_connection("127.0.0.1", self.http.bound_port)
+        req = (
+            f"{method} {path} HTTP/1.1\r\n"
+            f"Host: 127.0.0.1\r\n"
+            f"Content-Type: {content_type}\r\n"
+            f"Content-Length: {len(body)}\r\n"
+            f"\r\n"
+        ).encode("latin1") + body
+        writer.write(req)
+        await writer.drain()
+        raw = await asyncio.wait_for(reader.read(65536), timeout=3.0)
+        writer.close()
+        await writer.wait_closed()
+        head, resp_body = raw.split(b"\r\n\r\n", 1)
+        lines = head.decode("latin1").split("\r\n")
+        status = int(lines[0].split(" ")[1])
+        hdrs = {k.strip().lower(): v.strip() for l in lines[1:] if ":" in l for k, v in [l.split(":", 1)]}
+        return status, hdrs, resp_body
+
+    async def test_complg_custom_banner_upload_and_http_serve(self) -> None:
+        s1, _ = self._login_player("10.0.5.30:51030", "comp_banner_u", "BannerAdmin")
+        try:
+            # Verify CMD_GET_URLLIST exposes BANNER, LOGO, ADFILE, PES_LEAGUE_BANNER
+            ulist = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_URLLIST", "rqid": 4})["ulist"]
+            url_types = {unpackb(b)["type"]: unpackb(b)["url"] for b in ulist}
+            for key in ("BANNER", "LOGO", "ADFILE", "PES_LEAGUE_BANNER"):
+                self.assertIn(key, url_types)
+
+            # Reject non-PNG upload
+            st_bad, _, body_bad = await self._http_raw(
+                "POST", "/admin/upload_banner?compe_id=1&kind=banner", b"not-a-png", "image/png"
+            )
+            self.assertEqual(st_bad, 400)
+            self.assertFalse(json.loads(body_bad.decode("utf-8"))["ok"])
+
+            # Upload valid custom PNG banner & logo for competition #1
+            st_b, _, body_b = await self._http_raw(
+                "POST", "/admin/upload_banner?compe_id=1&kind=banner", SAMPLE_PNG, "image/png"
+            )
+            self.assertEqual(st_b, 200)
+            res_b = json.loads(body_b.decode("utf-8"))
+            self.assertTrue(res_b["ok"])
+            banner_fname = res_b["message"]
+            self.assertTrue(banner_fname.startswith("compe_1_banner_") and banner_fname.endswith(".png"))
+
+            st_l, _, body_l = await self._http_raw(
+                "POST", "/admin/upload_banner?compe_id=1&kind=logo", SAMPLE_PNG, "image/png"
+            )
+            self.assertEqual(st_l, 200)
+            logo_fname = json.loads(body_l.decode("utf-8"))["message"]
+
+            # CMD_GET_COMPLG_LIST & CMD_GET_COMPLG_INFO return the custom filenames
+            lst = self.dispatcher.dispatch(
+                s1,
+                {
+                    "msgid": "CMD_GET_COMPLG_LIST",
+                    "rqid": 5,
+                    "compe_list_kind": "NOW_PLAY",
+                    "compe_kind": "KONAMI_CHAMPIONSHIP",
+                    "compe_mode": "NORMAL",
+                },
+            )
+            c0 = unpackb(lst["compe_list"][0])
+            self.assertEqual(c0["banner_file_name"], banner_fname)
+
+            info = unpackb(
+                self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COMPLG_INFO", "rqid": 6, "compe_id": 1})["compe_data"]
+            )
+            self.assertEqual(info["banner_file_name"], banner_fname)
+            self.assertEqual(info["logo_file_name"], logo_fname)
+
+            # PES2018.exe UtilDlImg downloads via GET /pes18/banner?fname=<filename>
+            st_get, hdrs_get, raw_get = await self._http_raw("GET", f"/pes18/banner?fname={banner_fname}")
+            self.assertEqual(st_get, 200)
+            self.assertEqual(hdrs_get.get("content-type"), "image/png")
+            self.assertEqual(raw_get, SAMPLE_PNG)
+
+            st_get_l, _, raw_get_l = await self._http_raw("GET", f"/pes18/logo?fname={logo_fname}")
+            self.assertEqual(st_get_l, 200)
+            self.assertEqual(raw_get_l, SAMPLE_PNG)
+
+            # Unknown fname returns 404
+            st_404, _, _ = await self._http_raw("GET", "/pes18/banner?fname=missing.png")
+            self.assertEqual(st_404, 404)
+
+            # /admin page renders competition banner section
+            st_adm, _, html_adm = await self._http_raw("GET", "/admin")
+            self.assertEqual(st_adm, 200)
+            self.assertIn(banner_fname.encode("utf-8"), html_adm)
+
+            # Reset banner via /admin/delete_banner -> reverts to empty ""
+            st_del, _, _ = await self._http_raw(
+                "POST", "/admin/delete_banner", b"compe_id=1&kind=banner", "application/x-www-form-urlencoded"
+            )
+            self.assertEqual(st_del, 303)
+            info_after = unpackb(
+                self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COMPLG_INFO", "rqid": 7, "compe_id": 1})["compe_data"]
+            )
+            self.assertEqual(info_after["banner_file_name"], "")
+        finally:
+            self.dispatcher.cleanup_session(s1)
 
 
 if __name__ == "__main__":

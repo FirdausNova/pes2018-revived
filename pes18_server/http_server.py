@@ -48,12 +48,16 @@ class Pes18HttpServer:
             ("POST", "/admin/logout"): self._handle_admin_logout,
             ("POST", "/admin/new_account"): self._handle_admin_new_account,
             ("POST", "/admin/switch"): self._handle_admin_switch,
+            ("POST", "/admin/delete_banner"): self._handle_admin_delete_banner,
             ("GET", "/health"): self._handle_health,
         }
         self._suffix_routes = (
             ("/ntl/api/gateinfo.php", self._handle_gateinfo),
             ("/auth_steam", self._handle_auth_steam),
             ("/avatar", self._handle_avatar),
+            ("/banner", self._handle_comp_asset),
+            ("/logo", self._handle_comp_asset),
+            ("/adfile", self._handle_comp_asset),
             ("/flow", self._handle_flow),
             ("/division_rank_byid", self._handle_ranking),
             ("/division_rank", self._handle_ranking),
@@ -145,6 +149,11 @@ class Pes18HttpServer:
         parsed = urllib.parse.urlsplit(target)
         path = parsed.path
         params = dict(urllib.parse.parse_qsl(parsed.query))
+
+        if method == "POST" and path == "/admin/upload_banner":
+            log.info("HTTP POST /admin/upload_banner params=%s bytes=%d", params, len(body))
+            return self._handle_admin_upload_banner(params, body)
+
         if body:
             try:
                 params.update(dict(urllib.parse.parse_qsl(body.decode("utf-8", errors="ignore"))))
@@ -332,6 +341,34 @@ class Pes18HttpServer:
         msg = f"Switched+to+account+{acc_id}+(disconnected+{kicked})" if ok else "Account+not+found"
         return self._redirect(f"/admin?msg={msg}")
 
+    def _handle_comp_asset(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        # Verified in PES2018.exe UtilDlImg (sub_140F3D4C0):
+        # GET <BANNER|LOGO|ADFILE url>?fname=<filename> -> raw PNG bytes (<= 256 KB)
+        fname = params.get("fname", "")
+        raw = self.db.get_competition_asset_by_filename(fname)
+        if raw is None:
+            return 404, "text/plain", b"Banner Not Found"
+        return 200, "image/png", raw
+
+    def _handle_admin_upload_banner(
+        self, params: dict[str, str], body: bytes
+    ) -> tuple[int, str, bytes]:
+        try:
+            compe_id = int(params.get("compe_id", "0") or "0")
+        except ValueError:
+            compe_id = 0
+        kind = params.get("kind", "banner")
+        ok, info = self.db.set_competition_asset(compe_id, kind, body)
+        status = 200 if ok else 400
+        return status, "application/json", json.dumps({"ok": ok, "message": info}).encode("utf-8")
+
+    def _handle_admin_delete_banner(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        compe_id = int(params.get("compe_id", "0") or "0")
+        kind = params.get("kind", "banner")
+        removed = self.db.delete_competition_asset(compe_id, kind)
+        msg = f"Reset+{kind}+for+competition+{compe_id}+to+default" if removed else "No+custom+asset+to+reset"
+        return self._redirect(f"/admin?msg={msg}")
+
     def _handle_info(self, params: dict[str, str]) -> tuple[int, str, bytes]:
         # VA 0x1422de518: http://info.service.konami.net/XME998-E1/info/
         return 200, "text/plain; charset=utf-8", b"PES 2018 Revived Private Server Online\n"
@@ -372,29 +409,82 @@ class Pes18HttpServer:
         if not acc_rows:
             acc_rows = "<tr><td colspan='6'>No accounts yet</td></tr>"
 
+        comp_rows = ""
+        for c in self.db.list_competition_assets_summary():
+            cid = int(c["compe_id"])
+            cells = []
+            for kind, endpoint in (("banner", "/pes18/banner"), ("logo", "/pes18/logo")):
+                meta = c.get(kind)
+                if meta:
+                    fn = html.escape(str(meta["filename"]))
+                    kb = meta["size"] / 1024.0
+                    preview = (
+                        f"<div><img src='{endpoint}?fname={urllib.parse.quote(str(meta['filename']))}' "
+                        f"style='max-width:180px;max-height:64px;border:1px solid #ccc;display:block;margin-bottom:4px'>"
+                        f"<small>{fn} ({kb:.1f} KB)</small></div>"
+                        f"<form method='POST' action='/admin/delete_banner' style='display:inline;margin-right:6px'>"
+                        f"<input type='hidden' name='compe_id' value='{cid}'>"
+                        f"<input type='hidden' name='kind' value='{kind}'>"
+                        f"<button type='submit'>Reset</button></form>"
+                    )
+                else:
+                    preview = "<div style='color:#666;margin-bottom:4px'>Default PES 2018</div>"
+                uploader = (
+                    f"<input type='file' accept='image/png' id='f_{cid}_{kind}' style='max-width:170px'> "
+                    f"<button type='button' class='primary' onclick=\"uploadAsset({cid},'{kind}')\">Upload PNG</button>"
+                )
+                cells.append(f"<td>{preview}{uploader}</td>")
+            comp_rows += (
+                f"<tr><td>#{cid} <b>{html.escape(str(c['compe_name']))}</b><br>"
+                f"<small>{html.escape(str(c['compe_mode']))}</small></td>"
+                f"{''.join(cells)}</tr>"
+            )
+
         banner = f"<p style='padding:10px;background:#e6f7ec;border:1px solid #2e8b57'>{html.escape(notice)}</p>" if notice else ""
         return f"""<!doctype html>
-<html><head><meta charset="utf-8"><title>PES 2018 Revived - Account &amp; Logout Panel</title>
+<html><head><meta charset="utf-8"><title>PES 2018 Revived - Admin Panel</title>
 <style>
-body {{ font-family: system-ui, sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px; background:#f7f8fa; color:#1c1e21; }}
+body {{ font-family: system-ui, sans-serif; max-width: 960px; margin: 24px auto; padding: 0 16px; background:#f7f8fa; color:#1c1e21; }}
 table {{ border-collapse: collapse; width: 100%; background:#fff; margin-bottom: 20px; }}
-th, td {{ border: 1px solid #d0d7de; padding: 8px 10px; text-align: left; }}
+th, td {{ border: 1px solid #d0d7de; padding: 8px 10px; text-align: left; vertical-align: top; }}
 th {{ background: #eef2f6; }}
 button {{ padding: 6px 12px; cursor: pointer; }}
 .actions {{ display: flex; gap: 12px; margin-bottom: 20px; }}
 .danger {{ background: #d93025; color: #fff; border: none; border-radius: 4px; }}
 .primary {{ background: #1a73e8; color: #fff; border: none; border-radius: 4px; }}
 </style></head><body>
-<h1>PES 2018 Revived — Account &amp; Logout Panel</h1>
+<h1>PES 2018 Revived — Admin Panel</h1>
 {banner}
 <div class="actions">
   <form method="POST" action="/admin/logout"><button class="danger" type="submit">Logout Active Session</button></form>
   <form method="POST" action="/admin/new_account"><button class="primary" type="submit">Logout &amp; Create New Account</button></form>
 </div>
+<h2>Online Competition Banners &amp; Logos</h2>
+<p style="color:#555;margin-top:-8px">Upload custom <b>PNG</b> images (max <b>256 KB</b> — verified PES 2018 <code>UtilDlImg</code> 0x40000 buffer &amp; libpng 1.6.28). Re-enter Online Competitions in-game to see changes immediately.</p>
+<table><tr><th>Competition</th><th>Banner (BANNER)</th><th>Logo (LOGO)</th></tr>{comp_rows}</table>
 <h2>Active Online Sessions</h2>
 <table><tr><th>Peer</th><th>Username</th><th>Account ID</th><th>Player PID</th></tr>{sess_rows}</table>
 <h2>Saved Accounts &amp; Players</h2>
 <table><tr><th>Account</th><th>Username</th><th>Player Name</th><th>GP</th><th>Avatar</th><th>Action</th></tr>{acc_rows}</table>
+<script>
+async function uploadAsset(compeId, kind) {{
+  const input = document.getElementById('f_' + compeId + '_' + kind);
+  if (!input || !input.files || !input.files[0]) {{ alert('Choose a PNG file first.'); return; }}
+  const file = input.files[0];
+  if (file.size > 262144) {{ alert('PNG must be 256 KB or smaller (PES 2018 limit). Current size: ' + file.size + ' bytes.'); return; }}
+  const res = await fetch('/admin/upload_banner?compe_id=' + compeId + '&kind=' + kind, {{
+    method: 'POST',
+    headers: {{ 'Content-Type': 'image/png' }},
+    body: file
+  }});
+  const data = await res.json();
+  if (data.ok) {{
+    location.href = '/admin?msg=' + encodeURIComponent('Uploaded ' + kind + ' (' + data.message + ')');
+  }} else {{
+    alert('Upload failed: ' + (data.message || res.status));
+  }}
+}}
+</script>
 </body></html>"""
 
     async def _send_response(

@@ -86,31 +86,37 @@ def _pack_compe_summary(c: dict[str, Any]) -> dict[str, Any]:
         "entry_limit_team_level_max": 0,
         "player_capacity": int(c["player_capacity"]),
         "player_num": int(c["player_num"]),
-        "guest_count": str(c["guest_count"]),
+        "guest_count": int(c["guest_count"]),
         "is_coach_mode": str(c["is_coach_mode"]),
         "is_random_selection": str(c["is_random_selection"]),
         "condition": str(c["condition"]),
-        "banner_file_name": "",
+        "banner_file_name": str(c.get("banner_file_name") or ""),
     }
 
 
 def _pack_compe_detail(c: dict[str, Any]) -> bytes:
     d = _pack_compe_summary(c)
+    raw_gt = c.get("gametime")
+    gametime_list = (
+        [str(x) for x in raw_gt]
+        if isinstance(raw_gt, (list, tuple))
+        else [str(raw_gt or "TIME_10")] * 3
+    )
     d.update(
         {
             "use_national": str(c["use_national"]),
             "use_club": str(c["use_club"]),
             "useable_team_size": 0,
             "useable_team_id": [],
-            "ad_file_name": "",
-            "logo_file_name": "",
+            "ad_file_name": str(c.get("ad_file_name") or ""),
+            "logo_file_name": str(c.get("logo_file_name") or ""),
             "usable_ball_pre_num": 0,
             "usable_ball_pre_list": [],
             "usable_ball_playoff_num": 0,
             "usable_ball_playoff_list": [],
             "usable_ball_final_num": 0,
             "usable_ball_final_list": [],
-            "gametime": str(c["gametime"]),
+            "gametime": gametime_list,
             "reward_list": [],
             "is_e_sports": str(c["is_e_sports"]),
             "is_equalization": str(c["is_equalization"]),
