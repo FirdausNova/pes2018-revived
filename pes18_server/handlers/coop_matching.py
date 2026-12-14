@@ -273,11 +273,20 @@ class CoopMatchingHandlersMixin:
         return {}
 
     def _cmd_start_coop_vscom_opponent(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified push schema in PES2018.exe sub_1418E97D0
+        # Verified push schema in PES2018.exe sub_1418E97D0 + handler sub_140E6E180 / sub_140E6E320.
+        # - Client sends 0x3FFFF (262143) when team IDs are unset; replace with valid DP 4.00 clubs.
+        # - com_team.pid MUST be 0xFFFFFFFF (MSGPACK_OBJECT_POSITIVE_INTEGER -> int32 -1 at a2+2552):
+        #   sub_1418E8A50 defaults it to 0, which makes sub_140E6E320 take the MyClub squad path and
+        #   dereference coach_id_list[0] (**(uint**)(a2+240) == NULL) -> immediate client crash.
         pid = self._resolve_coop_pid(session, req)
         owner_pid = int(req.get("owner_pid") or pid)
-        my_team_id = int(req.get("my_team_id") or 101)
-        vs_team_id = int(req.get("vs_team_id") or 108)
+        raw_my_team = int(req.get("my_team_id") or 0)
+        raw_vs_team = int(req.get("vs_team_id") or 0)
+        my_team_id = raw_my_team if 0 < raw_my_team < 0x3FFFF else 101
+        if 0 < raw_vs_team < 0x3FFFF:
+            vs_team_id = raw_vs_team
+        else:
+            vs_team_id = 108 if my_team_id != 108 else 103
         com_level = str(req.get("com_level_min") or "NORMAL")
 
         def _empty_team_data() -> bytes:
@@ -301,7 +310,7 @@ class CoopMatchingHandlersMixin:
                 "team_name_short": "",
                 "base_team_id": my_team_id,
                 "team_data": _empty_team_data(),
-                "team_name_commentary_id": 0,
+                "team_name_commentary_id": 0xFFFF,
             }
         )
         com_team = packb(
@@ -321,7 +330,8 @@ class CoopMatchingHandlersMixin:
                         "psn_user_id": packb({"account_id": 0, "online_id": "", "is_valid_cache": "NO"}),
                     }
                 ),
-                "team_name_commentary_id": 0,
+                "pid": 0xFFFFFFFF,
+                "team_name_commentary_id": 0xFFFF,
             }
         )
         rm = self.db.get_coop_room_for_player(pid)

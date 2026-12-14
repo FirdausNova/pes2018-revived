@@ -87,7 +87,24 @@ class TestOnlineCoop(ServerTestCase):
             )
             self.assertEqual(s1.pending_pushes[0]["msgid"], "CMD_WATCH_COOP_VSCOM_OPPONENT")
             self.assertEqual(s2.pending_pushes[0]["msgid"], "CMD_WATCH_COOP_VSCOM_OPPONENT")
-            self.assertEqual(unpackb(s1.pending_pushes[0]["com_team"])["base_team_id"], 108)
+            com_team = unpackb(s1.pending_pushes[0]["com_team"])
+            self.assertEqual(com_team["base_team_id"], 108)
+            self.assertEqual(com_team["pid"], 0xFFFFFFFF)
+            self.assertEqual(com_team["team_name_commentary_id"], 0xFFFF)
+
+            # Sentinel 0x3FFFF (262143) team IDs from Casual Match must be replaced with valid clubs
+            s1.pending_pushes.clear()
+            s2.pending_pushes.clear()
+            self.dispatcher.dispatch(
+                s1,
+                {"msgid": "CMD_START_COOP_VSCOM_OPPONENT", "rqid": 12, "my_team_id": 0x3FFFF, "vs_team_id": 0x3FFFF, "owner_pid": p1},
+            )
+            my_team_s = unpackb(s1.pending_pushes[0]["my_team"])
+            com_team_s = unpackb(s1.pending_pushes[0]["com_team"])
+            self.assertTrue(0 < my_team_s["base_team_id"] < 0x3FFFF)
+            self.assertTrue(0 < com_team_s["base_team_id"] < 0x3FFFF)
+            self.assertNotEqual(my_team_s["base_team_id"], com_team_s["base_team_id"])
+            self.assertEqual(com_team_s["pid"], 0xFFFFFFFF)
 
             # Post-match Co-op level XP & profile update
             lvl = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COOP_LEVEL_RESULT", "rqid": 12, "match_id": "100101"})
