@@ -10,9 +10,14 @@ Active and resolved issues tracked during reverse engineering and live testing.
 - **Status**: Open (Medium Priority).
 - **Details**: PES 2018's default loading timeout (~60s) disconnects slower clients with `GNCX331` during `GAMELOAD`. Verify `CMD_GET_SERVER_ENV` timeout fields in `PES2018.exe` to allow longer `load_timeout` values.
 
-### [OPEN-05] `CMD_GET_GAME_TEAM_LIST` returns empty `NOERR`
-- **Status**: Open (Low Priority for Friendly Match Lobby; Required for Quick Match / Online Divisions).
-- **Details**: Friendly Match Lobby works without it, but Quick Match requires the server to provide selectable club entries (`team_id`, `team_class`, `division_point`).
+### [OPEN-06] Online Co-op (`MODE_CS` / GameRelay) — post-`NOERR` match entry & multi-client testing
+- **Status**: Open / Deferred (Needs Multi-Tester Verification).
+- **Verified Working Live**:
+  - Full Co-op menu, profile, clan CRUD, room list/create/join, Casual Match group matching (`CMD_START_COOP_GROUP_MATCHING` + `CMD_WATCH_COOP_GROUP_MATCHING`), vs-COM opponent assignment (`CMD_START_COOP_VSCOM_OPPONENT`), and `CMD_GET_GAMERELAY` → `"SC"` (`MODE_CS`).
+  - Full UDP `Lltcp` (`pes18_server/gamerelay_server.py`) stack verified live with 2 `PES2018.exe` clients: 256-byte `MODE_CS` outer & session key handshake (`sub_140F4B3E0` / `sub_141CE0270`), `ch=0` `SYN/SYN|ACK/ACK/PING/PONG`, `ch=1` sub-channel `SYN|ACK` (`sub_141CD4F30`) with merged per-channel Middle Packet chunks (`sub_141CD4AB5`), `ch=5` CS member roster broadcast & client ACK (`sub_141C796B0` / `sub_141C85CE0`), opening `ch=14` & `ch=15`, and `CMD_SET_GAMERELAY_CHECK_RES error_code=NOERR`.
+- **Remaining Work**:
+  - Investigate why clients remain on `"Checking Connection Status."` after opening `ch=14` & `ch=15` (check whether `PES2018.exe` expects an initial `Msp` / RTT / peer-ready probe on `ch=14`/`ch=15` or server-side `CMD_WATCH_GAMERELAY_CHECK_RES` trigger for 2vCOM / 3vCOM / 3v3).
+  - End-to-end gameplay testing across 2–6 clients (paused for now due to lack of multi-client testers).
 
 ---
 
@@ -72,4 +77,7 @@ Active and resolved issues tracked during reverse engineering and live testing.
 
 ### [FIXED-15] `Owner: Player0` & `CODE:VZLN128` when launching two clients simultaneously on the same PC
 - **Cause**: PES 2018 disconnects its short-lived `ACCOUNT` TCP socket ~1.2s before opening its persistent `MENU` TCP socket. When two same-PC instances launched together, Window 2's `ACCOUNT` socket stole `slot=1` during Window 1's gap, bumping Window 1's `MENU` socket to `slot=2` where `CMD_SET_CURRENTPLAYER(name="test")` found no match, leaving `session.current_pid = None` (`owner_pid = 0` / `Player0`) and triggering `CODE:VZLN128`.
-- **Fix**: Added a 5-second FIFO `ACCOUNT -> MENU` handoff lease queue in `GateHandlersMixin._cmd_login` (cleared on admin logout/switch) plus defensive fallback resolution in `_cmd_set_currentplayer` and `_cmd_createjoin_room`. **Verified via Unit Tests (pending live retest).**
+- **Fix**: Added a 5-second FIFO `ACCOUNT -> MENU` handoff lease queue in `GateHandlersMixin._cmd_login` (cleared on admin logout/switch) plus defensive fallback resolution in `_cmd_set_currentplayer` and `_cmd_createjoin_room`. **Verified Live.**
+
+### [FIXED-16] `CMD_GET_GAME_TEAM_LIST` empty response preventing Quick Match / Online Divisions team class selection (was `OPEN-05`)
+- **Resolution**: Extracted all 478 official PES 2018 Data Pack 4.00 clubs & national teams into `pes18_server/team_data.py` with `team_class` (`TEAM_A`–`TEAM_E`) and `division_point` values and wired `CMD_GET_GAME_TEAM_LIST` filtering. **Verified Live in Quick Match & Online Divisions.**
