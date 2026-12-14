@@ -85,10 +85,13 @@ class PlayerHandlersMixin:
             if p:
                 session.current_pid = p.pid
         if session.current_pid is None and session.account_id is not None:
-            for p in self.db.get_players_for_account(session.account_id):
+            players = self.db.get_players_for_account(session.account_id)
+            for p in players:
                 if not name or p.name == name:
                     session.current_pid = p.pid
                     break
+            if session.current_pid is None and players:
+                session.current_pid = players[0].pid
         return {
             "useable_team_size": 0,
             "useable_team_id": [],

@@ -166,6 +166,10 @@ class RoomHandlersMixin:
 
     def _cmd_createjoin_room(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         lobby_id = session.current_lobby_id or 1
+        if session.current_pid is None and session.account_id is not None:
+            players = self.db.get_players_for_account(session.account_id)
+            if players:
+                session.current_pid = players[0].pid
         pid = session.current_pid or 0
         room = self.db.create_room(
             lobby_id=lobby_id,

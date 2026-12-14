@@ -60,6 +60,7 @@ class CommandDispatcher(
         self.db = db
         self._active_sessions: dict[str, ClientSession] = {}
         self._ip_slots: dict[tuple[str, str], int] = {}
+        self._pending_menu_leases: dict[tuple[str, str], list[tuple[int, int, str, float]]] = {}
         self._routes = {
             "CMD_GET_SVRLIST": self._cmd_get_svrlist,
             "CMD_GET_SVRVERSION": self._cmd_get_svrversion,

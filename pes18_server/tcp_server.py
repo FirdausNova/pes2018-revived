@@ -50,6 +50,7 @@ class Pes18TcpServer:
 
     def kick_all_sessions(self) -> int:
         count = 0
+        self.dispatcher.clear_login_leases()
         for peer, (sess, writer) in list(self.active_sessions.items()):
             self.dispatcher.cleanup_session(sess)
             try:

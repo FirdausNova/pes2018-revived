@@ -21,8 +21,25 @@ class GateHandlersMixin:
       - `self.db`: Database
       - `self._active_sessions`: dict[str, ClientSession]
       - `self._ip_slots`: dict[tuple[str, str], int]
+      - `self._pending_menu_leases`: dict[tuple[str, str], list[tuple[int, int, str, float]]]
       - `self.cleanup_session(session)`: session teardown callback
     """
+
+    ACCOUNT_HANDOFF_TTL = 5.0
+
+    def clear_login_leases(self) -> None:
+        self._pending_menu_leases.clear()
+
+    def _prune_login_leases(self, now: float) -> set[int]:
+        reserved: set[int] = set()
+        for key in list(self._pending_menu_leases):
+            kept = [entry for entry in self._pending_menu_leases[key] if entry[3] > now]
+            if kept:
+                self._pending_menu_leases[key] = kept
+                reserved.update(entry[0] for entry in kept)
+            else:
+                self._pending_menu_leases.pop(key, None)
+        return reserved
 
     def _cmd_get_svrlist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified in sub_141A2A270: each element of svrlist is a msgpack-packed raw byte string
@@ -105,43 +122,77 @@ class GateHandlersMixin:
 
     def _cmd_login(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         base_username = str(req.get("username") or req.get("np_account_id") or f"player_{session.peer}")
+        svrtype = str(req.get("svrtype") or "").upper()
         client_ip = session.peer.rsplit(":", 1)[0] if ":" in session.peer else session.peer
+        ip_key = (base_username, client_ip)
+        now = time.monotonic()
+        reserved_account_ids = self._prune_login_leases(now)
         active_account_ids = {
             s.account_id
             for peer, s in self._active_sessions.items()
             if peer != session.peer and s.account_id is not None
         }
-        ip_key = (base_username, client_ip)
-        is_local_host = client_ip in ("127.0.0.1", self.cfg.public_host)
-        pinned_slot = self._ip_slots.get(ip_key)
-        if pinned_slot is None and is_local_host:
-            # Always reserve slot=1 for the local Windows host PC (192.168.18.10 / 127.0.0.1)
-            pinned_slot = 1
-            self._ip_slots[ip_key] = 1
-        if pinned_slot is not None:
-            slot = pinned_slot
-            username = base_username if slot == 1 else f"{base_username}_p{slot}"
-            account_id = self.db.resolve_login_account(username)
-            if account_id in active_account_ids:
-                while account_id in active_account_ids:
+
+        # When a client transitions from its short-lived ACCOUNT connection to its
+        # persistent MENU connection, claim the matching ACCOUNT handoff lease FIFO
+        # so two simultaneous instances on the same PC never collide or swap slots.
+        claimed: tuple[int, int, str, float] | None = None
+        if svrtype == "MENU":
+            queue = self._pending_menu_leases.get(ip_key)
+            if queue:
+                for idx, entry in enumerate(queue):
+                    if entry[0] not in active_account_ids:
+                        claimed = queue.pop(idx)
+                        if not queue:
+                            self._pending_menu_leases.pop(ip_key, None)
+                        break
+
+        if claimed is not None:
+            account_id, slot, username, _ = claimed
+        else:
+            busy_account_ids = active_account_ids | reserved_account_ids
+            is_local_host = client_ip in ("127.0.0.1", self.cfg.public_host)
+            pinned_slot = self._ip_slots.get(ip_key)
+            if pinned_slot is None and is_local_host:
+                # Always reserve slot=1 for the local Windows host PC (127.0.0.1 / public_host)
+                pinned_slot = 1
+                self._ip_slots[ip_key] = 1
+            if pinned_slot is not None:
+                slot = pinned_slot
+                username = base_username if slot == 1 else f"{base_username}_p{slot}"
+                account_id = self.db.resolve_login_account(username)
+                while account_id in busy_account_ids:
                     slot += 1
                     username = f"{base_username}_p{slot}"
                     account_id = self.db.resolve_login_account(username)
-        else:
-            # Non-local LAN clients (e.g., Arch Wine laptop) start from slot=2 so slot=1 stays reserved for local PC
-            used_slots = {1} | {sl for (bu, _), sl in self._ip_slots.items() if bu == base_username}
-            slot = 2
-            while True:
-                username = f"{base_username}_p{slot}"
-                account_id = self.db.resolve_login_account(username)
-                if slot not in used_slots and account_id not in active_account_ids:
-                    break
-                slot += 1
-            self._ip_slots[ip_key] = slot
+            else:
+                # Non-local LAN clients start from slot=2 so slot=1 stays reserved for local PC
+                used_slots = {1} | {sl for (bu, _), sl in self._ip_slots.items() if bu == base_username}
+                slot = 2
+                while True:
+                    username = f"{base_username}_p{slot}"
+                    account_id = self.db.resolve_login_account(username)
+                    if slot not in used_slots and account_id not in busy_account_ids:
+                        break
+                    slot += 1
+                self._ip_slots[ip_key] = slot
+
+            if svrtype == "ACCOUNT":
+                self._pending_menu_leases.setdefault(ip_key, []).append(
+                    (account_id, slot, username, now + self.ACCOUNT_HANDOFF_TTL)
+                )
+
         session.account_id = account_id
         session.username = username
         self._active_sessions[session.peer] = session
-        log.info("[%s] Logged in username=%s account_id=%d (slot=%d)", session.peer, username, account_id, slot)
+        log.info(
+            "[%s] Logged in svrtype=%s username=%s account_id=%d (slot=%d)",
+            session.peer,
+            svrtype or "?",
+            username,
+            account_id,
+            slot,
+        )
         return {}
 
     def _cmd_get_maintenance_info(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:

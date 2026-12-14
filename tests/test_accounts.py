@@ -212,6 +212,48 @@ class TestAccounts(ServerTestCase):
             await w1.wait_closed()
             await w2.wait_closed()
 
+    async def test_simultaneous_dual_client_account_to_menu_handoff(self) -> None:
+        """Regression test for two same-PC clients racing ACCOUNT->MENU login (Player0 / VZLN128)."""
+        from pes18_server.handlers import ClientSession
+
+        # Seed slot=1 and slot=2 accounts with distinct players
+        acc1 = self.db.resolve_login_account("110000100000666")
+        acc2 = self.db.resolve_login_account("110000100000666_p2")
+        _, p1 = self.db.create_player(acc1, "test")
+        _, p2 = self.db.create_player(acc2, "arch")
+        assert not isinstance(p1, str) and not isinstance(p2, str)
+
+        # Exact live race: W1 ACCOUNT logs in & disconnects -> W2 ACCOUNT logs in ->
+        # W1 MENU logs in BEFORE W2 ACCOUNT disconnects -> W2 MENU logs in
+        w1_acc = ClientSession(peer="127.0.0.1:64689")
+        w2_acc = ClientSession(peer="127.0.0.1:64692")
+        w1_menu = ClientSession(peer="127.0.0.1:64693")
+        w2_menu = ClientSession(peer="127.0.0.1:64695")
+        try:
+            self.dispatcher.dispatch(w1_acc, {"msgid": "CMD_LOGIN", "rqid": 11, "svrtype": "ACCOUNT", "username": "110000100000666"})
+            self.assertEqual(w1_acc.account_id, acc1)
+            self.dispatcher.dispatch(w1_acc, {"msgid": "CMD_DISCONNECT", "rqid": 15})
+
+            # W2 ACCOUNT must NOT steal slot=1 while W1's ACCOUNT->MENU lease is pending
+            self.dispatcher.dispatch(w2_acc, {"msgid": "CMD_LOGIN", "rqid": 11, "svrtype": "ACCOUNT", "username": "110000100000666"})
+            self.assertEqual(w2_acc.account_id, acc2)
+
+            # W1 MENU connects while W2 ACCOUNT is still open -> claims slot=1 (acc1)
+            self.dispatcher.dispatch(w1_menu, {"msgid": "CMD_LOGIN", "rqid": 17, "svrtype": "MENU", "username": "110000100000666"})
+            self.assertEqual(w1_menu.account_id, acc1)
+            self.dispatcher.dispatch(w1_menu, {"msgid": "CMD_SET_CURRENTPLAYER", "rqid": 18, "name": "test"})
+            self.assertEqual(w1_menu.current_pid, p1.pid)
+
+            # W2 ACCOUNT disconnects, then W2 MENU connects -> claims slot=2 (acc2)
+            self.dispatcher.dispatch(w2_acc, {"msgid": "CMD_DISCONNECT", "rqid": 15})
+            self.dispatcher.dispatch(w2_menu, {"msgid": "CMD_LOGIN", "rqid": 17, "svrtype": "MENU", "username": "110000100000666"})
+            self.assertEqual(w2_menu.account_id, acc2)
+            self.dispatcher.dispatch(w2_menu, {"msgid": "CMD_SET_CURRENTPLAYER", "rqid": 18, "name": "arch"})
+            self.assertEqual(w2_menu.current_pid, p2.pid)
+        finally:
+            for s in (w1_acc, w2_acc, w1_menu, w2_menu):
+                self.dispatcher.cleanup_session(s)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
