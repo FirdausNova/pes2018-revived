@@ -168,15 +168,19 @@ class CompetitionHandlersMixin:
             watchers.discard(int(pid))
 
     def _cmd_get_complg_list(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_140EBF390: client sends compe_kind="KONAMI_CHAMPIONSHIP"
+        # as a placeholder and selects the mode via compe_mode ("NORMAL" | "MYCLUB" | "PESLEAGUE" | ...).
         list_kind = str(req.get("compe_list_kind") or "NOW_PLAY")
-        compe_kind = str(req.get("compe_kind") or "NORMAL")
-        comps = self.db.list_competitions(list_kind, compe_kind)
+        compe_kind = str(req.get("compe_kind") or "KONAMI_CHAMPIONSHIP")
+        compe_mode = str(req.get("compe_mode") or "NORMAL")
+        comps = self.db.list_competitions(list_kind, compe_mode=compe_mode)
         packed = [packb(_pack_compe_summary(c)) for c in comps]
         log.info(
-            "[%s] CMD_GET_COMPLG_LIST list_kind=%s compe_kind=%s -> %d competitions",
+            "[%s] CMD_GET_COMPLG_LIST list_kind=%s compe_kind=%s compe_mode=%s -> %d competitions",
             session.peer,
             list_kind,
             compe_kind,
+            compe_mode,
             len(packed),
         )
         return {

@@ -18,10 +18,11 @@ from typing import Any
 COMPETITION_TEMPLATES: tuple[dict[str, Any], ...] = (
     {
         "compe_id": 1,
-        "compe_kind": "NORMAL",
+        "compe_mode": "NORMAL",
+        "compe_kind": "WEPES_CLUB_OPEN",
         "compe_license": "NO_LICENSE",
         "compe_name": "PES 18 Revived Open Cup",
-        "category": "WEPES_CLUB_OPEN",
+        "category": "",
         "use_national": "YES",
         "use_club": "YES",
         "gametime": "TIME_10",
@@ -35,10 +36,11 @@ COMPETITION_TEMPLATES: tuple[dict[str, Any], ...] = (
     },
     {
         "compe_id": 2,
-        "compe_kind": "NORMAL",
+        "compe_mode": "NORMAL",
+        "compe_kind": "UEFA_Champions_League",
         "compe_license": "UEFA_CHAMPIONS_LEAGUE",
         "compe_name": "Champions Challenge",
-        "category": "UEFA_Champions_League",
+        "category": "",
         "use_national": "NO",
         "use_club": "YES",
         "gametime": "TIME_10",
@@ -52,10 +54,11 @@ COMPETITION_TEMPLATES: tuple[dict[str, Any], ...] = (
     },
     {
         "compe_id": 3,
-        "compe_kind": "NORMAL",
+        "compe_mode": "NORMAL",
+        "compe_kind": "International_Cup_Online",
         "compe_license": "NO_LICENSE",
         "compe_name": "International Cup",
-        "category": "International_Cup_Online",
+        "category": "",
         "use_national": "YES",
         "use_club": "NO",
         "gametime": "TIME_10",
@@ -69,10 +72,11 @@ COMPETITION_TEMPLATES: tuple[dict[str, Any], ...] = (
     },
     {
         "compe_id": 4,
-        "compe_kind": "PESLEAGUE",
+        "compe_mode": "PESLEAGUE",
+        "compe_kind": "PES_LEAGUE",
         "compe_license": "NO_LICENSE",
         "compe_name": "PES League Open",
-        "category": "PES_LEAGUE",
+        "category": "",
         "use_national": "YES",
         "use_club": "YES",
         "gametime": "TIME_10",
@@ -191,16 +195,16 @@ class CompetitionStoreMixin:
     def list_competitions(
         self,
         compe_list_kind: str = "NOW_PLAY",
-        compe_kind: str = "NORMAL",
+        compe_mode: str = "NORMAL",
     ) -> list[dict[str, Any]]:
         list_kind = (compe_list_kind or "NOW_PLAY").strip().upper()
-        kind = (compe_kind or "NORMAL").strip().upper()
+        mode = (compe_mode or "NORMAL").strip().upper()
         if list_kind in ("OLD_ALL", "OLD_MY", "SCHEDULE"):
             return []
         now = int(time.time())
         out: list[dict[str, Any]] = []
         for tpl in COMPETITION_TEMPLATES:
-            if kind and str(tpl["compe_kind"]).upper() != kind:
+            if mode and str(tpl["compe_mode"]).upper() != mode:
                 continue
             out.append(self._materialize_competition(tpl, now))
         return out

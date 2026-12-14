@@ -32,20 +32,26 @@ class TestOnlineCompetition(ServerTestCase):
             my_id = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COMPLG_MYENTRY_COMPEID", "rqid": 5})
             self.assertEqual(my_id["compe_id"], 0)
 
-            # List NORMAL competitions
+            # List NORMAL competitions (PES2018.exe sub_140EBF390 sends compe_kind="KONAMI_CHAMPIONSHIP" + compe_mode="NORMAL")
             lst = self.dispatcher.dispatch(
                 s1,
-                {"msgid": "CMD_GET_COMPLG_LIST", "rqid": 6, "compe_list_kind": "NOW_PLAY", "compe_kind": "NORMAL"},
+                {
+                    "msgid": "CMD_GET_COMPLG_LIST",
+                    "rqid": 6,
+                    "compe_list_kind": "NOW_PLAY",
+                    "compe_kind": "KONAMI_CHAMPIONSHIP",
+                    "compe_mode": "NORMAL",
+                },
             )
             self.assertEqual(lst["result"], RESULT_OK)
             self.assertEqual(lst["compe_list_kind"], "NOW_PLAY")
-            self.assertEqual(lst["compe_kind"], "NORMAL")
+            self.assertEqual(lst["compe_kind"], "KONAMI_CHAMPIONSHIP")
             self.assertEqual(lst["compe_num"], 3)
             self.assertEqual(len(lst["compe_list"]), 3)
             c0 = unpackb(lst["compe_list"][0])
             self.assertEqual(c0["compe_id"], 1)
             self.assertEqual(c0["status"], "STARTED")
-            self.assertEqual(c0["category"], "WEPES_CLUB_OPEN")
+            self.assertEqual(c0["compe_kind"], "WEPES_CLUB_OPEN")
             self.assertEqual(c0["compe_license"], "NO_LICENSE")
             self.assertEqual(c0["guest_count"], "GUEST_NONE")
             self.assertEqual(c0["condition"], "NORMAL")
