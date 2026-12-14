@@ -10,10 +10,12 @@ import zlib
 from pes18_server.config import ServerConfig
 from pes18_server.gamerelay_server import (
     CTRL_ACK,
+    CTRL_FIN,
     CTRL_PING,
     CTRL_PONG,
     CTRL_SYN,
     LLTCP_CONTROL_CHANNEL,
+    LLTCP_CS_CONTROL_CHANNEL,
     LLTCP_CS_OUTER_KEY,
     LLTCP_CS_SESSION_KEY_LEN,
     LLTCP_DEFAULT_OUTER_KEY,
@@ -21,9 +23,13 @@ from pes18_server.gamerelay_server import (
     LLTCP_HANDSHAKE_PSK,
     LLTCP_MSP_RELIABLE_CH,
     LLTCP_OUTER_KEY,
+    LLTCP_SUBCH_CONTROL_CHANNEL,
     LltcpChunk,
     Pes18GameRelayServer,
+    build_cs_data_envelope,
+    build_cs_member_list,
     build_middle_packet,
+    parse_cs_data_envelope,
     parse_middle_packet,
     rc4_cbc_decrypt,
     rc4_cbc_encrypt,
@@ -161,63 +167,204 @@ class TestGameRelayProtocol(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(k1), LLTCP_CS_SESSION_KEY_LEN)
             self.assertEqual(len(k2), LLTCP_CS_SESSION_KEY_LEN)
 
-            # Control channel 0 SYN -> SYN|ACK and PING -> PONG (plus ch=1 empty ACK chunk like real PES2018.exe)
+            # Control channel 0 SYN -> SYN|ACK (plus ch=1 empty ACK chunk like real PES2018.exe)
             syn_pkt = build_middle_packet(
-                1,
+                0,
                 [
                     LltcpChunk(channel=LLTCP_CONTROL_CHANNEL, frame_type=0, ack_seq=0, reliable_groups=[(0, [bytes([CTRL_SYN])])]),
-                    LltcpChunk(channel=1, frame_type=1, ack_seq=0),
+                    LltcpChunk(channel=LLTCP_SUBCH_CONTROL_CHANNEL, frame_type=1, ack_seq=0),
                 ],
                 rtt_ping=True,
             )
             t1.sendto(wrap_outer_packet(syn_pkt, k1))
             r1 = await asyncio.wait_for(c1.inbox.get(), timeout=2.0)
-            unw1 = unwrap_outer_packet(r1, k1)
-            self.assertIsNotNone(unw1)
-            assert unw1 is not None
-            m1 = parse_middle_packet(unw1[1])
-            self.assertIsNotNone(m1)
+            m1 = parse_middle_packet(unwrap_outer_packet(r1, k1)[1])  # type: ignore[index]
             assert m1 is not None
-            self.assertEqual(m1.rtt_echo, (1, 0))
+            self.assertEqual(m1.rtt_echo, (0, 0))
             self.assertEqual(m1.chunks[0].channel, LLTCP_CONTROL_CHANNEL)
             self.assertEqual(m1.chunks[0].ack_seq, 1)
             self.assertEqual(m1.chunks[0].reliable_groups[0][1][0][0], CTRL_SYN | CTRL_ACK)
 
-            ping_pkt = build_middle_packet(
+            # C1 sends ch=0 ACK (0x10) + ch=1 SYN for ch=5 (80 05) -> exact real PES2018.exe pkt_seq=1!
+            pkt1_c1 = build_middle_packet(
+                1,
+                [
+                    LltcpChunk(channel=LLTCP_CONTROL_CHANNEL, frame_type=0, ack_seq=1, reliable_groups=[(1, [bytes([CTRL_ACK])])]),
+                    LltcpChunk(
+                        channel=LLTCP_SUBCH_CONTROL_CHANNEL,
+                        frame_type=1,
+                        ack_seq=0,
+                        reliable_groups=[(0, [bytes([CTRL_SYN, LLTCP_CS_CONTROL_CHANNEL])])],
+                    ),
+                ],
+            )
+            t1.sendto(wrap_outer_packet(pkt1_c1, k1))
+            # Packet A: ch=0 ACK(ack_seq=2) + ch=1 SYN|ACK(90 05)
+            m1_ack = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c1.inbox.get(), timeout=2.0), k1)[1])  # type: ignore[index]
+            assert m1_ack is not None
+            by_ch = {c.channel: c for c in m1_ack.chunks}
+            self.assertEqual(by_ch[LLTCP_CONTROL_CHANNEL].ack_seq, 2)
+            self.assertEqual(by_ch[LLTCP_SUBCH_CONTROL_CHANNEL].ack_seq, 1)
+            self.assertEqual(by_ch[LLTCP_SUBCH_CONTROL_CHANNEL].reliable_groups, [(0, [bytes([CTRL_SYN | CTRL_ACK, 5])])])
+            # Packet B: ch=5 CS member list push [0x00 (server), 0xC1 (self=1)]
+            m1_ch5 = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c1.inbox.get(), timeout=2.0), k1)[1])  # type: ignore[index]
+            assert m1_ch5 is not None
+            self.assertEqual(m1_ch5.chunks[0].channel, LLTCP_CS_CONTROL_CHANNEL)
+            self.assertEqual(m1_ch5.chunks[0].frame_type, LLTCP_CS_CONTROL_CHANNEL)
+            self.assertEqual(m1_ch5.chunks[0].reliable_groups, [(0, [build_cs_member_list(1, [1])])])
+
+            # Duplicate retransmit of ch=1 80 05 (base_seq=0) is ACKed without re-sending SYN|ACK or ch=5
+            dup_pkt = build_middle_packet(
                 2,
+                [
+                    LltcpChunk(
+                        channel=LLTCP_SUBCH_CONTROL_CHANNEL,
+                        frame_type=1,
+                        ack_seq=1,
+                        reliable_groups=[(0, [bytes([CTRL_SYN, LLTCP_CS_CONTROL_CHANNEL])])],
+                    ),
+                ],
+            )
+            t1.sendto(wrap_outer_packet(dup_pkt, k1))
+            m1_dup = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c1.inbox.get(), timeout=2.0), k1)[1])  # type: ignore[index]
+            assert m1_dup is not None
+            self.assertEqual(m1_dup.chunks[0].channel, LLTCP_SUBCH_CONTROL_CHANNEL)
+            self.assertEqual(m1_dup.chunks[0].ack_seq, 1)
+            self.assertEqual(m1_dup.chunks[0].reliable_groups, [])
+
+            # C2 opens ch=5 -> both C1 and C2 receive updated ch=5 roster!
+            t2.sendto(
+                wrap_outer_packet(
+                    build_middle_packet(
+                        0,
+                        [
+                            LltcpChunk(
+                                channel=LLTCP_SUBCH_CONTROL_CHANNEL,
+                                frame_type=1,
+                                ack_seq=0,
+                                reliable_groups=[(0, [bytes([CTRL_SYN, LLTCP_CS_CONTROL_CHANNEL])])],
+                            )
+                        ],
+                    ),
+                    k2,
+                )
+            )
+            m2_sub = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c2.inbox.get(), timeout=2.0), k2)[1])  # type: ignore[index]
+            assert m2_sub is not None
+            self.assertEqual(m2_sub.chunks[0].reliable_groups, [(0, [bytes([CTRL_SYN | CTRL_ACK, 5])])])
+            m2_ch5 = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c2.inbox.get(), timeout=2.0), k2)[1])  # type: ignore[index]
+            assert m2_ch5 is not None
+            self.assertEqual(m2_ch5.chunks[0].reliable_groups, [(0, [bytes([0x00, 0xC2, 0x81])])])
+            m1_ch5_2 = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c1.inbox.get(), timeout=2.0), k1)[1])  # type: ignore[index]
+            assert m1_ch5_2 is not None
+            self.assertEqual(m1_ch5_2.chunks[0].reliable_groups, [(1, [bytes([0x00, 0xC1, 0x82])])])
+
+            # PING -> PONG on ch=0
+            ping_pkt = build_middle_packet(
+                3,
                 [LltcpChunk(channel=LLTCP_CONTROL_CHANNEL, frame_type=0, ack_seq=1, imm_q0=[bytes([CTRL_PING])])],
             )
             t1.sendto(wrap_outer_packet(ping_pkt, k1))
-            r_pong = await asyncio.wait_for(c1.inbox.get(), timeout=2.0)
-            m_pong = parse_middle_packet(unwrap_outer_packet(r_pong, k1)[1])  # type: ignore[index]
+            m_pong = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c1.inbox.get(), timeout=2.0), k1)[1])  # type: ignore[index]
             self.assertEqual(m_pong.chunks[0].imm_q0[0][0], CTRL_PONG)  # type: ignore[union-attr]
 
-            # Channel 14 framed zlib Msp payload from C1 -> ACK to C1 + relayed to C2 under k2
+            # C1 opens ch=14, sends CS-enveloped Msp payload to node 2 BEFORE C2 opens ch=14
+            t1.sendto(
+                wrap_outer_packet(
+                    build_middle_packet(
+                        4,
+                        [
+                            LltcpChunk(
+                                channel=LLTCP_SUBCH_CONTROL_CHANNEL,
+                                frame_type=1,
+                                ack_seq=1,
+                                reliable_groups=[(1, [bytes([CTRL_SYN, LLTCP_MSP_RELIABLE_CH])])],
+                            )
+                        ],
+                    ),
+                    k1,
+                )
+            )
+            m1_o14 = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c1.inbox.get(), timeout=2.0), k1)[1])  # type: ignore[index]
+            assert m1_o14 is not None
+            self.assertEqual(m1_o14.chunks[0].reliable_groups, [(1, [bytes([CTRL_SYN | CTRL_ACK, 14])])])
+
             zpayload = zlib.compress(packb({"msgid": "CMD_REVISION_CHECK", "rqid": 1}))
             framed = struct.pack(">H", len(zpayload) & 0x7FFF) + zpayload[:14]
-            segs = [framed]
+            raw_segs = [framed]
             off = 14
             while off < len(zpayload):
                 part = zpayload[off : off + 15]
-                segs.append(bytes([0x80 | len(part)]) + part)
+                raw_segs.append(bytes([0x80 | len(part)]) + part)
                 off += len(part)
+            env_segs_c1_to_c2 = [build_cs_data_envelope(s, dst_node_id=2) for s in raw_segs]
+            expected_segs_at_c2 = [build_cs_data_envelope(s, src_node_id=1) for s in raw_segs]
+            # Sanity-check CS data envelope bit layout (sub_141C85960 / sub_141C857B0)
+            self.assertEqual(parse_cs_data_envelope(env_segs_c1_to_c2[0]), (True, 2, False, 0, raw_segs[0]))
+            self.assertEqual(parse_cs_data_envelope(expected_segs_at_c2[0]), (False, 0, True, 1, raw_segs[0]))
+
             data_pkt = build_middle_packet(
-                3,
-                [LltcpChunk(channel=LLTCP_MSP_RELIABLE_CH, frame_type=0, ack_seq=0, reliable_groups=[(0, segs)])],
+                5,
+                [LltcpChunk(channel=LLTCP_MSP_RELIABLE_CH, frame_type=14, ack_seq=0, reliable_groups=[(0, env_segs_c1_to_c2)])],
             )
             t1.sendto(wrap_outer_packet(data_pkt, k1))
 
-            # C1 receives ACK
-            ack_raw = await asyncio.wait_for(c1.inbox.get(), timeout=2.0)
-            ack_mid = parse_middle_packet(unwrap_outer_packet(ack_raw, k1)[1])  # type: ignore[index]
-            self.assertEqual(ack_mid.chunks[0].channel, LLTCP_MSP_RELIABLE_CH)  # type: ignore[union-attr]
-            self.assertEqual(ack_mid.chunks[0].ack_seq, len(segs))  # type: ignore[union-attr]
+            # C1 receives ACK immediately
+            ack_mid = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c1.inbox.get(), timeout=2.0), k1)[1])  # type: ignore[index]
+            assert ack_mid is not None
+            self.assertEqual(ack_mid.chunks[0].channel, LLTCP_MSP_RELIABLE_CH)
+            self.assertEqual(ack_mid.chunks[0].ack_seq, len(env_segs_c1_to_c2))
 
-            # C2 receives relayed segments under its own session key k2
-            rel_raw = await asyncio.wait_for(c2.inbox.get(), timeout=2.0)
-            rel_mid = parse_middle_packet(unwrap_outer_packet(rel_raw, k2)[1])  # type: ignore[index]
-            self.assertEqual(rel_mid.chunks[0].channel, LLTCP_MSP_RELIABLE_CH)  # type: ignore[union-attr]
-            self.assertEqual(rel_mid.chunks[0].reliable_groups, [(0, segs)])  # type: ignore[union-attr]
+            # C2 opens ch=14 -> receives SYN|ACK(90 0E) AND immediately receives the queued relayed segments with src=1!
+            t2.sendto(
+                wrap_outer_packet(
+                    build_middle_packet(
+                        1,
+                        [
+                            LltcpChunk(
+                                channel=LLTCP_SUBCH_CONTROL_CHANNEL,
+                                frame_type=1,
+                                ack_seq=1,
+                                reliable_groups=[(1, [bytes([CTRL_SYN, LLTCP_MSP_RELIABLE_CH])])],
+                            )
+                        ],
+                    ),
+                    k2,
+                )
+            )
+            m2_o14 = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c2.inbox.get(), timeout=2.0), k2)[1])  # type: ignore[index]
+            assert m2_o14 is not None
+            self.assertEqual(m2_o14.chunks[0].reliable_groups, [(1, [bytes([CTRL_SYN | CTRL_ACK, 14])])])
+            rel_mid = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c2.inbox.get(), timeout=2.0), k2)[1])  # type: ignore[index]
+            assert rel_mid is not None
+            self.assertEqual(rel_mid.chunks[0].channel, LLTCP_MSP_RELIABLE_CH)
+            self.assertEqual(rel_mid.chunks[0].frame_type, LLTCP_MSP_RELIABLE_CH)
+            self.assertEqual(rel_mid.chunks[0].reliable_groups, [(0, expected_segs_at_c2)])
+
+            # C2 closes ch=5 (FIN 40 05) -> gets FIN|ACK 50 05 and C1 receives updated roster [0x00, 0xC1]
+            t2.sendto(
+                wrap_outer_packet(
+                    build_middle_packet(
+                        2,
+                        [
+                            LltcpChunk(
+                                channel=LLTCP_SUBCH_CONTROL_CHANNEL,
+                                frame_type=1,
+                                ack_seq=2,
+                                reliable_groups=[(2, [bytes([CTRL_FIN, LLTCP_CS_CONTROL_CHANNEL])])],
+                            )
+                        ],
+                    ),
+                    k2,
+                )
+            )
+            m2_fin = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c2.inbox.get(), timeout=2.0), k2)[1])  # type: ignore[index]
+            assert m2_fin is not None
+            self.assertEqual(m2_fin.chunks[0].reliable_groups, [(2, [bytes([CTRL_FIN | CTRL_ACK, 5])])])
+            m1_ch5_3 = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c1.inbox.get(), timeout=2.0), k1)[1])  # type: ignore[index]
+            assert m1_ch5_3 is not None
+            self.assertEqual(m1_ch5_3.chunks[0].reliable_groups, [(2, [bytes([0x00, 0xC1])])])
+
             # Reconnect with a fresh seed from the same UDP port resets session key and seq counters
             k1_new = await handshake(t1, c1, 0x99AABBCC)
             self.assertNotEqual(k1_new, k1)
