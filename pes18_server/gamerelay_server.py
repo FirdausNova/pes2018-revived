@@ -520,6 +520,8 @@ class _ChannelState:
     next_send_seq: int = 0
     recv_ack_seq: int = 0
     has_recv_seq: bool = False
+    last_logged_client_ack: int = 0
+    unacked_rel: list[tuple[int, bytes, float]] = field(default_factory=list)
     sniffer: _MspStreamSniffer = field(default_factory=_MspStreamSniffer)
 
 
@@ -532,11 +534,14 @@ class _RelayPeer:
     last_seen: float
     node_id: int = 0
     ch5_open: bool = False
+    ch5_ready: bool = False
+    last_ch5_roster: bytes = b""
     open_channels: set[int] = field(default_factory=set)
     pending_relays: dict[int, list[tuple[list[bytes], list[bytes], list[bytes]]]] = field(default_factory=dict)
     send_pkt_seq: int = 0
     recv_pkt_count: int = 0
     data_log_count: int = 0
+    retx_log_count: int = 0
     pending_rtt_echo: int | None = None
     channels: dict[int, _ChannelState] = field(default_factory=dict)
 
@@ -594,27 +599,57 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
         wire = wrap_outer_packet(mid, peer.session_key, is_handshake=False)
         self.transport.sendto(wire, peer.addr)
 
-    def _broadcast_ch5_members(self) -> None:
+    @staticmethod
+    def _record_rel_send(ch_st: _ChannelState, msgs: list[bytes], now: float) -> tuple[int, list[bytes]]:
+        start_seq = ch_st.next_send_seq
+        for i, m in enumerate(msgs):
+            seq = (start_seq + i) & 0xFFFFFFFF
+            ch_st.unacked_rel.append((seq, m, now))
+        if len(ch_st.unacked_rel) > 64:
+            ch_st.unacked_rel = ch_st.unacked_rel[-64:]
+        ch_st.next_send_seq = (start_seq + len(msgs)) & 0xFFFFFFFF
+        return start_seq, list(msgs)
+
+    @staticmethod
+    def _prune_acked_rel(ch_st: _ChannelState, client_ack: int) -> None:
+        if not ch_st.unacked_rel:
+            return
+        remaining: list[tuple[int, bytes, float]] = []
+        for seq, m, ts in ch_st.unacked_rel:
+            ahead = (client_ack - seq) & 0xFFFFFFFF
+            if 0 < ahead < 0x80000000:
+                continue
+            remaining.append((seq, m, ts))
+        ch_st.unacked_rel = remaining
+
+    def _broadcast_ch5_members(self, now: float | None = None) -> None:
+        if now is None:
+            now = time.monotonic()
         open_peers = [p for p in self.peers.values() if p.ch5_open and p.node_id > 0]
         if not open_peers:
             return
         all_ids = sorted(p.node_id for p in open_peers)
         for p in open_peers:
+            if not p.ch5_ready:
+                continue
             payload = build_cs_member_list(p.node_id, all_ids)
+            if payload == p.last_ch5_roster:
+                continue
+            p.last_ch5_roster = payload
             ch5 = p.ch(LLTCP_CS_CONTROL_CHANNEL)
-            seq = ch5.next_send_seq
-            ch5.next_send_seq = (ch5.next_send_seq + 1) & 0xFFFFFFFF
+            grp = self._record_rel_send(ch5, [payload], now)
             chunk = LltcpChunk(
                 channel=LLTCP_CS_CONTROL_CHANNEL,
                 frame_type=LLTCP_CS_CONTROL_CHANNEL,
                 ack_seq=ch5.recv_ack_seq,
-                reliable_groups=[(seq, [payload])],
+                reliable_groups=[grp],
             )
             log.info(
-                "GameRelay CS ch=5 PUSH %s:%d node=%d roster=%s hex=%s",
+                "GameRelay CS ch=5 PUSH %s:%d node=%d seq=%d roster=%s hex=%s",
                 p.addr[0],
                 p.addr[1],
                 p.node_id,
+                grp[0],
                 all_ids,
                 payload.hex(),
             )
@@ -627,9 +662,12 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
         rel_msgs: list[bytes],
         imm_q0: list[bytes],
         imm_q1: list[bytes],
+        now: float | None = None,
     ) -> None:
         if not (rel_msgs or imm_q0 or imm_q1):
             return
+        if now is None:
+            now = time.monotonic()
         if channel not in dst.open_channels:
             q = dst.pending_relays.setdefault(channel, [])
             if len(q) < 64:
@@ -638,9 +676,7 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
         dst_ch = dst.ch(channel)
         out_rel: list[tuple[int, list[bytes]]] = []
         if rel_msgs:
-            start_seq = dst_ch.next_send_seq
-            dst_ch.next_send_seq = (dst_ch.next_send_seq + len(rel_msgs)) & 0xFFFFFFFF
-            out_rel.append((start_seq, list(rel_msgs)))
+            out_rel.append(self._record_rel_send(dst_ch, rel_msgs, now))
         out_chunk = LltcpChunk(
             channel=channel,
             frame_type=channel,
@@ -765,7 +801,9 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
             else:
                 bucket[3].append(msg)
 
-    def _handle_control_byte(self, peer: _RelayPeer, chunk: LltcpChunk, ctrl_byte: int, via_rel: bool) -> list[LltcpChunk]:
+    def _handle_control_byte(
+        self, peer: _RelayPeer, chunk: LltcpChunk, ctrl_byte: int, via_rel: bool, now: float
+    ) -> list[LltcpChunk]:
         ch_st = peer.ch(chunk.channel)
         reply_byte = 0
         if (ctrl_byte & CTRL_SYN) and not (ctrl_byte & CTRL_ACK):
@@ -788,14 +826,13 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
             return []
         payload = bytes([reply_byte])
         if via_rel:
-            seq = ch_st.next_send_seq
-            ch_st.next_send_seq = (ch_st.next_send_seq + 1) & 0xFFFFFFFF
+            grp = self._record_rel_send(ch_st, [payload], now)
             return [
                 LltcpChunk(
                     channel=chunk.channel,
                     frame_type=chunk.frame_type,
                     ack_seq=ch_st.recv_ack_seq,
-                    reliable_groups=[(seq, [payload])],
+                    reliable_groups=[grp],
                 )
             ]
         return [
@@ -814,6 +851,7 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
         chunk: LltcpChunk,
         msg: bytes,
         via_rel: bool,
+        now: float,
     ) -> tuple[list[LltcpChunk], bool, list[int]]:
         """Handle 2-byte ch=1 sub-channel open/close control (sub_141CD4F30 / sub_141CBDB55).
 
@@ -842,12 +880,16 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
             peer.pending_relays.pop(sub_ch, None)
             if sub_ch == LLTCP_CS_CONTROL_CHANNEL and peer.ch5_open:
                 peer.ch5_open = False
+                peer.ch5_ready = False
+                peer.last_ch5_roster = b""
                 roster_changed = True
         elif flags & CTRL_RST:
             peer.open_channels.discard(sub_ch)
             peer.pending_relays.pop(sub_ch, None)
             if sub_ch == LLTCP_CS_CONTROL_CHANNEL and peer.ch5_open:
                 peer.ch5_open = False
+                peer.ch5_ready = False
+                peer.last_ch5_roster = b""
                 roster_changed = True
 
         log.info(
@@ -866,15 +908,14 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
         ch_st = peer.ch(chunk.channel)
         payload = bytes([reply_flags, sub_ch])
         if via_rel:
-            seq = ch_st.next_send_seq
-            ch_st.next_send_seq = (ch_st.next_send_seq + 1) & 0xFFFFFFFF
+            grp = self._record_rel_send(ch_st, [payload], now)
             return (
                 [
                     LltcpChunk(
                         channel=chunk.channel,
                         frame_type=chunk.frame_type,
                         ack_seq=ch_st.recv_ack_seq,
-                        reliable_groups=[(seq, [payload])],
+                        reliable_groups=[grp],
                     )
                 ],
                 roster_changed,
@@ -961,6 +1002,22 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
 
         for ch in mid.chunks:
             ch_st = peer.ch(ch.channel)
+            self._prune_acked_rel(ch_st, ch.ack_seq)
+            if ch.channel == LLTCP_CS_CONTROL_CHANNEL:
+                if ch.ack_seq > ch_st.last_logged_client_ack:
+                    ch_st.last_logged_client_ack = ch.ack_seq
+                    log.info(
+                        "GameRelay CS ch=5 ACKED %s:%d node=%d client_ack=%d unacked=%d",
+                        addr[0],
+                        addr[1],
+                        peer.node_id,
+                        ch.ack_seq,
+                        len(ch_st.unacked_rel),
+                    )
+                if peer.ch5_open and not peer.ch5_ready:
+                    peer.ch5_ready = True
+                    roster_changed = True
+
             prev_ack = ch_st.recv_ack_seq if ch_st.has_recv_seq else None
             got_reliable = False
             new_rel_msgs: list[bytes] = []
@@ -980,52 +1037,53 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
                     ch_st.recv_ack_seq = end_seq
                     ch_st.has_recv_seq = True
 
+            sent_reply_for_ch = False
             if ch.channel == LLTCP_CONTROL_CHANNEL:
                 # Handle Lltcp connection control messages on channel 0 (SYN/FIN/RST/ACK/PING/PONG)
-                sent_ctrl_reply = False
                 for m in new_rel_msgs:
                     if len(m) == 1:
                         if m[0] & (CTRL_FIN | CTRL_RST):
                             peer_closed = True
-                        out = self._handle_control_byte(peer, ch, m[0], via_rel=True)
+                        out = self._handle_control_byte(peer, ch, m[0], via_rel=True, now=now)
                         if out:
                             reply_chunks.extend(out)
-                            sent_ctrl_reply = True
+                            sent_reply_for_ch = True
                     else:
                         log.info("GameRelay ch=0 rel %s:%d (%dB): %s", addr[0], addr[1], len(m), m[:32].hex())
                 for m in ch.imm_q0 + ch.imm_q1:
                     if len(m) == 1:
                         if m[0] & (CTRL_FIN | CTRL_RST):
                             peer_closed = True
-                        out = self._handle_control_byte(peer, ch, m[0], via_rel=False)
+                        out = self._handle_control_byte(peer, ch, m[0], via_rel=False, now=now)
                         if out:
                             reply_chunks.extend(out)
-                            sent_ctrl_reply = True
+                            sent_reply_for_ch = True
                     else:
                         log.info("GameRelay ch=0 imm %s:%d (%dB): %s", addr[0], addr[1], len(m), m[:32].hex())
-                if got_reliable and not sent_ctrl_reply:
+                if got_reliable and not sent_reply_for_ch:
                     reply_chunks.append(LltcpChunk(channel=ch.channel, frame_type=ch.frame_type, ack_seq=ch_st.recv_ack_seq))
+                    sent_reply_for_ch = True
             elif ch.channel == LLTCP_SUBCH_CONTROL_CHANNEL:
                 # Handle Lltcp sub-channel open/close control on channel 1 (2B: flags, sub_ch)
-                sent_subch_reply = False
                 for m in new_rel_msgs:
-                    out, chg, opened = self._handle_subch_control(peer, ch, m, via_rel=True)
+                    out, chg, opened = self._handle_subch_control(peer, ch, m, via_rel=True, now=now)
                     if out:
                         reply_chunks.extend(out)
-                        sent_subch_reply = True
+                        sent_reply_for_ch = True
                     if chg:
                         roster_changed = True
                     newly_opened_channels.extend(opened)
                 for m in ch.imm_q0 + ch.imm_q1:
-                    out, chg, opened = self._handle_subch_control(peer, ch, m, via_rel=False)
+                    out, chg, opened = self._handle_subch_control(peer, ch, m, via_rel=False, now=now)
                     if out:
                         reply_chunks.extend(out)
-                        sent_subch_reply = True
+                        sent_reply_for_ch = True
                     if chg:
                         roster_changed = True
                     newly_opened_channels.extend(opened)
-                if got_reliable and not sent_subch_reply:
+                if got_reliable and not sent_reply_for_ch:
                     reply_chunks.append(LltcpChunk(channel=ch.channel, frame_type=ch.frame_type, ack_seq=ch_st.recv_ack_seq))
+                    sent_reply_for_ch = True
             elif ch.channel < LLTCP_APP_MIN_CHANNEL:
                 # Internal transport channels 2..4: ACK locally, do not relay
                 for m in new_rel_msgs:
@@ -1034,6 +1092,7 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
                     log.info("GameRelay ch=%d imm %s:%d (%dB): %s", ch.channel, addr[0], addr[1], len(m), m[:32].hex())
                 if got_reliable:
                     reply_chunks.append(LltcpChunk(channel=ch.channel, frame_type=ch.frame_type, ack_seq=ch_st.recv_ack_seq))
+                    sent_reply_for_ch = True
             elif ch.channel == LLTCP_CS_CONTROL_CHANNEL:
                 # Channel 5 is CS server->client member list; ACK any client chunks locally
                 for m in new_rel_msgs:
@@ -1042,6 +1101,7 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
                     log.info("GameRelay ch=5 imm %s:%d (%dB): %s", addr[0], addr[1], len(m), m[:48].hex())
                 if got_reliable:
                     reply_chunks.append(LltcpChunk(channel=ch.channel, frame_type=ch.frame_type, ack_seq=ch_st.recv_ack_seq))
+                    sent_reply_for_ch = True
             else:
                 # MODE_CS data channels 6..15 (e.g. ch=14 Msp reliable, ch=15 Msp unreliable)
                 by_target: dict[tuple[str, int], tuple[_RelayPeer, list[bytes], list[bytes], list[bytes]]] = {}
@@ -1101,9 +1161,46 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
                         )
                     self._relay_cs_message(peer, ch.channel, m, kind="q1", by_target=by_target)
                 for dst, r_msgs, q0_msgs, q1_msgs in by_target.values():
-                    self._deliver_to_peer(dst, ch.channel, r_msgs, q0_msgs, q1_msgs)
+                    self._deliver_to_peer(dst, ch.channel, r_msgs, q0_msgs, q1_msgs, now=now)
                 if got_reliable:
                     reply_chunks.append(LltcpChunk(channel=ch.channel, frame_type=ch.frame_type, ack_seq=ch_st.recv_ack_seq))
+                    sent_reply_for_ch = True
+
+            # Retransmit unacked reliable messages on this channel if the client still reports an older ack_seq
+            if not sent_reply_for_ch and ch_st.unacked_rel and (now - ch_st.unacked_rel[0][2]) >= 0.08:
+                base_seq = ch_st.unacked_rel[0][0]
+                retx_msgs: list[bytes] = []
+                expected_seq = base_seq
+                new_unacked: list[tuple[int, bytes, float]] = []
+                for idx_u, (u_seq, u_msg, u_ts) in enumerate(ch_st.unacked_rel):
+                    if u_seq == expected_seq and len(retx_msgs) < 8:
+                        retx_msgs.append(u_msg)
+                        expected_seq = (expected_seq + 1) & 0xFFFFFFFF
+                        new_unacked.append((u_seq, u_msg, now))
+                    else:
+                        new_unacked.append((u_seq, u_msg, u_ts))
+                ch_st.unacked_rel = new_unacked
+                if retx_msgs:
+                    if peer.retx_log_count < 10:
+                        peer.retx_log_count += 1
+                        log.info(
+                            "GameRelay RETX %s:%d node=%d ch=%d base_seq=%d cnt=%d (client_ack=%d)",
+                            addr[0],
+                            addr[1],
+                            peer.node_id,
+                            ch.channel,
+                            base_seq,
+                            len(retx_msgs),
+                            ch.ack_seq,
+                        )
+                    reply_chunks.append(
+                        LltcpChunk(
+                            channel=ch.channel,
+                            frame_type=ch.channel,
+                            ack_seq=ch_st.recv_ack_seq,
+                            reliable_groups=[(base_seq, retx_msgs)],
+                        )
+                    )
 
         if reply_chunks or peer.pending_rtt_echo is not None:
             if not reply_chunks:
@@ -1123,14 +1220,15 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
 
         if peer_closed and peer.ch5_open:
             peer.ch5_open = False
+            peer.ch5_ready = False
+            peer.last_ch5_roster = b""
             peer.open_channels.clear()
             peer.pending_relays.clear()
             roster_changed = True
 
-        # Broadcast updated ch=5 member list AFTER sending ch=1 SYN|ACK so the client
-        # transitions ch=5 to ESTABLISHED before receiving the roster update.
+        # Broadcast updated ch=5 member list to all peers whose ch=5 receiver is ready
         if roster_changed:
-            self._broadcast_ch5_members()
+            self._broadcast_ch5_members(now=now)
 
         # Flush any relayed frames that arrived before this peer opened its data channel
         for opened_ch in newly_opened_channels:
