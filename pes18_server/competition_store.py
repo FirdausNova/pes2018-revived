@@ -19,8 +19,15 @@ MAX_COMP_ASSET_BYTES = 256 * 1024
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 VALID_ASSET_KINDS = ("banner", "logo", "adfile")
 
-# Always-available competition templates whose timestamps float relative to now()
-# so players on a private server can enter and immediately play qualifier matches.
+# Verified in PES2018.exe sub_140C36A50 (0x140C36A8F):
+# The competition "Time Left" UI computes `minutes = remaining_seconds // 60` and
+# clamps `if minutes > 99` to `99:59` (frozen whenever remaining >= 6000s / 100m).
+# Official PES 2018 Online Competitions use a 60-minute fixed qualifier window.
+COMPETITION_CYCLE_SECONDS = 3600
+COMPETITION_MIN_REMAIN_IDLE_SECONDS = 900
+
+# Always-available competition templates backed by fixed rolling 60-minute windows
+# so Time Left counts down live in-game without hitting PES2018's 99:59 clamp.
 COMPETITION_TEMPLATES: tuple[dict[str, Any], ...] = (
     {
         "compe_id": 1,
@@ -128,10 +135,12 @@ class CompetitionStoreMixin:
     _conn: sqlite3.Connection
     comp_watchers: dict[int, set[int]]
     comp_active_matches: dict[int, dict[int, dict[str, Any]]]
+    comp_windows: dict[int, tuple[int, int]]
 
     def _init_competition_schema(self) -> None:
         self.comp_watchers = {}
         self.comp_active_matches = {}
+        self.comp_windows = {}
         self._conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS comp_entries (
@@ -194,20 +203,41 @@ class CompetitionStoreMixin:
             self.comp_watchers.clear()
         if hasattr(self, "comp_active_matches"):
             self.comp_active_matches.clear()
+        if hasattr(self, "comp_windows"):
+            self.comp_windows.clear()
+
+    def _get_competition_window(self, compe_id: int, ts: int, player_num: int) -> tuple[int, int]:
+        """Return a stable (start_ts, end_ts) 60-minute window for `compe_id`.
+
+        Rolls to a fresh 60-minute cycle when uninitialized, expired, or when the
+        competition is empty and less than 15 minutes remain. While active, the
+        window stays fixed so every client sees a synchronized live countdown.
+        """
+        cid = int(compe_id)
+        start, end = self.comp_windows.get(cid, (0, 0))
+        if (
+            end <= ts
+            or (player_num == 0 and (end - ts) < COMPETITION_MIN_REMAIN_IDLE_SECONDS)
+        ):
+            start = ts - (ts % 60)
+            end = start + COMPETITION_CYCLE_SECONDS
+            self.comp_windows[cid] = (start, end)
+        return start, end
 
     def _materialize_competition(self, tpl: dict[str, Any], now: int | None = None) -> dict[str, Any]:
         ts = int(now) if now is not None else int(time.time())
         compe_id = int(tpl["compe_id"])
         player_num = self.get_competition_player_count(compe_id)
+        start_ts, end_ts = self._get_competition_window(compe_id, ts, player_num)
         assets = self.get_competition_assets(compe_id)
         item = dict(tpl)
         item["gametime"] = list(tpl["gametime"])
         item["status"] = "STARTED"
-        item["entry_start_time"] = ts - 600
-        item["entry_end_time"] = ts + 7200
-        item["match_start_time"] = ts - 300
-        item["match_end_time"] = ts + 7200
-        item["compe_end_time"] = ts + 10800
+        item["entry_start_time"] = start_ts
+        item["entry_end_time"] = end_ts
+        item["match_start_time"] = start_ts
+        item["match_end_time"] = end_ts
+        item["compe_end_time"] = end_ts
         item["player_num"] = player_num
         item["banner_file_name"] = assets.get("banner", "")
         item["logo_file_name"] = assets.get("logo", "")
@@ -317,11 +347,11 @@ class CompetitionStoreMixin:
             out.append(self._materialize_competition(tpl, now))
         return out
 
-    def get_competition(self, compe_id: int) -> dict[str, Any] | None:
+    def get_competition(self, compe_id: int, now: int | None = None) -> dict[str, Any] | None:
         tpl = _TEMPLATES_BY_ID.get(int(compe_id))
         if tpl is None:
             return None
-        return self._materialize_competition(tpl)
+        return self._materialize_competition(tpl, now=now)
 
     def get_competition_player_count(self, compe_id: int) -> int:
         row = self._conn.execute(

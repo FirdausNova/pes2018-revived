@@ -406,6 +406,30 @@ class TestOnlineCompetition(ServerTestCase):
         finally:
             self.dispatcher.cleanup_session(s1)
 
+    async def test_complg_countdown_window_stays_below_99m_and_fixed(self) -> None:
+        # PES2018.exe sub_140C36A50 clamps Time Left to 99:59 whenever remaining >= 6000s (100m).
+        base_ts = 1_800_000_030
+        c1 = self.db.get_competition(2, now=base_ts)
+        assert c1 is not None
+        rem1 = c1["compe_end_time"] - base_ts
+        self.assertGreater(rem1, 0)
+        self.assertLess(rem1, 6000)
+        self.assertEqual(c1["compe_end_time"], c1["match_end_time"])
+        self.assertLessEqual(c1["entry_start_time"], base_ts)
+
+        # Window stays fixed 45 seconds later so Time Left actually ticks down
+        c2 = self.db.get_competition(2, now=base_ts + 45)
+        assert c2 is not None
+        self.assertEqual(c2["compe_end_time"], c1["compe_end_time"])
+        self.assertEqual(c2["entry_start_time"], c1["entry_start_time"])
+        self.assertEqual((c2["compe_end_time"] - (base_ts + 45)), rem1 - 45)
+
+        # Once expired, automatically rolls to a new 60-minute cycle
+        c3 = self.db.get_competition(2, now=c1["compe_end_time"] + 10)
+        assert c3 is not None
+        self.assertGreater(c3["compe_end_time"], c1["compe_end_time"])
+        self.assertLess(c3["compe_end_time"] - (c1["compe_end_time"] + 10), 6000)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
