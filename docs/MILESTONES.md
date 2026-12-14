@@ -10,7 +10,7 @@ Last updated: **2026-12-14**.
 - [x] Async TCP Gate/Account/Menu/Lobby server (`10000`), HTTP GateInfo/AuthSteam/Avatar/Flow server (`80`), and UDP STUN server (`3478`)
 - [x] Full login flow, player profile creation, SQLite persistence (`pes18_revived.db`), HTTP Avatars, News, and LiveUpdate check
 - [x] Web Admin Panel (`/admin`) for session logout, new account creation, and account switching
-- [x] Unit & end-to-end protocol test suite (`tests/test_protocol.py` — 14/14 passing, including 87-route smoke check)
+- [x] Unit & end-to-end protocol test suite (`tests/test_protocol.py` — 15/15 passing, including 87-route smoke check)
 - [x] Modular server architecture: `pes18_server/handlers/` package (gate, player, lobby, room, match, session) + `models.py` + `room_store.py` + `match_store.py`
 
 ---
@@ -21,7 +21,7 @@ Last updated: **2026-12-14**.
 - [x] Select Server (`CMD_GET_LOBBYLIST`) & Select Lobby per-block player counts (`CMD_GET_BLOCKLIST`)
 - [x] Match Room List (`CMD_REQWATCHL_ROOMLIST`), Room Creation (`CMD_CREATEJOIN_ROOM` + `CMD_SET_GAMEENV`), and staying inside the Match Room without `CODE:VZLN128`
 - [x] Real-time WatchList broadcasting (`rqid=0`, `ADD`/`UPDATE`/`DEL`) across clients
-- [x] Simplified 1-server / 1-lobby navigation (`PES 18 Revived Server` -> `Friendly Match Rooms`) and abrupt room-disconnect broadcast (`DEL` + `AppointOwner`)
+- [x] Simplified 1-server / 1-lobby navigation (`PES 18 Revived Server` -> `Friendly Match Rooms`), `CMD_SET_ROOM_OPTION` live updates, `game_entry_no = -1` un-entered fix (`sub_140EAFE80`), and clean room-leave / disconnect owner handover (`DEL` + `AppointOwner`)
 
 ---
 

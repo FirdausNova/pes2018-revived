@@ -33,8 +33,8 @@ Verified target binary: **`PES2018.exe` (PC x64, Patch 1.05.00, Data Pack 4.00, 
 
 ## 3. WatchList & Server Push Rules (Verified Live)
 
-- The client receive dispatcher (`sub_140FA1F80`) routes incoming packets by `(msgid, rqid)`:
-  - **Initial WatchList replies** (`CMD_REQWATCHL_*`): use `rqid = req.rqid` (`list_type="ADD"` — `sub_140F67CE0` checks `"DEL"`, `"ADD"`, `"UPDATE"`).
+- The client receive dispatcher (`sub_140FAFF60` -> `sub_140FC9090` / `sub_140FB0260` -> `sub_140FC9380`) routes incoming packets:
+  - **Initial WatchList replies** (`CMD_REQWATCHL_*`): use `rqid = req.rqid` and **`list_type = "ADD"`** (`sub_140F67CE0` only recognizes `"DEL"`, `"ADD"`, `"UPDATE"` — PES 2021's `"RELOAD"` does not exist in PES 2018 and silently drops pre-existing rooms).
   - **All server-initiated pushes** (subsequent `CMD_REQWATCHL_*` updates & `CMD_WATCH_*`): **MUST use `rqid = 0`**.
 - **Room Creation Rules**:
   - Immediately after `CMD_CREATEJOIN_ROOM`, the server must push `CMD_REQWATCHL_ROOMLIST (rqid=0, list_type="ADD")` so the owner finds its own `pid` in the room list cache (without this, the client aborts with `CMD_LEAVE_ROOM` + `CODE:VZLN128`).
@@ -45,12 +45,18 @@ Verified target binary: **`PES2018.exe` (PC x64, Patch 1.05.00, Data Pack 4.00, 
 
 ## 4. Key Lobby, P2P & Match Schemas
 
-### Room & Player List (`sub_1419AC6E0`, `sub_1419BED00`)
+### Room & Player List (`sub_1419AC6E0`, `sub_1419BED00`, `sub_140EAFE80`)
 - Boolean strings use `"YES"` / `"NO"` (not `"ON"` / `"OFF"`).
 - `vs_com = "PL_VS_PL"`, `game_rating_limit = "NONE"` (string).
 - `ntl_nat_type` is an `int` (e.g., `271581235`).
+- **`game_entry_no` is a signed int (`-1` = not entered, `0+` = entered)**: `sub_140EAFE80` evaluates `is_entered = (game_entry_no >= 0)` (same signed rule as `CMD_WATCH_ENTRY_GAME` in `sub_140E89300`). Sending `0` when un-entered stalls `OnlineModeTaskLobbyRoomMain` (`sub_140E1D240` `case 3`) on `AppointOwner` and triggers premature `CMD_SET_GAMEMEMBER`.
+- `CMD_SET_ROOM_OPTION` (`sub_141948C90` / `sub_1419494E0`): client sends `pid`, `name`, `password`, `is_anyplayers`, `auto_start_num`, `game_rating_limit`; server updates the room and broadcasts `CMD_REQWATCHL_ROOMLIST (UPDATE)`.
 - `owner_pname` contains `psn_user_id` as a **nested MessagePack blob** (`{account_id, online_id, is_valid_cache}`).
 - `CMD_SEND_IPANDPORT_NTL`: `address_family = 1` (IPv4) / `0` (empty), `sa_data` = 14-byte Base64 (`[BE16 port][2B pad][4B IPv4][6B pad]`).
+
+### Room & Block Text Chat (`sub_141953600`, `sub_141999A00`, `sub_1402B4D70`)
+- `CMD_SEND_TEXTCHAT`: request sends `channel` (`ROOM` / `TEAM` / `BLOCK`), `statement`, `list_flg` (`NOTHING` / `CHAT_SEND` / `CHAT_BAN`), `list_pid`.
+- Server relays **`CMD_WATCH_TEXTCHAT (rqid=0, channel, from_pid, name, statement)`** to matching recipients including sender echo.
 
 ### P2P Session Signaling (`0x25B7FD8`)
 - `CMD_SEND_SYSTEM_NOTICE (pid_list, data)` -> forward to each `pid` as **`CMD_WATCH_SYSTEM_NOTICE (rqid=0, result="NOERR", data=data)`**.
@@ -65,3 +71,9 @@ Verified target binary: **`PES2018.exe` (PC x64, Patch 1.05.00, Data Pack 4.00, 
   - **Must** return `{"param_playerlist": [""] * len(player_list)}`.
   - If `param_playerlist` is empty (`[]` or omitted), the loop at `0x140edeb15` is skipped while `0x140edec30` still overwrites the squad with a zeroed struct (40 OVR, `GK`, stick-figure physique).
   - Sending an empty string `""` per player triggers the fallback at `0x140edeb20..0x140edeb7b`, copying all `0x5e` (94) real player parameters from the local game database.
+
+### Post-Match Verdict & Match History (`sub_141A6B050`, `sub_14197E810`)
+- In-match telemetry: deduplicated `CMD_ADD_SCORE` (normal & PK shootout goals) and `CMD_ADD_FOUL`.
+- When all room members reach `CMD_CHANGE_GAMEPHASE phase="END"`, server computes Elo (`K=32`), persists the match to SQLite (`match_store.py`), and pushes **`CMD_WATCH_GAMEADDPOINT (rqid=0)`** (`sub_141A6B050`: `result_id`, `winner`, `gameend_reason`, `rating`, `old_rating`, `gp`, `score` array).
+- `CMD_GET_GAMERESULTS` (`sub_14197E810`): returns persisted match history (`rlist_num`, `rlist` with `game_date`, `match_category`, `pk_flag`, `winner`, `score`).
+- On `CMD_LEAVE_GAME`, once all room members return, server resets room state to `"WAITING"`, clears `rm.entries`, pushes `CMD_WATCH_ENTRY_GAME(entry_count=0)` + `CMD_REQWATCHL_ROOMPLAYERLIST_NTL (UPDATE)` (`game_entry_no=-1`), and pushes `CMD_WATCH_ROOMSTATE (StateChanged, WAITING)`.

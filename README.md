@@ -6,7 +6,7 @@ Clean-room private server emulator for **Pro Evolution Soccer 2018 (PC x64, Patc
 
 - **Verified Live In-Game (2-Player Online Gameplay)**:
   - Login, Player Profile, HTTP Avatar, News, LiveUpdate check, and Web Admin Panel (`/admin`)
-  - Friendly Match Lobby: Select Server, Select Block, Room List, Room Creation, Room Join, P2P Handshake (`CMD_WATCH_SYSTEM_NOTICE`), Start Match (`SETENV`), Team Selection, Online Match Menu, Kickoff (`GAMELOAD`), and **live synchronized 2-player P2P gameplay on the pitch** with full local DB player stats & normal body models
+  - Friendly Match Lobby: Select Server, Select Block, Room List, Room Creation/Options (`CMD_SET_ROOM_OPTION`), Room Join, Owner Handover (`AppointOwner`), Room & Block Text Chat (`CMD_SEND_TEXTCHAT` -> `CMD_WATCH_TEXTCHAT`), P2P Handshake (`CMD_WATCH_SYSTEM_NOTICE`), Start Match (`SETENV`), Team Selection, Online Match Menu, Kickoff (`GAMELOAD`), **live synchronized 2-player P2P gameplay on the pitch** with full local DB player stats & normal body models, Full-Time verdict push (`CMD_WATCH_GAMEADDPOINT`), clean rematch return (`CMD_LEAVE_GAME`), and SQLite Match History & Elo (`CMD_GET_GAMERESULTS`)
 
 ![PES 2018 Revived — Live 2-Player Online Match](docs/assets/live_gameplay.jpg)
 
@@ -44,7 +44,7 @@ pes18_revived/
 │       ├── room.py               # Match rooms, WatchList serialization & real-time pushes
 │       └── match.py              # P2P notices, NTL endpoints, Start Match, Elo verdicts & results
 ├── tests/
-│   └── test_protocol.py          # Unit, route smoke & end-to-end protocol tests (14/14 passing)
+│   └── test_protocol.py          # Unit, route smoke & end-to-end protocol tests (15/15 passing)
 ├── tools/
 │   └── bot_opponent.py           # Test bot client for lobby/room verification
 └── docs/
