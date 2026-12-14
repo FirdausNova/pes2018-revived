@@ -99,6 +99,72 @@ class MatchStoreMixin:
             away_new_rating=int(r["away_new_rating"] or 400),
         )
 
+    def _load_match_participant(self, pid: int) -> tuple[Any, str, int]:
+        player = self.get_player_by_pid(pid)  # type: ignore[attr-defined]
+        name = player.name if player else f"Player{pid}"
+        rating = int(player.rating) if player else 400
+        return player, name, rating
+
+    def _update_player_match_stats(
+        self,
+        player: Any,
+        pid: int,
+        new_rating: int,
+        *,
+        won: bool,
+        lost: bool,
+        draw: bool,
+        scored: int,
+        conceded: int,
+    ) -> int:
+        if player is None:
+            return 1 if won else 0
+        new_cont = (int(player.cont_win_num) + 1) if won else 0
+        new_cont_max = max(int(player.cont_win_max_num), new_cont)
+        self._conn.execute(
+            """
+            UPDATE players
+               SET rating = ?,
+                   match_num = match_num + 1,
+                   win_num = win_num + ?,
+                   lose_num = lose_num + ?,
+                   draw_num = draw_num + ?,
+                   cont_win_num = ?,
+                   cont_win_max_num = ?,
+                   goal = goal + ?,
+                   lost_goal = lost_goal + ?
+             WHERE pid = ?
+            """,
+            (
+                new_rating,
+                1 if won else 0,
+                1 if lost else 0,
+                1 if draw else 0,
+                new_cont,
+                new_cont_max,
+                int(scored),
+                int(conceded),
+                pid,
+            ),
+        )
+        return new_cont
+
+    def _insert_match_row(self, params: tuple[Any, ...]) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO matches (
+                match_id, room_id, played_at,
+                home_pid, away_pid, home_name, away_name,
+                home_team_id, away_team_id,
+                home_score, away_score, home_pk, away_pk,
+                winner_side, gameend_reason, match_category,
+                home_old_rating, home_new_rating,
+                away_old_rating, away_new_rating
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            params,
+        )
+
     def record_match_result(
         self,
         *,
@@ -119,103 +185,35 @@ class MatchStoreMixin:
     ) -> dict[int, dict[str, Any]]:
         """Persist a finished match, update Elo and W/L/D/goal stats atomically."""
         ts = int(played_at) if played_at is not None else int(time.time())
-        home_p = self.get_player_by_pid(home_pid)  # type: ignore[attr-defined]
-        away_p = self.get_player_by_pid(away_pid)  # type: ignore[attr-defined]
-        home_name = home_p.name if home_p else f"Player{home_pid}"
-        away_name = away_p.name if away_p else f"Player{away_pid}"
-        home_old = int(home_p.rating) if home_p else 400
-        away_old = int(away_p.rating) if away_p else 400
+        home_p, home_name, home_old = self._load_match_participant(home_pid)
+        away_p, away_name, away_old = self._load_match_participant(away_pid)
         home_new, away_new = compute_elo(home_old, away_old, winner_side)
-
-        def _apply_player(
-            p: Any,
-            pid: int,
-            new_rating: int,
-            won: bool,
-            lost: bool,
-            draw: bool,
-            scored: int,
-            conceded: int,
-        ) -> int:
-            if p is None:
-                return 1 if won else 0
-            new_cont = (int(p.cont_win_num) + 1) if won else 0
-            new_cont_max = max(int(p.cont_win_max_num), new_cont)
-            self._conn.execute(
-                """
-                UPDATE players
-                   SET rating = ?,
-                       match_num = match_num + 1,
-                       win_num = win_num + ?,
-                       lose_num = lose_num + ?,
-                       draw_num = draw_num + ?,
-                       cont_win_num = ?,
-                       cont_win_max_num = ?,
-                       goal = goal + ?,
-                       lost_goal = lost_goal + ?
-                 WHERE pid = ?
-                """,
-                (
-                    new_rating,
-                    1 if won else 0,
-                    1 if lost else 0,
-                    1 if draw else 0,
-                    new_cont,
-                    new_cont_max,
-                    int(scored),
-                    int(conceded),
-                    pid,
-                ),
-            )
-            return new_cont
 
         home_won = winner_side == "WINNER_HOME"
         away_won = winner_side == "WINNER_AWAY"
         is_draw = not home_won and not away_won
 
-        home_cont = _apply_player(
-            home_p, home_pid, home_new, home_won, away_won, is_draw, home_score, away_score
+        match_row = (
+            str(match_id or ""), int(room_id), ts,
+            int(home_pid), int(away_pid), home_name, away_name,
+            int(home_team_id), int(away_team_id),
+            int(home_score), int(away_score), int(home_pk), int(away_pk),
+            winner_side, gameend_reason, match_category,
+            home_old, home_new, away_old, away_new,
         )
-        away_cont = _apply_player(
-            away_p, away_pid, away_new, away_won, home_won, is_draw, away_score, home_score
-        )
+        with self._conn:
+            home_cont = self._update_player_match_stats(
+                home_p, home_pid, home_new,
+                won=home_won, lost=away_won, draw=is_draw,
+                scored=home_score, conceded=away_score,
+            )
+            away_cont = self._update_player_match_stats(
+                away_p, away_pid, away_new,
+                won=away_won, lost=home_won, draw=is_draw,
+                scored=away_score, conceded=home_score,
+            )
+            self._insert_match_row(match_row)
 
-        self._conn.execute(
-            """
-            INSERT INTO matches (
-                match_id, room_id, played_at,
-                home_pid, away_pid, home_name, away_name,
-                home_team_id, away_team_id,
-                home_score, away_score, home_pk, away_pk,
-                winner_side, gameend_reason, match_category,
-                home_old_rating, home_new_rating,
-                away_old_rating, away_new_rating
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                str(match_id or ""),
-                int(room_id),
-                ts,
-                int(home_pid),
-                int(away_pid),
-                home_name,
-                away_name,
-                int(home_team_id),
-                int(away_team_id),
-                int(home_score),
-                int(away_score),
-                int(home_pk),
-                int(away_pk),
-                winner_side,
-                gameend_reason,
-                match_category,
-                home_old,
-                home_new,
-                away_old,
-                away_new,
-            ),
-        )
-        self._conn.commit()
         return {
             home_pid: {
                 "name": home_name,
