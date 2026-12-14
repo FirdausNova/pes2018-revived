@@ -92,6 +92,8 @@ class CommandDispatcher(
             "CMD_GET_PLAYERINFO": self._cmd_get_playerinfo,
             "CMD_SET_PLAYERPROFILE": self._cmd_set_playerprofile,
             "CMD_SET_AVATAR": self._cmd_set_avatar,
+            "CMD_SET_GAMEPLAN": self._cmd_set_gameplan,
+            "CMD_GET_GAMEPLAN": self._cmd_get_gameplan,
             "CMD_CHECK_STRING": self._cmd_check_string,
             "CMD_GET_MATCHREJECTLIST": self._cmd_get_matchrejectlist,
             "CMD_GET_LOBBYLIST": self._cmd_get_lobbylist,

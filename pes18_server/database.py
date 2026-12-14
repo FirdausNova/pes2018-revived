@@ -114,6 +114,15 @@ class Database(
                 login_username TEXT PRIMARY KEY,
                 active_account_id INTEGER NOT NULL DEFAULT 0
             );
+
+            CREATE TABLE IF NOT EXISTS player_gameplans (
+                pid INTEGER NOT NULL,
+                mode TEXT NOT NULL,
+                gameplan_data_size INTEGER NOT NULL DEFAULT 0,
+                gameplan_data TEXT NOT NULL DEFAULT '',
+                updated_at INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (pid, mode)
+            );
             """
         )
         # Safe in-place migration for existing databases created with earlier schema
@@ -453,3 +462,34 @@ class Database(
             (avatar_data, int(avatar_data_size), avatar_md5, pid),
         )
         self._conn.commit()
+
+    def set_player_gameplan(
+        self,
+        pid: int,
+        mode: str,
+        gameplan_data_size: int,
+        gameplan_data: str,
+    ) -> None:
+        clean_mode = (mode or "DEFAULT").strip()[:32] or "DEFAULT"
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO player_gameplans (pid, mode, gameplan_data_size, gameplan_data, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(pid, mode) DO UPDATE SET
+                    gameplan_data_size = excluded.gameplan_data_size,
+                    gameplan_data = excluded.gameplan_data,
+                    updated_at = excluded.updated_at
+                """,
+                (int(pid), clean_mode, int(gameplan_data_size), str(gameplan_data), int(time.time())),
+            )
+
+    def get_player_gameplan(self, pid: int, mode: str) -> tuple[int, str]:
+        clean_mode = (mode or "DEFAULT").strip()[:32] or "DEFAULT"
+        row = self._conn.execute(
+            "SELECT gameplan_data_size, gameplan_data FROM player_gameplans WHERE pid = ? AND mode = ?",
+            (int(pid), clean_mode),
+        ).fetchone()
+        if row is None:
+            return 0, ""
+        return int(row["gameplan_data_size"] or 0), str(row["gameplan_data"] or "")

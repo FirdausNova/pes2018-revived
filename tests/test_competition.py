@@ -102,7 +102,30 @@ class TestOnlineCompetition(ServerTestCase):
             self.assertEqual(w1["player_num"], 1)
             s1.pending_pushes.clear()
 
-            # Player 1 registers Arsenal (101) with 1 squad member blob
+            # Player 1 registers Arsenal (101) with Game Plan + 1 squad member blob
+            gp_payload = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo="
+            self.dispatcher.dispatch(
+                s1,
+                {
+                    "msgid": "CMD_SET_GAMEPLAN",
+                    "rqid": 11,
+                    "pid": p1,
+                    "mode": "COMPE",
+                    "gameplan_data_size": 26,
+                    "gameplan_data": gp_payload,
+                },
+            )
+            gp_resp = self.dispatcher.dispatch(
+                s1, {"msgid": "CMD_GET_GAMEPLAN", "rqid": 11, "pid": p1, "mode": "COMPE"}
+            )
+            self.assertEqual(gp_resp["gameplan_data_size"], 26)
+            self.assertEqual(gp_resp["gameplan_data"], gp_payload)
+            gp_other = self.dispatcher.dispatch(
+                s1, {"msgid": "CMD_GET_GAMEPLAN", "rqid": 11, "pid": p1, "mode": "OTHER_MODE"}
+            )
+            self.assertEqual(gp_other["gameplan_data_size"], 0)
+            self.assertEqual(gp_other["gameplan_data"], "")
+
             member_blob = packb({"gameplayer_id": 45023, "uniform_number": 7, "goal": 0, "assist": 0})
             self.dispatcher.dispatch(
                 s1,

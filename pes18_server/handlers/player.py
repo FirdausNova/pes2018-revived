@@ -320,3 +320,45 @@ class PlayerHandlersMixin:
             "all_gp": p.gp if p else 10000,
             "all_achievement_bit_array": list(p.achievement_bits) if p else [0] * 16,
         }
+
+    def _cmd_set_gameplan(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_141A55340 (expects only msgid, rqid, result)
+        p = self._resolve_session_player(session, req)
+        pid = int(req.get("pid") or (p.pid if p else 0) or session.current_pid or 0)
+        mode = str(req.get("mode") or "DEFAULT")
+        raw_data = req.get("gameplan_data", "")
+        if isinstance(raw_data, (bytes, bytearray)):
+            gp_str = bytes(raw_data).decode("ascii", errors="ignore")
+        else:
+            gp_str = str(raw_data or "")
+        gp_size = int(req.get("gameplan_data_size") or 0)
+        if pid > 0 and gp_str:
+            self.db.set_player_gameplan(pid, mode, gp_size, gp_str)
+            log.info(
+                "[%s] CMD_SET_GAMEPLAN pid=%d mode=%s size=%d str_len=%d",
+                session.peer,
+                pid,
+                mode,
+                gp_size,
+                len(gp_str),
+            )
+        return {}
+
+    def _cmd_get_gameplan(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified response schema in PES2018.exe sub_141A1C040
+        p = self._resolve_session_player(session, req)
+        pid = int(req.get("pid") or (p.pid if p else 0) or session.current_pid or 0)
+        mode = str(req.get("mode") or "DEFAULT")
+        gp_size, gp_str = self.db.get_player_gameplan(pid, mode) if pid > 0 else (0, "")
+        log.info(
+            "[%s] CMD_GET_GAMEPLAN pid=%d mode=%s -> size=%d str_len=%d",
+            session.peer,
+            pid,
+            mode,
+            gp_size,
+            len(gp_str),
+        )
+        return {
+            "gameplan_data_size": gp_size,
+            "gameplan_data": gp_str,
+        }
