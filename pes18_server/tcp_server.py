@@ -83,6 +83,86 @@ class Pes18TcpServer:
             await self._server.wait_closed()
             self._server = None
 
+    async def _send_keepalive(self, session: ClientSession, writer: asyncio.StreamWriter) -> None:
+        reply = serialize_frame(
+            MSGID_KEEPALIVE,
+            session.seq_out,
+            b"",
+            self.blowfish,
+            self.aes,
+        )
+        session.seq_out += 1
+        writer.write(reply)
+        await writer.drain()
+
+    async def _send_messages(
+        self,
+        session: ClientSession,
+        writer: asyncio.StreamWriter,
+        messages: list[dict],
+        *,
+        enhanced: bool,
+    ) -> None:
+        for msg in messages:
+            out_frames, session.seq_out = encode_message_frames(
+                msg,
+                session.seq_out,
+                self.blowfish,
+                self.aes,
+                enhanced=enhanced,
+            )
+            for wire in out_frames:
+                writer.write(wire)
+        await writer.drain()
+
+    async def _flush_other_pushes(self, sender_peer: str) -> None:
+        for other_peer, (other_sess, other_writer) in list(self.active_sessions.items()):
+            if other_peer == sender_peer or not other_sess.pending_pushes:
+                continue
+            pushes = list(other_sess.pending_pushes)
+            other_sess.pending_pushes.clear()
+            try:
+                for pmsg in pushes:
+                    log.info("[%s] <- PUSH %s (rqid=0)", other_peer, pmsg.get("msgid"))
+                await self._send_messages(
+                    other_sess,
+                    other_writer,
+                    pushes,
+                    enhanced=other_sess.enhanced_mode,
+                )
+            except Exception:
+                log.debug("[%s] Failed flushing push to peer", other_peer)
+
+    async def _process_frame(
+        self,
+        session: ClientSession,
+        writer: asyncio.StreamWriter,
+        assembler: MioMessageAssembler,
+        frame: object,
+    ) -> bool:
+        """Process one decoded MIO frame; return True if connection should close."""
+        if frame.msg_id == MSGID_KEEPALIVE:  # type: ignore[attr-defined]
+            await self._send_keepalive(session, writer)
+            return False
+
+        has_msg, payload = assembler.feed(frame)  # type: ignore[arg-type]
+        if not has_msg:
+            return False
+        if not isinstance(payload, dict):
+            raise MioProtocolError(f"Expected MessagePack map, got {type(payload).__name__}")
+
+        session.enhanced_mode = frame.enhanced  # type: ignore[attr-defined]
+        resp = self.dispatcher.dispatch(session, payload)
+        messages_to_send = [resp]
+        if session.pending_pushes:
+            for pmsg in session.pending_pushes:
+                log.info("[%s] <- PUSH %s (rqid=0)", session.peer, pmsg.get("msgid"))
+            messages_to_send.extend(session.pending_pushes)
+            session.pending_pushes.clear()
+        await self._send_messages(session, writer, messages_to_send, enhanced=frame.enhanced)  # type: ignore[attr-defined]
+        await self._flush_other_pushes(session.peer)
+        return payload.get("msgid") == "CMD_DISCONNECT"
+
     async def _handle_client(
         self,
         reader: asyncio.StreamReader,
@@ -109,69 +189,7 @@ class Pes18TcpServer:
                     frame = parse_frame_from_buffer(buf, self.blowfish, self.aes)
                     if frame is None:
                         break
-
-                    if frame.msg_id == MSGID_KEEPALIVE:
-                        reply = serialize_frame(
-                            MSGID_KEEPALIVE,
-                            session.seq_out,
-                            b"",
-                            self.blowfish,
-                            self.aes,
-                        )
-                        session.seq_out += 1
-                        writer.write(reply)
-                        await writer.drain()
-                        continue
-
-                    has_msg, payload = assembler.feed(frame)
-                    if not has_msg:
-                        continue
-                    if not isinstance(payload, dict):
-                        raise MioProtocolError(f"Expected MessagePack map, got {type(payload).__name__}")
-
-                    session.enhanced_mode = frame.enhanced
-                    resp = self.dispatcher.dispatch(session, payload)
-                    messages_to_send = [resp]
-                    if session.pending_pushes:
-                        for pmsg in session.pending_pushes:
-                            log.info("[%s] <- PUSH %s (rqid=0)", peer, pmsg.get("msgid"))
-                        messages_to_send.extend(session.pending_pushes)
-                        session.pending_pushes.clear()
-                    for msg in messages_to_send:
-                        out_frames, session.seq_out = encode_message_frames(
-                            msg,
-                            session.seq_out,
-                            self.blowfish,
-                            self.aes,
-                            enhanced=frame.enhanced,
-                        )
-                        for wire in out_frames:
-                            writer.write(wire)
-                    await writer.drain()
-
-                    # Flush any real-time WatchList pushes queued for other connected sessions
-                    for other_peer, (other_sess, other_writer) in list(self.active_sessions.items()):
-                        if other_peer == peer or not other_sess.pending_pushes:
-                            continue
-                        pushes = list(other_sess.pending_pushes)
-                        other_sess.pending_pushes.clear()
-                        try:
-                            for pmsg in pushes:
-                                log.info("[%s] <- PUSH %s (rqid=0)", other_peer, pmsg.get("msgid"))
-                                p_frames, other_sess.seq_out = encode_message_frames(
-                                    pmsg,
-                                    other_sess.seq_out,
-                                    self.blowfish,
-                                    self.aes,
-                                    enhanced=other_sess.enhanced_mode,
-                                )
-                                for wire in p_frames:
-                                    other_writer.write(wire)
-                            await other_writer.drain()
-                        except Exception:
-                            log.debug("[%s] Failed flushing push to peer", other_peer)
-
-                    if payload.get("msgid") == "CMD_DISCONNECT":
+                    if await self._process_frame(session, writer, assembler, frame):
                         return
         except (MioProtocolError, ConnectionResetError, BrokenPipeError) as exc:
             log.warning("[%s] Protocol/connection closed: %s", peer, exc)
