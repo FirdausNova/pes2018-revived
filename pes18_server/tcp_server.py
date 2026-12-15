@@ -64,6 +64,14 @@ class Pes18TcpServer:
             log.info("Kicked %d active TCP session(s) via server-side logout", count)
         return count
 
+    def flush_all_pushes(self) -> None:
+        """Schedule an immediate flush of queued pushes across all active TCP sessions."""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        loop.create_task(self._flush_other_pushes(""))
+
     async def start(self) -> None:
         self._server = await asyncio.start_server(
             self._handle_client,

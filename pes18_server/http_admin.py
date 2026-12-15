@@ -1,0 +1,150 @@
+"""HTTP admin endpoints for sessions, custom cup CRUD, asset uploads, and Playoff test triggers."""
+
+from __future__ import annotations
+
+import json
+import urllib.parse
+from typing import Any
+
+from .admin_ui import render_admin_page
+from .database import Database
+
+
+class AdminHttpHandlersMixin:
+    """Admin panel HTTP handlers mixed into Pes18HttpServer.
+
+    Expects on `self`:
+      - `self.db`: Database
+      - `self.tcp_server`: Pes18TcpServer | None
+      - `self._redirect(location)`
+    """
+
+    db: Database
+    tcp_server: Any | None
+
+    def _handle_admin_page(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        sessions = self.tcp_server.list_active_sessions() if self.tcp_server else []
+        page = render_admin_page(
+            self.db,
+            sessions,
+            notice=params.get("msg", ""),
+            error=params.get("err", ""),
+        )
+        return 200, "text/html; charset=utf-8", page.encode("utf-8")
+
+    def _parse_cup_form(self, params: dict[str, str]) -> dict[str, Any]:
+        is_browser_form = params.get("_form_submit") == "1"
+        data: dict[str, Any] = dict(params)
+        if is_browser_form:
+            for yn_key in (
+                "use_club",
+                "use_national",
+                "is_equalization",
+                "is_e_sports",
+                "is_coach_mode",
+                "is_random_selection",
+            ):
+                data[yn_key] = params.get(yn_key, "NO")
+            data["enabled"] = params.get("enabled", "0")
+        return data
+
+    def _handle_admin_cup_create(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        ok, res = self.db.create_competition(self._parse_cup_form(params))
+        if ok:
+            msg = urllib.parse.quote_plus(f"Created custom cup #{res}")
+            return self._redirect(f"/admin?msg={msg}")
+        err = urllib.parse.quote_plus(str(res))
+        return self._redirect(f"/admin?err={err}")
+
+    def _handle_admin_cup_update(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        try:
+            cid = int(params.get("compe_id", "0") or "0")
+        except ValueError:
+            cid = 0
+        ok, msg_text = self.db.update_competition(cid, self._parse_cup_form(params))
+        if ok:
+            return self._redirect(f"/admin?msg={urllib.parse.quote_plus(msg_text)}")
+        return self._redirect(f"/admin?err={urllib.parse.quote_plus(msg_text)}")
+
+    def _handle_admin_cup_delete(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        try:
+            cid = int(params.get("compe_id", "0") or "0")
+        except ValueError:
+            cid = 0
+        removed = self.db.delete_competition(cid)
+        if removed:
+            return self._redirect(f"/admin?msg={urllib.parse.quote_plus(f'Deleted cup #{cid}')}")
+        return self._redirect("/admin?err=Competition+not+found")
+
+    def _handle_admin_cup_reset_timer(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        try:
+            cid = int(params.get("compe_id", "0") or "0")
+        except ValueError:
+            cid = 0
+        ok = self.db.reset_competition_timer(cid)
+        if ok:
+            return self._redirect(f"/admin?msg={urllib.parse.quote_plus(f'Reset countdown timer for cup #{cid}')}")
+        return self._redirect("/admin?err=Competition+not+found")
+
+    def _handle_admin_cup_playoff(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        """Test-only endpoint to transition a cup into Knockout Playoff or back to Qualifier."""
+        try:
+            cid = int(params.get("compe_id", "0") or "0")
+        except ValueError:
+            cid = 0
+        action = str(params.get("action", "start") or "start").strip().lower()
+        if action == "reset":
+            ok = self.db.reset_competition_playoff(cid)
+            if ok:
+                msg = urllib.parse.quote_plus(f"[Test Only] Reset cup #{cid} back to Qualifier phase")
+                return self._redirect(f"/admin?msg={msg}")
+            return self._redirect("/admin?err=Competition+not+found")
+        ok, res = self.db.start_competition_playoff(cid)
+        if not ok:
+            return self._redirect(f"/admin?err={urllib.parse.quote_plus(str(res))}")
+        assert isinstance(res, dict)
+        notified = 0
+        if self.tcp_server is not None:
+            notified = self.tcp_server.dispatcher.broadcast_playoff_started(cid)
+            self.tcp_server.flush_all_pushes()
+        msg = urllib.parse.quote_plus(
+            f"[Test Only] Started Playoff for cup #{cid} ({res['match_count']}, notified {notified} players)"
+        )
+        return self._redirect(f"/admin?msg={msg}")
+
+    def _handle_admin_logout(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        kicked = self.tcp_server.kick_all_sessions() if self.tcp_server else 0
+        return self._redirect(f"/admin?msg=Logged+out+({kicked}+session+disconnected)")
+
+    def _handle_admin_new_account(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        kicked = self.tcp_server.kick_all_sessions() if self.tcp_server else 0
+        self.db.prepare_new_account_on_next_login()
+        return self._redirect(
+            f"/admin?msg=Logged+out+({kicked})+and+armed+New+Account+creation+for+next+login"
+        )
+
+    def _handle_admin_switch(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        acc_id = int(params.get("account_id", "0") or "0")
+        ok = self.db.switch_active_account(acc_id)
+        kicked = self.tcp_server.kick_all_sessions() if self.tcp_server else 0
+        msg = f"Switched+to+account+{acc_id}+(disconnected+{kicked})" if ok else "Account+not+found"
+        return self._redirect(f"/admin?msg={msg}")
+
+    def _handle_admin_upload_banner(
+        self, params: dict[str, str], body: bytes
+    ) -> tuple[int, str, bytes]:
+        try:
+            compe_id = int(params.get("compe_id", "0") or "0")
+        except ValueError:
+            compe_id = 0
+        kind = params.get("kind", "banner")
+        ok, info = self.db.set_competition_asset(compe_id, kind, body)
+        status = 200 if ok else 400
+        return status, "application/json", json.dumps({"ok": ok, "message": info}).encode("utf-8")
+
+    def _handle_admin_delete_banner(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        compe_id = int(params.get("compe_id", "0") or "0")
+        kind = params.get("kind", "banner")
+        removed = self.db.delete_competition_asset(compe_id, kind)
+        msg = f"Reset+{kind}+for+competition+{compe_id}+to+default" if removed else "No+custom+asset+to+reset"
+        return self._redirect(f"/admin?msg={msg}")

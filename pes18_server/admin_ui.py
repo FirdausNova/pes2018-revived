@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import html
 import json
-import urllib.parse
 from typing import Any
 
+from .admin_cup_ui import cup_editor_payload, render_account_rows, render_cup_row
 from .competition_store import (
     MAX_DURATION_MINUTES,
     MIN_DURATION_MINUTES,
@@ -34,11 +34,6 @@ def _options_html(values: tuple[str, ...], selected: str = "", labels: dict[str,
     return "".join(out)
 
 
-def _format_mmss(seconds: int) -> str:
-    s = max(0, int(seconds))
-    return f"{s // 60:02d}:{s % 60:02d}"
-
-
 def render_admin_page(
     db: Database,
     sessions: list[dict[str, Any]],
@@ -54,118 +49,11 @@ def render_admin_page(
         for s in sessions
     ) or "<tr><td colspan='4'>No active online session</td></tr>"
 
-    acc_rows = ""
-    for a in accounts:
-        badge = "<span class='badge green'>ACTIVE</span>" if a["is_active"] else ""
-        av = f"Yes ({a['avatar_data_size']}B)" if a["avatar_data_size"] else "None"
-        acc_rows += (
-            f"<tr><td>{a['account_id']} {badge}</td>"
-            f"<td>{html.escape(str(a['username']))}</td>"
-            f"<td>{html.escape(str(a['player_name'] or '(no player yet)'))}</td>"
-            f"<td>{a['gp'] if a['gp'] is not None else '-'}</td>"
-            f"<td>{av}</td>"
-            f"<td><form method='POST' action='/admin/switch' style='margin:0'>"
-            f"<input type='hidden' name='account_id' value='{a['account_id']}'>"
-            f"<button type='submit'>Use This Account</button></form></td></tr>"
-        )
-    if not acc_rows:
-        acc_rows = "<tr><td colspan='6'>No accounts yet</td></tr>"
-
-    cups_json_map: dict[int, dict[str, Any]] = {}
-    cup_rows = ""
-    for c in cups:
-        cid = int(c["compe_id"])
-        cups_json_map[cid] = {
-            "compe_id": cid,
-            "compe_name": c["compe_name"],
-            "compe_mode": c["compe_mode"],
-            "compe_kind": c["compe_kind"],
-            "compe_license": c["compe_license"],
-            "category": c["category"],
-            "use_club": c["use_club"],
-            "use_national": c["use_national"],
-            "gametime_pre": c["gametime_pre"],
-            "gametime_playoff": c["gametime_playoff"],
-            "gametime_final": c["gametime_final"],
-            "condition": c["condition"],
-            "player_capacity": c["player_capacity"],
-            "duration_minutes": c["duration_minutes"],
-            "is_coach_mode": c["is_coach_mode"],
-            "is_random_selection": c["is_random_selection"],
-            "is_e_sports": c["is_e_sports"],
-            "is_equalization": c["is_equalization"],
-            "enabled": c["enabled"],
-        }
-
-        status_badge = (
-            "<span class='badge green'>LIVE</span>"
-            if int(c["enabled"])
-            else "<span class='badge gray'>DISABLED</span>"
-        )
-        teams_desc = " &amp; ".join(
-            t
-            for t, flag in (("Club", c["use_club"]), ("National", c["use_national"]))
-            if flag == "YES"
-        ) or "None"
-        flags: list[str] = []
-        if c["is_equalization"] == "YES":
-            flags.append("OVR Equalized")
-        if c["is_e_sports"] == "YES":
-            flags.append("eSports")
-        if c["is_coach_mode"] == "YES":
-            flags.append("Coach")
-        if c["is_random_selection"] == "YES":
-            flags.append("Random")
-        flags_html = f"<br><small style='color:#1a73e8'>{', '.join(flags)}</small>" if flags else ""
-
-        asset_cells: list[str] = []
-        for kind, endpoint in (("banner", "/pes18/banner"), ("logo", "/pes18/logo")):
-            meta = c.get(kind)
-            if meta:
-                fn = html.escape(str(meta["filename"]))
-                kb = meta["size"] / 1024.0
-                preview = (
-                    f"<div><img src='{endpoint}?fname={urllib.parse.quote(str(meta['filename']))}' "
-                    f"style='max-width:160px;max-height:56px;border:1px solid #ccc;display:block;margin-bottom:4px'>"
-                    f"<small>{fn} ({kb:.1f} KB)</small></div>"
-                    f"<form method='POST' action='/admin/delete_banner' style='display:inline;margin-right:4px'>"
-                    f"<input type='hidden' name='compe_id' value='{cid}'>"
-                    f"<input type='hidden' name='kind' value='{kind}'>"
-                    f"<button type='submit' class='sm'>Reset</button></form>"
-                )
-            else:
-                preview = "<div style='color:#666;margin-bottom:4px'><small>Default PES 2018</small></div>"
-            uploader = (
-                f"<input type='file' accept='image/png' id='f_{cid}_{kind}' style='max-width:155px;font-size:11px'> "
-                f"<button type='button' class='primary sm' onclick=\"uploadAsset({cid},'{kind}')\">Upload</button>"
-            )
-            asset_cells.append(f"<td>{preview}{uploader}</td>")
-
-        cup_rows += (
-            f"<tr>"
-            f"<td><b>#{cid} {html.escape(str(c['compe_name']))}</b> {status_badge}<br>"
-            f"<small>Mode: <code>{html.escape(str(c['compe_mode']))}</code> | "
-            f"Theme: <code>{html.escape(str(c['compe_kind']))}</code></small><br>"
-            f"<small>License: {html.escape(str(c['compe_license']))} | Teams: {teams_desc} | "
-            f"Cond: {html.escape(str(c['condition']))}</small>{flags_html}</td>"
-            f"<td><small>Match: {html.escape(str(c['gametime_pre']))} / "
-            f"{html.escape(str(c['gametime_playoff']))} / {html.escape(str(c['gametime_final']))}</small><br>"
-            f"<small>Cycle: <b>{int(c['duration_minutes'])} min</b> | Left: <b>{_format_mmss(int(c['remaining_seconds']))}</b></small><br>"
-            f"<small>Players: <b>{int(c['player_num'])}/{int(c['player_capacity'])}</b></small></td>"
-            f"{''.join(asset_cells)}"
-            f"<td style='white-space:nowrap'>"
-            f"<button type='button' class='primary sm' onclick='editCup({cid})'>Edit</button> "
-            f"<form method='POST' action='/admin/cup/reset_timer' style='display:inline'>"
-            f"<input type='hidden' name='compe_id' value='{cid}'>"
-            f"<button type='submit' class='sm'>Reset Timer</button></form><br>"
-            f"<form method='POST' action='/admin/cup/delete' style='display:inline;margin-top:4px' "
-            f"onsubmit=\"return confirm('Delete cup #{cid} ({html.escape(str(c['compe_name']))})?')\">"
-            f"<input type='hidden' name='compe_id' value='{cid}'>"
-            f"<button type='submit' class='danger sm' style='margin-top:4px'>Delete</button></form>"
-            f"</td></tr>"
-        )
-    if not cup_rows:
-        cup_rows = "<tr><td colspan='5'>No competitions yet — create one above!</td></tr>"
+    acc_rows = render_account_rows(accounts)
+    cups_json_map = {int(c["compe_id"]): cup_editor_payload(c) for c in cups}
+    cup_rows = "".join(render_cup_row(c) for c in cups) or (
+        "<tr><td colspan='5'>No competitions yet — create one above!</td></tr>"
+    )
 
     notice_box = (
         f"<p class='alert ok'>{html.escape(notice)}</p>" if notice else ""
@@ -195,6 +83,7 @@ button.sm {{ padding: 4px 8px; font-size: 12px; }}
 .actions {{ display: flex; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }}
 .danger {{ background: #d93025; color: #fff; border-color: #d93025; }}
 .primary {{ background: #1a73e8; color: #fff; border-color: #1a73e8; }}
+.warn {{ background: #e37400; color: #fff; border-color: #e37400; }}
 .alert {{ padding: 10px 12px; border-radius: 5px; margin-bottom: 14px; }}
 .alert.ok {{ background: #e6f7ec; border: 1px solid #2e8b57; color: #155724; }}
 .alert.err {{ background: #fdecea; border: 1px solid #d93025; color: #8c1d18; }}
@@ -207,6 +96,9 @@ button.sm {{ padding: 4px 8px; font-size: 12px; }}
 .badge {{ display: inline-block; padding: 1px 6px; font-size: 11px; border-radius: 10px; font-weight: 600; vertical-align: middle; }}
 .badge.green {{ background: #d4edda; color: #155724; }}
 .badge.gray {{ background: #e2e8f0; color: #475569; }}
+.badge.blue {{ background: #dbeafe; color: #1e40af; }}
+.badge.warn {{ background: #ffedd5; color: #9a3412; }}
+.badge.purple {{ background: #f3e8ff; color: #6b21a8; }}
 </style></head><body>
 <h1>PES 2018 Revived — Admin Panel &amp; Custom Cup Editor</h1>
 {notice_box}{error_box}
@@ -289,6 +181,7 @@ button.sm {{ padding: 4px 8px; font-size: 12px; }}
     <li><b>Banner (<code>BANNER</code>)</b>: Rekomendasi <b>1000 &times; 100 px</b> (rasio lebar <b>10:1</b>, sesuai slot PES 2018 <code>~10:1</code>&ndash;<code>11.7:1</code> agar tidak gepeng/melebar; alternatif 960&times;96 / 1024&times;100 px) &mdash; Format <b>PNG</b>, Max Size <b>256 KB</b> (262.144 bytes).</li>
     <li><b>Logo (<code>LOGO</code>)</b>: Rekomendasi <b>256 &times; 256 px</b> (rasio kotak <b>1:1</b>, opsional 128&times;128 / 512&times;512 px, transparan didukung) &mdash; Format <b>PNG</b>, Max Size <b>256 KB</b> (262.144 bytes).</li>
     <li><small style="color:#555">Cup dengan custom logo otomatis memakai tema menu bersih (<code>NO_LICENSE</code>) agar emblem bawaan seperti UEFA Champions League tidak menumpuk di belakang logo custom. Perubahan langsung aktif tanpa restart server.</small></li>
+    <li><small style="color:#9a3412"><b>Playoff [Test Only]</b>: Tombol <code>Start Playoff [Test]</code> / <code>Reset Qualifier [Test]</code> hanya untuk menguji bracket knockout tanpa menunggu jendela kualifikasi &mdash; katalog cup, aturan, dan banner/logo asli tidak diubah.</small></li>
   </ul>
 </div>
 <table>
