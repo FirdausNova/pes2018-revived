@@ -170,7 +170,7 @@ Numbers from the audit of `main` on 2026-12-15.
 | # | Target | Lines | Plan | Risk |
 |---|---|---:|---|---|
 | 1 | `gamerelay_server.py` | 1305 | Package `gamerelay/` (§5.1) and handler table for `datagram_received` (299) and `parse_middle_packet` (117) | High. Relay is timing-sensitive, live-test after every step |
-| 2 | `competition_store.py` | 1084 | Per-domain split (§5.4) | Medium |
+| 2 | ~~`competition_store.py`~~ | ~~1084~~ | **Done** — split into `pes18_server/competition_store/` (`constants`, `schema`, `catalog`, `assets`, `standings`; all ≤ 300 lines) | Medium |
 | 3 | `handlers/competition.py` | 600 | Split by sub-feature (catalog, team, watch push, matchmaking) | Medium |
 | 4 | `admin_ui.py::render_admin_page` | 332 | Per-panel functions (§5.6) | Low |
 | 5 | `handlers/results.py::_build_verdict` | 138 | Named steps (§5.3) | Medium (affects verdict push) |

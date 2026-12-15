@@ -85,7 +85,7 @@ Key ideas:
 | `pes18_server/database.py` | `Database` class composing store mixins. SQLite schema for accounts, players, bindings, and `game_plans` |
 | `pes18_server/match_store.py` | `MatchStoreMixin`. `matches` table, Elo (`compute_elo`), atomic match recording & history queries |
 | `pes18_server/division_store.py` | `DivisionStoreMixin`. `division_seasons` table, promotion/relegation rules, and HTTP leaderboard queries |
-| `pes18_server/competition_store.py` | `CompetitionStoreMixin`. `competitions`, `comp_entries`, `comp_matches`, `comp_assets` tables; rolling `< 99:59` windows; custom cup CRUD; extensionless asset filename migration; `NO_LICENSE` override for custom logos |
+| `pes18_server/competition_store/` | `CompetitionStoreMixin` package (`constants.py`, `schema.py`, `catalog.py`, `assets.py`, `standings.py`). `competitions`, `comp_entries`, `comp_matches`, `comp_assets` tables; rolling `< 99:59` windows; custom cup CRUD; extensionless asset filename migration; `NO_LICENSE` override for custom logos |
 | `pes18_server/coop_store.py` | `CoopStoreMixin`. SQLite `coop_profiles` / `coop_clans` + in-memory Co-op rooms & Casual Match groups |
 | `pes18_server/room_store.py` | `RoomStoreMixin`. **In-memory** lobby membership, active rooms, NTL endpoints |
 
@@ -98,7 +98,7 @@ Key ideas:
 | Online Division seasons & points | SQLite (`division_store.py`) | Yes |
 | Competition catalog, entries, match results & custom PNG banners/logos | SQLite (`competition_store.py`) | Yes |
 | Co-op player profiles & clans | SQLite (`coop_store.py`) | Yes |
-| Lobby membership, rooms, NTL endpoints, matchmaking queues, competition countdown windows, GameRelay peers | Memory (`room_store.py`, `competition_store.py`, `coop_store.py`, `gamerelay_server.py`) | No |
+| Lobby membership, rooms, NTL endpoints, matchmaking queues, competition countdown windows, GameRelay peers | Memory (`room_store.py`, `competition_store/`, `coop_store.py`, `gamerelay_server.py`) | No |
 | Per-connection session | `ClientSession` | No |
 
 ---
@@ -128,7 +128,7 @@ run_server.py
 | A new `CMD_*` for lobby or block navigation | `handlers/lobby.py` |
 | A new `CMD_*` for rooms, chat, or WatchList pushes | `handlers/room.py` |
 | A new `CMD_*` for match start, P2P, phases, teams | `handlers/match.py` |
-| A new `CMD_*` for Online Competitions (`COMPLG`) | `handlers/competition.py` + `competition_store.py` |
+| A new `CMD_*` for Online Competitions (`COMPLG`) | `handlers/competition.py` + `competition_store/` |
 | A new `CMD_*` for scores, verdicts, or match history | `handlers/results.py` |
 | A whole new feature (PES LEAGUE, myClub, Team Play 11v11) | A new `handlers/<feature>.py` mixin, plus a `*_store.py` mixin if it needs persistence |
 | A new SQLite table | A new `*_store.py` mixin with its own `_init_*_schema()`, called from `Database.__init__` |
@@ -153,7 +153,7 @@ Never leave a command as an unregistered stub in production. Either implement it
 
 | Item | Target | Hard limit | Action when exceeded |
 |---|---:|---:|---|
-| Source module | ≤ 300 lines | ~400 | Split by domain (note: `competition_store.py` / `competition.py` / `gamerelay_server.py` are candidates for sub-module splitting as features grow) |
+| Source module | ≤ 300 lines | ~400 | Split by domain (note: `handlers/competition.py` / `gamerelay_server.py` are remaining candidates for sub-module splitting as features grow) |
 | Test file | ≤ 300 lines | ~500 | Split by area |
 | Function | ≤ 50 lines | ~80 | Extract helpers (route/schema tables are exceptions) |
 | Mixin | One domain | — | If its docstring needs "and" twice, split it |
