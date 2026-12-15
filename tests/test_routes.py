@@ -15,7 +15,7 @@ from pes18_server.handlers import ClientSession
 class TestRoutes(ServerTestCase):
     async def test_dispatcher_routes_smoke(self) -> None:
         routes = self.dispatcher._routes
-        self.assertEqual(len(routes), 212)
+        self.assertEqual(len(routes), 213)
         for msgid, handler in routes.items():
             self.assertTrue(msgid.startswith("CMD_"), f"Unexpected route key: {msgid}")
             self.assertTrue(callable(handler), f"Handler for {msgid} is not callable")
@@ -126,6 +126,32 @@ class TestRoutes(ServerTestCase):
             self.dispatcher.dispatch(s, {"msgid": "CMD_SEND_MATCH_ANALYZE", "rqid": 6})["result"],
             RESULT_OK,
         )
+
+    async def test_position_rating_and_menu_command_schemas(self) -> None:
+        s = ClientSession(peer="10.0.0.99:50099")
+        pr = self.dispatcher.dispatch(s, {"msgid": "CMD_GET_POSITION_RATING", "rqid": 7})
+        self.assertEqual(pr["pos_rating_list"], [])
+        self.assertEqual(pr["total_position_rating"], 0)
+        self.assertEqual(pr["total_position_match_num"], 0)
+
+        notif = self.dispatcher.dispatch(s, {"msgid": "CMD_GET_DMM_NOTIFICATION", "rqid": 8})
+        self.assertEqual(notif["info_list"], [])
+        self.assertEqual(notif["info_list_num"], 0)
+
+        news = self.dispatcher.dispatch(s, {"msgid": "CMD_GET_DMM_ONLINE_NEWS", "rqid": 9})
+        self.assertEqual(news["news_info"], [])
+
+        warn = self.dispatcher.dispatch(s, {"msgid": "CMD_GET_MANNER_WARN", "rqid": 10})
+        self.assertEqual(warn["warn_kind"], "NONE")
+
+        env = self.dispatcher.dispatch(s, {"msgid": "CMD_GET_MATCH_ANALYZE_ENV", "rqid": 11})
+        self.assertEqual(len(env["posession"]), 3)
+        self.assertEqual(env["favorite_play_rate"], 10)
+
+        bml = self.dispatcher.dispatch(s, {"msgid": "CMD_REQWATCHL_BLOCK_MATCH_LIST", "rqid": 12})
+        self.assertEqual(bml["list_type"], "ADD")
+        self.assertEqual(bml["list_key_name"], "room_id")
+        self.assertEqual(bml["list_data"], [])
 
 
 if __name__ == "__main__":

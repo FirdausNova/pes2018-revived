@@ -15,12 +15,6 @@ Active and resolved issues tracked during reverse engineering and live testing.
   - Reverse-engineer why clients remain on `"Checking Connection Status."` after opening `ch=14` & `ch=15` (check whether `PES2018.exe` expects an initial `Msp` / RTT / peer-ready probe on `ch=14`/`ch=15` or server-side `CMD_WATCH_GAMERELAY_CHECK_RES` trigger for 2vCOM / 3vCOM / 3v3).
   - End-to-end gameplay testing across 2–6 clients (paused for now due to lack of multi-client testers).
 
-### [OPEN-07] Web User Portal & Optional License Patch Download Page (Planned)
-- **Status**: Planned Enhancement.
-- **Goal**: Add a dedicated player-facing web portal (`GET /` or `GET /downloads`, separate from `/admin`) featuring:
-  - Server status, quick-connect `hosts` configuration, and currently active LiveUpdate (`LIVE00000000`) version/MD5.
-  - **Additional License Patch Download** panel listing optional full-license CPK packs from the server admin's local `dlc/patch_manifest.json` (gitignored, never bundled in the repository), with direct download links, chunked HTTP streaming (`GET /dlc/<file>`) so multi-GB CPKs never load fully into server RAM, and copy-paste `python tools/install_patch.py install --target "<pes18_dir>" --from-server http://<server>/dlc` one-command setup instructions.
-
 ---
 
 ## Resolved Issues
@@ -115,3 +109,15 @@ Active and resolved issues tracked during reverse engineering and live testing.
 ### [FIXED-24] `"Downloading Live Update"` repeated on every login and menu transition
 - **Cause**: Official `dt80_400E_x64.cpk` verification proved CRIWARE's `Sorted=1` TOC binary search (`criFsBinder_Find` `sub_140001BC0`) sorts entries by **uppercase full path** (`full_path.upper()`). Sorting by `(dir_name, file_name)` placed `common/etc/version/version_wu.bin` at index `[14]` instead of `[3]` (between `CoachDeleteList.bin` and `Player.bin`), so binary search missed `version_wu.bin`, left local LiveUpdate version at `0`, and re-downloaded on every `/flow` check.
 - **Fix**: Updated `pes18_server/cpk.py` (`write_cpk`) to sort TOC entries by `full_path.upper()` and added regression tests in `tests/test_dlc.py`. **Verified Live (`v102` downloaded once on boot, 0 re-downloads across subsequent `/flow` checks and lobby entry).**
+
+### [FIXED-25] Public Web User Portal, Chunked `/dlc/` Streaming & Cross-Platform AES-256-CBC (was `OPEN-07`)
+- **Resolution**:
+  - Added public player-facing Web User Portal (`pes18_server/portal_ui.py` + `pes18_server/http_portal.py`) at `GET /` and `GET /downloads` displaying server status, online count, copyable `hosts` snippet, active LiveUpdate (`LIVE00000000`) metadata, and optional Full-License Patch downloads read from the host's gitignored `dlc/patch_manifest.json` with one-command `tools/install_patch.py --from-server` sync instructions.
+  - Added async 1 MB chunked disk streaming (`_try_stream_dlc`) for `GET/HEAD /dlc/<file>` so multi-GB CPK packs never load into RAM.
+  - Split AES-256-CBC into `pes18_server/aes_win32.py` (Windows CNG fast path) and `pes18_server/aes_pure.py` (pure-Python FIPS-197 + optional `cryptography` acceleration) so the server and full test suite run natively on Windows, Linux, macOS, and CI. **Verified Live (`/` & `/downloads` portal, chunked `/dlc/` streaming, `PES2018.exe` login) & Unit Tests (`tests/test_portal.py`, `tests/test_crypto_codec.py`).**
+
+### [FIXED-26] Online Information News items could not be opened & Privacy Policy / EULA failed to load
+- **Cause**:
+  1. Disassembly of `CmdGetGlobalinfotitlelist::OnResponse` (`0x140EAAAB0`), `sub_1418C7CF0` (`0x142FE3198`, init `0x1402B49B4`), `CmdGetInfobody::OnRequest` (`0x140EB3734`), and `OnlineInformationNotice` (`0x140B1DA4D`) proved `PES2018.exe` only accepts 4 `announce_type` enum strings (`NO_BANNER_INFO`, `BANNER_INFO`, `COMPE_INFO`, `PERSONAL_INFO`) and integer `param_1`/`param_2` (`0x1419C6B78`). Sending `"NORMAL"` left `announce_type = 6` (invalid), blocking item open.
+  2. Disassembly of `ProcessOnlineInformationGetEura` (`0x1411315E0` -> `0x140E51B70`) proved the Privacy Policy / User Agreement screen queries `UrlType[9] = EULA_PES` from `CMD_GET_URLLIST` and fetches plain UTF-8 text via HTTP GET (`sub_140DBA350`). `EULA_PES` was missing from `CMD_GET_URLLIST`, so the client aborted without making an HTTP request.
+- **Fix**: Switched `_cmd_get_globalinfotitlelist` & `_cmd_get_infobody` to `"NO_BANNER_INFO"` + integer `param_1=0`/`param_2=0`, added `EULA_PES`/`EULA_MYCLUB`/`EULA_STORE`/`EULA_PES_LEAGUE`/`EULA_KONAMIID`/`TOPINFO`/`DMM_TOP`/`DMM_BODY`/`ONLINE_AD` to `_cmd_get_urllist`, added `GET /pes18/eula` in `pes18_server/http_portal.py`, and backed both with SQLite CRUD (`pes18_server/info_store.py`) + a Custom Online Information & Privacy Policy Editor in `/admin` (`pes18_server/admin_info_ui.py`). **Verified Live in `PES2018.exe` & Unit Tests (`tests/test_portal.py`).**

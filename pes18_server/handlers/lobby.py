@@ -123,3 +123,12 @@ class LobbyHandlersMixin:
         session.extra.pop("roomlist_watch_lobby", None)
         session.extra.pop("roomlist_watch_rqid", None)
         return {}
+
+    def _cmd_reqwatchl_block_match_list(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_141A3DA50 (ctor sub_141A3C830)
+        return {
+            "list_type": "ADD",
+            "list_num": 0,
+            "list_key_name": "room_id",
+            "list_data": [],
+        }

@@ -7,16 +7,25 @@
    ECB 8-byte blocks with 32-bit word byte-swap (sub_1415D98B0 / sub_1415D99F0):
      input [b0,b1,b2,b3,b4,b5,b6,b7] -> L=LE32(b0..b3), R=LE32(b4..b7) -> Blowfish -> LE32 out
 3. NclCryptAes:
-   AES-256-CBC via Windows CNG bcrypt.dll (sub_1415D9100 / sub_1415D9350 / sub_1415D95F0)
+   AES-256-CBC (Windows CNG bcrypt.dll fast path on win32 + cross-platform
+   optional cryptography / pure-Python FIPS-197 fallback for Linux/macOS/CI;
+   matches sub_1415D9100 / sub_1415D9350 / sub_1415D95F0)
 """
 
 from __future__ import annotations
 
-import ctypes
 import struct
-from ctypes import wintypes
+import sys
 
+from . import aes_pure
 from .config import NCL_BLOWFISH_KEY, NCL_MIO_XOR_KEY
+
+_aes_win32 = None
+if sys.platform == "win32":
+    try:
+        from . import aes_win32 as _aes_win32  # type: ignore[no-redef]
+    except Exception:
+        _aes_win32 = None
 
 
 # ---------------------------------------------------------------------------
@@ -183,88 +192,18 @@ class NclCryptBlowfish:
 
 
 # ---------------------------------------------------------------------------
-# 3. AES-256-CBC via Windows CNG bcrypt.dll (exact match for NclCryptAes)
+# 3. AES-256-CBC (Windows CNG bcrypt.dll + cross-platform pure-Python fallback)
 # ---------------------------------------------------------------------------
-
-_bcrypt = ctypes.WinDLL("bcrypt")
-_NTSTATUS = ctypes.c_long
-_BCRYPT_HANDLE = ctypes.c_void_p
-
-# Explicit x64-safe prototypes so 64-bit CNG handles are never truncated on Destroy/Close.
-_bcrypt.BCryptOpenAlgorithmProvider.argtypes = [
-    ctypes.POINTER(_BCRYPT_HANDLE),
-    ctypes.c_wchar_p,
-    ctypes.c_wchar_p,
-    wintypes.ULONG,
-]
-_bcrypt.BCryptOpenAlgorithmProvider.restype = _NTSTATUS
-
-_bcrypt.BCryptSetProperty.argtypes = [
-    _BCRYPT_HANDLE,
-    ctypes.c_wchar_p,
-    ctypes.c_void_p,
-    wintypes.ULONG,
-    wintypes.ULONG,
-]
-_bcrypt.BCryptSetProperty.restype = _NTSTATUS
-
-_bcrypt.BCryptGetProperty.argtypes = [
-    _BCRYPT_HANDLE,
-    ctypes.c_wchar_p,
-    ctypes.c_void_p,
-    wintypes.ULONG,
-    ctypes.POINTER(wintypes.ULONG),
-    wintypes.ULONG,
-]
-_bcrypt.BCryptGetProperty.restype = _NTSTATUS
-
-_bcrypt.BCryptGenerateSymmetricKey.argtypes = [
-    _BCRYPT_HANDLE,
-    ctypes.POINTER(_BCRYPT_HANDLE),
-    ctypes.c_void_p,
-    wintypes.ULONG,
-    ctypes.c_void_p,
-    wintypes.ULONG,
-    wintypes.ULONG,
-]
-_bcrypt.BCryptGenerateSymmetricKey.restype = _NTSTATUS
-
-_bcrypt.BCryptEncrypt.argtypes = [
-    _BCRYPT_HANDLE,
-    ctypes.c_void_p,
-    wintypes.ULONG,
-    ctypes.c_void_p,
-    ctypes.c_void_p,
-    wintypes.ULONG,
-    ctypes.c_void_p,
-    wintypes.ULONG,
-    ctypes.POINTER(wintypes.ULONG),
-    wintypes.ULONG,
-]
-_bcrypt.BCryptEncrypt.restype = _NTSTATUS
-
-_bcrypt.BCryptDecrypt.argtypes = list(_bcrypt.BCryptEncrypt.argtypes)
-_bcrypt.BCryptDecrypt.restype = _NTSTATUS
-
-_bcrypt.BCryptDestroyKey.argtypes = [_BCRYPT_HANDLE]
-_bcrypt.BCryptDestroyKey.restype = _NTSTATUS
-
-_bcrypt.BCryptCloseAlgorithmProvider.argtypes = [_BCRYPT_HANDLE, wintypes.ULONG]
-_bcrypt.BCryptCloseAlgorithmProvider.restype = _NTSTATUS
-
-_BCRYPT_AES_ALGORITHM = "AES"
-_BCRYPT_CHAINING_MODE = "ChainingMode"
-_BCRYPT_CHAIN_MODE_CBC = "ChainingModeCBC"
-_BCRYPT_OBJECT_LENGTH = "ObjectLength"
 
 
 class NclCryptAes:
-    """AES-256-CBC using Windows bcrypt.dll, matching fox::ncl::NclCryptAes (0x1415D9100)."""
+    """Cross-platform AES-256-CBC matching fox::ncl::NclCryptAes (0x1415D9100)."""
 
-    def __init__(self, key: bytes) -> None:
+    def __init__(self, key: bytes, backend: str = "auto") -> None:
         if len(key) not in (16, 24, 32):
             raise ValueError(f"AES key must be 16, 24, or 32 bytes, got {len(key)}")
         self._key = key
+        self._backend = backend
 
     def _run_cbc(self, data: bytes, iv: bytes, encrypt: bool) -> bytes:
         if len(iv) != 16:
@@ -273,82 +212,11 @@ class NclCryptAes:
             raise ValueError(f"AES-CBC input must be multiple of 16 bytes, got {len(data)}")
         if not data:
             return b""
-
-        h_alg = ctypes.c_void_p()
-        h_key = ctypes.c_void_p()
-        status = _bcrypt.BCryptOpenAlgorithmProvider(
-            ctypes.byref(h_alg),
-            ctypes.c_wchar_p(_BCRYPT_AES_ALGORITHM),
-            None,
-            0,
-        )
-        if status != 0:
-            raise OSError(f"BCryptOpenAlgorithmProvider failed: 0x{status & 0xFFFFFFFF:08x}")
-
-        try:
-            mode_buf = ctypes.create_unicode_buffer(_BCRYPT_CHAIN_MODE_CBC)
-            status = _bcrypt.BCryptSetProperty(
-                h_alg,
-                ctypes.c_wchar_p(_BCRYPT_CHAINING_MODE),
-                mode_buf,
-                ctypes.sizeof(mode_buf),
-                0,
-            )
-            if status != 0:
-                raise OSError(f"BCryptSetProperty(ChainingModeCBC) failed: 0x{status & 0xFFFFFFFF:08x}")
-
-            obj_len = wintypes.DWORD(0)
-            cb_res = wintypes.DWORD(0)
-            status = _bcrypt.BCryptGetProperty(
-                h_alg,
-                ctypes.c_wchar_p(_BCRYPT_OBJECT_LENGTH),
-                ctypes.byref(obj_len),
-                ctypes.sizeof(obj_len),
-                ctypes.byref(cb_res),
-                0,
-            )
-            if status != 0:
-                raise OSError(f"BCryptGetProperty(ObjectLength) failed: 0x{status & 0xFFFFFFFF:08x}")
-
-            key_obj = ctypes.create_string_buffer(obj_len.value)
-            key_buf = ctypes.create_string_buffer(self._key, len(self._key))
-            status = _bcrypt.BCryptGenerateSymmetricKey(
-                h_alg,
-                ctypes.byref(h_key),
-                key_obj,
-                obj_len.value,
-                key_buf,
-                len(self._key),
-                0,
-            )
-            if status != 0:
-                raise OSError(f"BCryptGenerateSymmetricKey failed: 0x{status & 0xFFFFFFFF:08x}")
-
-            try:
-                in_buf = ctypes.create_string_buffer(data, len(data))
-                iv_buf = ctypes.create_string_buffer(iv, 16)
-                out_buf = ctypes.create_string_buffer(len(data))
-                out_len = wintypes.DWORD(0)
-                fn = _bcrypt.BCryptEncrypt if encrypt else _bcrypt.BCryptDecrypt
-                status = fn(
-                    h_key,
-                    in_buf,
-                    len(data),
-                    None,
-                    iv_buf,
-                    16,
-                    out_buf,
-                    len(data),
-                    ctypes.byref(out_len),
-                    0,
-                )
-                if status != 0:
-                    raise OSError(f"BCrypt{'Encrypt' if encrypt else 'Decrypt'} failed: 0x{status & 0xFFFFFFFF:08x}")
-                return out_buf.raw[: out_len.value]
-            finally:
-                _bcrypt.BCryptDestroyKey(h_key)
-        finally:
-            _bcrypt.BCryptCloseAlgorithmProvider(h_alg, 0)
+        if self._backend == "pure":
+            return aes_pure.run_cbc_pure(self._key, data, iv, encrypt)
+        if self._backend in ("auto", "win32") and _aes_win32 is not None:
+            return _aes_win32.run_cbc(self._key, data, iv, encrypt)
+        return aes_pure.run_cbc(self._key, data, iv, encrypt)
 
     def encrypt_cbc(self, plaintext: bytes, iv: bytes) -> bytes:
         return self._run_cbc(plaintext, iv, encrypt=True)

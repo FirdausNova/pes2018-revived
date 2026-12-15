@@ -20,6 +20,7 @@ from .config import RESULT_OK, ServerConfig
 from .database import Database
 from .dlc_store import DlcStore, MAX_LIVEUPDATE_BYTES
 from .http_admin import AdminHttpHandlersMixin
+from .http_portal import PortalHttpHandlersMixin
 
 log = logging.getLogger("pes18.http")
 
@@ -28,7 +29,7 @@ MAX_HTTP_BODY = 256 * 1024
 HTTP_READ_TIMEOUT = 15.0
 
 
-class Pes18HttpServer(AdminHttpHandlersMixin):
+class Pes18HttpServer(AdminHttpHandlersMixin, PortalHttpHandlersMixin):
     def __init__(
         self,
         cfg: ServerConfig,
@@ -51,20 +52,10 @@ class Pes18HttpServer(AdminHttpHandlersMixin):
             "CMD_GET_RANKING_BYID_CLIENT": self._handle_ranking,
         }
         self._exact_routes = {
-            ("GET", "/admin"): self._handle_admin_page,
-            ("GET", "/admin/"): self._handle_admin_page,
-            ("POST", "/admin/logout"): self._handle_admin_logout,
-            ("POST", "/admin/new_account"): self._handle_admin_new_account,
-            ("POST", "/admin/switch"): self._handle_admin_switch,
-            ("POST", "/admin/delete_banner"): self._handle_admin_delete_banner,
-            ("POST", "/admin/cup/create"): self._handle_admin_cup_create,
-            ("POST", "/admin/cup/update"): self._handle_admin_cup_update,
-            ("POST", "/admin/cup/delete"): self._handle_admin_cup_delete,
-            ("POST", "/admin/cup/reset_timer"): self._handle_admin_cup_reset_timer,
-            ("POST", "/admin/cup/playoff"): self._handle_admin_cup_playoff,
-            ("POST", "/admin/dlc/toggle"): self._handle_admin_dlc_toggle,
-            ("POST", "/admin/dlc/delete"): self._handle_admin_dlc_delete,
+            ("GET", "/"): self._handle_portal_page,
+            ("GET", "/downloads"): self._handle_portal_page,
             ("GET", "/health"): self._handle_health,
+            **self._admin_exact_routes(),
         }
         self._suffix_routes = (
             ("/ntl/api/gateinfo.php", self._handle_gateinfo),
@@ -73,6 +64,7 @@ class Pes18HttpServer(AdminHttpHandlersMixin):
             ("/banner", self._handle_comp_asset),
             ("/logo", self._handle_comp_asset),
             ("/adfile", self._handle_comp_asset),
+            ("/eula", self._handle_eula),
             ("/flow", self._handle_flow),
             ("/division_rank_byid", self._handle_ranking),
             ("/division_rank", self._handle_ranking),
@@ -139,6 +131,10 @@ class Pes18HttpServer(AdminHttpHandlersMixin):
                 await self._send_response(writer, 413, "text/plain", b"Payload too large")
                 return
 
+            if content_len == 0:
+                parsed_path = urllib.parse.urlsplit(target).path
+                if await self._try_stream_dlc(writer, method, parsed_path):
+                    return
             body = (
                 await asyncio.wait_for(reader.readexactly(content_len), timeout=HTTP_READ_TIMEOUT)
                 if content_len > 0

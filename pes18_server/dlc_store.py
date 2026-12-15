@@ -169,14 +169,32 @@ class DlcStore:
             removed = True
         return removed
 
-    def read_dlc_file(self, filename: str) -> bytes | None:
+    def resolve_dlc_path(self, filename: str) -> Path | None:
         fname = sanitize_dlc_filename(filename)
         if not fname:
             return None
         fpath = self.dlc_dir / fname
-        if not fpath.is_file():
+        if fpath.is_file():
+            return fpath
+        return None
+
+    def read_dlc_file(self, filename: str) -> bytes | None:
+        fpath = self.resolve_dlc_path(filename)
+        if fpath is None:
             return None
         return fpath.read_bytes()
+
+    def get_patch_manifest(self, manifest_name: str = "patch_manifest.json") -> dict[str, Any] | None:
+        fpath = self.resolve_dlc_path(manifest_name)
+        if fpath is None:
+            return None
+        try:
+            raw = json.loads(fpath.read_text(encoding="utf-8"))
+        except Exception:
+            return None
+        if not isinstance(raw, dict) or not isinstance(raw.get("files"), list):
+            return None
+        return raw
 
     def build_filelist_response(
         self,

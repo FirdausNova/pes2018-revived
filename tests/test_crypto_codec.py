@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import unittest
 
 from pes18_server.config import MSGID_AES_SINGLE, MSGID_BLOWFISH_SINGLE
@@ -48,6 +49,35 @@ class TestCryptoAndCodec(unittest.TestCase):
         self.assertNotEqual(ct, pt)
         dec = pkcs7_unpad(aes.decrypt_cbc(ct, iv), 16)
         self.assertEqual(dec, b"PES2018_NclEnhancedMio_TestPayload!")
+
+    def test_aes_pure_nist_fips197_c3_vector(self) -> None:
+        # NIST FIPS-197 Appendix C.3 (AES-256) with zero IV equals ECB on 1 block
+        key = bytes.fromhex(
+            "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+        )
+        pt = bytes.fromhex("00112233445566778899aabbccddeeff")
+        expected_ct = bytes.fromhex("8ea2b7ca516745bfeafc49904b496089")
+        iv = b"\x00" * 16
+
+        pure = NclCryptAes(key, backend="pure")
+        ct = pure.encrypt_cbc(pt, iv)
+        self.assertEqual(ct, expected_ct)
+        self.assertEqual(pure.decrypt_cbc(ct, iv), pt)
+
+    def test_aes_cross_platform_backend_parity(self) -> None:
+        payload = pkcs7_pad(b"PES2018 cross-platform AES-CBC parity test " * 5, 16)
+        backends = ["auto", "win32"] if sys.platform == "win32" else ["auto"]
+        for key_len in (16, 24, 32):
+            key = os.urandom(key_len)
+            iv = os.urandom(16)
+            pure = NclCryptAes(key, backend="pure")
+            ct_pure = pure.encrypt_cbc(payload, iv)
+            self.assertEqual(pure.decrypt_cbc(ct_pure, iv), payload)
+            for name in backends:
+                other = NclCryptAes(key, backend=name)
+                ct_other = other.encrypt_cbc(payload, iv)
+                self.assertEqual(ct_other, ct_pure)
+                self.assertEqual(other.decrypt_cbc(ct_pure, iv), payload)
 
     def test_mio_single_and_multichunk_roundtrip(self) -> None:
         bf = NclCryptBlowfish()

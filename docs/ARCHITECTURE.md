@@ -16,7 +16,7 @@ tcp_server.py ──► mio.py + crypto.py         http_server.py ──► admi
 msgpack_codec.py  (bytes ⇄ dict)
    │
    ▼
-handlers/__init__.py  CommandDispatcher.dispatch()   (msgid → handler via _routes, 212 routes)
+handlers/__init__.py  CommandDispatcher.dispatch()   (msgid → handler via _routes, 213 routes)
    │
    ▼
 handlers/<domain>.py  _cmd_*()  ──►  database.py / *_store.py (SQLite & in-memory stores)
@@ -51,16 +51,21 @@ Key ideas:
 | File | Responsibility |
 |---|---|
 | `pes18_server/tcp_server.py` | Asyncio TCP gate server (port 10000). Connection loop, frame assembly, dispatch, push delivery |
-| `pes18_server/http_server.py` | Asyncio HTTP server: `GateInfo.php`, `CMD_AUTH_STEAM`, `/avatar`, `/flow` (`CMD_GET_DLC_FILELIST`), `/dlc/<file>`, `/division_rank*`, `/rank*`, `/banner`, `/logo`, `/adfile`, `/info/`, `/health` |
-| `pes18_server/dlc_store.py` | LiveUpdate CPK hosting store (`dlc/liveupdate.json`, MD5/SHA-256 verification, version advertising) |
+| `pes18_server/http_server.py` | Asyncio HTTP server: `GateInfo.php`, `CMD_AUTH_STEAM`, `/avatar`, `/flow` (`CMD_GET_DLC_FILELIST`), `/division_rank*`, `/rank*`, `/banner`, `/logo`, `/adfile`, `/info/`, `/health`, plus `/` & `/downloads` (portal) and `/dlc/<file>` (chunked streaming) |
+| `pes18_server/http_portal.py` | `PortalHttpHandlersMixin`: public player portal (`GET /`, `GET /downloads`) and 1 MB chunked disk streaming for `GET/HEAD /dlc/<file>` |
+| `pes18_server/portal_ui.py` | HTML renderer for the public Player Portal (server status, `hosts` guide, active LiveUpdate status, optional license patch manifest downloads) |
+| `pes18_server/dlc_store.py` | LiveUpdate CPK hosting store (`dlc/liveupdate.json`, `patch_manifest.json` reader, safe `/dlc/` path resolution, MD5/SHA-256 verification) |
 | `pes18_server/cpk.py` | Pure-Python CRIWARE CPK v7.14 reader/writer (`@UTF`, `TOC `, `ETOC`) and 3,080-byte `DpFileList.bin` codec |
-| `pes18_server/http_admin.py` | `AdminHttpHandlersMixin`: `/admin` routes for session management, LiveUpdate CPK upload/toggle/delete, custom cup CRUD, banner/logo upload, and `[Test Only]` Playoff start/reset |
+| `pes18_server/http_admin.py` | `AdminHttpHandlersMixin`: `/admin` routes for session management, LiveUpdate CPK upload/toggle/delete, custom Online Information / Privacy Policy CRUD, custom cup CRUD, banner/logo upload, and `[Test Only]` Playoff start/reset |
 | `pes18_server/admin_ui.py` | HTML page layout, styles, Custom Cup Editor form & JS for `/admin` |
 | `pes18_server/admin_cup_ui.py` | Row renderers for `/admin` accounts, cup table, PNG asset uploaders, and `[Test Only]` Playoff controls |
+| `pes18_server/admin_info_ui.py` | HTML/JS renderer for the `/admin` Custom Online Information (News) and Privacy Policy (`EULA_PES`) editor |
 | `pes18_server/stun_server.py` | RFC 5389 UDP STUN binding responses (port 3478) |
 | `pes18_server/gamerelay_server.py` | Asyncio UDP GameRelay (`SC` / `Lltcp` `MODE_CS`) server (port 15000): 256-byte outer/session key handshake, `ch=0` control, `ch=1` sub-channel control, `ch=5` CS roster, and `ch=6..15` envelope routing |
 | `pes18_server/mio.py` | `NclMio` / `NclEnhancedMio` framing, bounded reassembly, capped zlib decompression |
-| `pes18_server/crypto.py` | `NclMio` XOR, word-swapped Blowfish ECB, AES-256-CBC (Windows CNG `bcrypt.dll`) |
+| `pes18_server/crypto.py` | `NclMio` XOR, word-swapped Blowfish ECB, cross-platform `NclCryptAes` facade (`auto` / `win32` / `pure`) |
+| `pes18_server/aes_win32.py` | Windows CNG `bcrypt.dll` AES-CBC fast path (loaded only on `win32`) |
+| `pes18_server/aes_pure.py` | Pure-Python FIPS-197 AES-128/192/256 CBC backend (with optional `cryptography` acceleration) for Linux/macOS/CI |
 | `pes18_server/msgpack_codec.py` | Pure-Python MessagePack encoder/decoder matching the game's serializer |
 | `pes18_server/config.py` | `ServerConfig` loader and protocol constants verified against `PES2018.exe` |
 | `pes18_server/team_data.py` | Static catalog of 478 official PES 2018 Data Pack 4.00 clubs & national teams (`TEAM_A`–`TEAM_E`, `division_point`) |
@@ -69,7 +74,7 @@ Key ideas:
 
 | File | Mixin | Owns |
 |---|---|---|
-| `__init__.py` | `CommandDispatcher` | Composes all mixins, owns the `_routes` table (212 routes), `dispatch()`, `cleanup_session()` |
+| `__init__.py` | `CommandDispatcher` | Composes all mixins, owns the `_routes` table (213 routes), `dispatch()`, `cleanup_session()` |
 | `session.py` | — | `ClientSession` dataclass (per-connection state, bounded push queue) |
 | `gate.py` | `GateHandlersMixin` | Server list/version/time/env, URL list (`BANNER`, `LOGO`, `ADFILE`, rankings, etc.), challenge code, login + FIFO `ACCOUNT -> MENU` handoff, maintenance, news, DLC, store, heartbeat, log, disconnect, `_cmd_noop_ok` |
 | `player.py` | `PlayerHandlersMixin` | Player list/create/select, profile, avatar, language, GP achievements, match reject list, SQLite game plan save/load (`CMD_SET_GAMEPLAN` / `CMD_GET_GAMEPLAN`) |
@@ -102,6 +107,7 @@ Key ideas:
 | `pes18_server/competition_store/` | `CompetitionStoreMixin` package (`constants.py`, `schema.py`, `catalog.py`, `assets.py`, `standings.py`, `playoff.py`). `competitions`, `comp_entries`, `comp_matches`, `comp_assets`, `comp_playoffs` tables; rolling `< 99:59` windows; Top-16 knockout bracket engine with BYE cascade; custom cup CRUD; extensionless asset filename migration; `NO_LICENSE` override for custom logos |
 | `pes18_server/pesleague_store/` | `PesLeagueStoreMixin` package (`schema.py`, `catalog.py`, `standings.py`). `pesleague_competitions`, `pesleague_entries`, `pesleague_profiles` tables; seeded 1v1 events; dynamic default PNG banner generation; points/W-D-L/goal-diff rankings |
 | `pes18_server/coop_store.py` | `CoopStoreMixin`. SQLite `coop_profiles` / `coop_clans` + in-memory Co-op rooms & Casual Match groups |
+| `pes18_server/info_store.py` | `InfoStoreMixin`. SQLite `online_announcements` & `eula_documents` for custom in-game News and Privacy Policy / EULA text |
 | `pes18_server/room_store.py` | `RoomStoreMixin`. **In-memory** lobby membership, active rooms, NTL endpoints |
 
 ### Persistent vs. transient state
@@ -114,6 +120,7 @@ Key ideas:
 | Competition catalog, entries, match results, playoff brackets & custom PNG banners/logos | SQLite (`competition_store/`) | Yes |
 | PES LEAGUE competitions, entries, points, W/D/L & profiles | SQLite (`pesleague_store/`) | Yes |
 | Co-op player profiles & clans | SQLite (`coop_store.py`) | Yes |
+| Custom Online Information news & Privacy Policy / EULA text | SQLite (`info_store.py`) | Yes |
 | Lobby membership, rooms, NTL endpoints, matchmaking queues, competition countdown windows, GameRelay peers | Memory (`room_store.py`, `competition_store/`, `coop_store.py`, `gamerelay_server.py`) | No |
 | Per-connection session | `ClientSession` | No |
 
@@ -207,9 +214,9 @@ docs: ...             documentation only        chore: ...        tooling, ignor
 | Level | What it covers | Where |
 |---|---|---|
 | Unit | Crypto, MessagePack, MIO framing, GameRelay Lltcp | `tests/test_crypto_codec.py`, `tests/test_gamerelay.py` |
-| Route smoke | Every registered route is callable, route count unchanged (212) | `tests/test_routes.py` |
+| Route smoke | Every registered route is callable, route count unchanged (213) | `tests/test_routes.py` |
 | Memory hygiene | Bounded MIO/push buffers, stalled HTTP connection reaping, CNG handle safety | `tests/test_memory_hygiene.py` |
-| Integration (in-process) | Real TCP/HTTP/UDP servers on temp ports and a temp database (45 tests total) | `tests/test_servers.py`, `tests/test_accounts.py`, `tests/test_lobby_room.py`, `tests/test_match.py`, `tests/test_quickmatch.py`, `tests/test_divisions.py`, `tests/test_competition.py`, `tests/test_competition_admin.py`, `tests/test_pesleague.py`, `tests/test_coop.py` |
+| Integration (in-process) | Real TCP/HTTP/UDP servers on temp ports and a temp database (58 tests total across 17 files) | `tests/test_servers.py`, `tests/test_accounts.py`, `tests/test_lobby_room.py`, `tests/test_match.py`, `tests/test_quickmatch.py`, `tests/test_divisions.py`, `tests/test_competition.py`, `tests/test_competition_admin.py`, `tests/test_competition_playoff.py`, `tests/test_pesleague.py`, `tests/test_coop.py`, `tests/test_dlc.py`, `tests/test_portal.py` |
 | Bot | Two simulated clients through a full lobby → room → entry flow | `tools/bot_opponent.py simulate` |
 | Live | Real `PES2018.exe` clients, full match / mode walkthrough | Manual, before tagging a release |
 
@@ -236,13 +243,12 @@ python tools\bot_opponent.py simulate
 | Custom competition banner/logo stuck on spinner | Ensure `filename` has **no `.`, `/`, or `\`** (`PES2018.exe` AFP `sub_1400C83E0` truncates at `.`) and PNG size ≤ 256 KB |
 | Competition `Time Left` frozen at `99:59` | `compe_end_time - now` must be `< 6000s` (100 min) per `sub_140C36A50` |
 | Match ends without a result | `CMD_CHANGE_GAMEPHASE phase="END"` / `CMD_WATCH_GAMEADDPOINT` verdict push, `match_store.record_match_result` |
-| Tests error on `WinDLL` | The server and tests currently require Windows (AES uses CNG), see Known Limitations |
 
 ---
 
 ## 9. Known Limitations
 
-- **Windows only:** `crypto.py` uses `ctypes.WinDLL` (Windows CNG `bcrypt.dll`) for AES-256-CBC. The server and the test suite currently require Windows. A pure-Python or `cryptography`-based fallback is planned for Linux/CI.
+- **Pure-Python AES speed on non-Windows:** on Linux/macOS without the optional `cryptography` package, `pes18_server/aes_pure.py` runs pure-Python FIPS-197 AES-256-CBC (zero dependencies, fast enough for TCP MIO control messages). Installing `cryptography` enables C-accelerated AES automatically on non-Windows hosts; Windows always uses built-in CNG `bcrypt.dll` (`aes_win32.py`).
 - **Room & queue state is in memory:** a restart drops active lobbies, rooms, matchmaking queues, and GameRelay sessions (clients simply reconnect; SQLite catalog, accounts, match history, game plans, and custom PNG assets persist).
 - **`RoomStoreMixin` lives inside `Database`:** kept to avoid changing `self.db.*` call sites. A later cleanup can move it to composition (`self.rooms = RoomStore()`).
 

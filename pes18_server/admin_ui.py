@@ -7,6 +7,7 @@ import json
 from typing import Any
 
 from .admin_cup_ui import cup_editor_payload, render_account_rows, render_cup_row
+from .admin_info_ui import render_info_editor_panel
 from .competition_store import (
     MAX_DURATION_MINUTES,
     MIN_DURATION_MINUTES,
@@ -284,6 +285,7 @@ def render_admin_page(
     notice: str = "",
     error: str = "",
     dlc_meta: dict[str, Any] | None = None,
+    public_host: str = "127.0.0.1",
 ) -> str:
     accounts = db.list_accounts_summary()
     cups = db.list_competition_assets_summary()
@@ -303,6 +305,7 @@ def render_admin_page(
         '  <form method="POST" action="/admin/new_account"><button class="primary" type="submit">Logout &amp; Create New Account</button></form>\n'
         "</div>\n\n"
         f"{_render_dlc_panel(dlc_meta)}\n\n"
+        f"{render_info_editor_panel(db, public_host)}\n\n"
         f"{_render_cup_editor_panel()}\n\n"
         f"{_render_competitions_panel(cups)}\n\n"
         f"{_render_sessions_panel(sessions)}\n\n"

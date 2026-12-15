@@ -61,21 +61,11 @@ class GateHandlersMixin:
 
     def _cmd_get_svrlist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified in sub_141A2A270: each element of svrlist is a msgpack-packed raw byte string
-        host = self.cfg.public_host
-        port = self.cfg.gate_tcp_port
-        svr_types = [
-            "ACCOUNT",
-            "MENU",
-            "P2PMATCH",
-            "LOBBY",
-            "MATCH",
-            "COMPOUND",
-            "GAME",
-            "MYCLUB",
-            "CLAN",
-            "COOP",
-            "VDPCHAT",
-        ]
+        host, port = self.cfg.public_host, self.cfg.gate_tcp_port
+        svr_types = (
+            "ACCOUNT", "MENU", "P2PMATCH", "LOBBY", "MATCH",
+            "COMPOUND", "GAME", "MYCLUB", "CLAN", "COOP", "VDPCHAT",
+        )
         packed_list = [
             packb(
                 {
@@ -89,10 +79,7 @@ class GateHandlersMixin:
             )
             for idx, st in enumerate(svr_types)
         ]
-        return {
-            "server_num": len(packed_list),
-            "svrlist": packed_list,
-        }
+        return {"server_num": len(packed_list), "svrlist": packed_list}
 
     def _cmd_get_svrversion(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified in sub_141A2C7D0: all 6 version fields are strings ("0.00" skips EULA fetch)
@@ -136,7 +123,17 @@ class GateHandlersMixin:
             packb({"type": "BANNER", "url": f"{base}/pes18/banner"}),
             packb({"type": "LOGO", "url": f"{base}/pes18/logo"}),
             packb({"type": "ADFILE", "url": f"{base}/pes18/adfile"}),
+            packb({"type": "ONLINE_AD", "url": f"{base}/pes18/adfile"}),
             packb({"type": "PES_LEAGUE_BANNER", "url": f"{base}/pes18/banner"}),
+            packb({"type": "TOPINFO", "url": f"{base}/pes18/banner"}),
+            packb({"type": "DMM_TOP", "url": f"{base}/pes18/banner"}),
+            packb({"type": "DMM_BODY", "url": f"{base}/pes18/banner"}),
+            # EULA / Privacy Policy URLs verified in PES2018.exe sub_1418C82F0 (UrlType 9/49/55/60/71)
+            packb({"type": "EULA_PES", "url": f"{base}/pes18/eula?type=pes"}),
+            packb({"type": "EULA_MYCLUB", "url": f"{base}/pes18/eula?type=myclub"}),
+            packb({"type": "EULA_STORE", "url": f"{base}/pes18/eula?type=store"}),
+            packb({"type": "EULA_PES_LEAGUE", "url": f"{base}/pes18/eula?type=pes_league"}),
+            packb({"type": "EULA_KONAMIID", "url": f"{base}/pes18/eula?type=konamiid"}),
         ]
         return {
             "url_num": len(ulist),
@@ -237,17 +234,19 @@ class GateHandlersMixin:
         }
 
     def _cmd_get_globalinfotitlelist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified in sub_1419B3DA0 & sub_1419C6060: announce_type is string, date is Unix timestamp uint
-        now_ts = int(time.time())
+        # Verified in sub_1419B3DA0, sub_140EAAAB0 & sub_1418C7CF0 (0x142FE3198):
+        # valid announce_type values are NO_BANNER_INFO, BANNER_INFO, COMPE_INFO, PERSONAL_INFO
+        rows = self.db.list_announcements(enabled_only=True)
         items = [
             packb(
                 {
-                    "announce_type": "NORMAL",
-                    "title": "Welcome to PES 2018 Revived Private Server",
-                    "announce_id": 1,
-                    "date": now_ts,
+                    "announce_type": str(r["announce_type"]),
+                    "title": str(r["title"]),
+                    "announce_id": int(r["announce_id"]),
+                    "date": int(r["published_at"]),
                 }
             )
+            for r in rows
         ]
         # Note: PES2018.exe @ 0x142578b88 literally expects "annnounce_info_list_num" (3 n's)
         return {
@@ -262,30 +261,39 @@ class GateHandlersMixin:
         }
 
     def _cmd_get_infobody(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified in sub_1419C6060: double-nested packb (announce_info -> announce_basic_info + text_1/text_2)
-        now_ts = int(time.time())
-        announce_id = int(req.get("announce_id") or 1)
-        admin_url = f"http://{self.cfg.public_host}/admin"
+        # Verified in sub_1419C6060 + sub_140EB3870:
+        # double-nested packb (announce_info -> announce_basic_info + text_1/text_2 + int param_1/param_2)
+        announce_id = int(req.get("announce_id") or 0)
+        row = self.db.get_announcement(announce_id) if announce_id > 0 else None
+        if row is None:
+            active = self.db.list_announcements(enabled_only=True)
+            row = active[0] if active else None
+        if row is None:
+            row = {
+                "announce_id": announce_id or 1,
+                "announce_type": "NO_BANNER_INFO",
+                "title": "PES 2018 Revived",
+                "published_at": int(time.time()),
+                "body_text": "No announcements available.",
+                "footer_text": "",
+                "link_url": "",
+            }
         return {
             "announce_info": packb(
                 {
                     "announce_basic_info": packb(
                         {
-                            "announce_type": "NORMAL",
-                            "title": "Welcome to PES 2018 Revived Private Server",
-                            "announce_id": announce_id,
-                            "date": now_ts,
+                            "announce_type": str(row["announce_type"]),
+                            "title": str(row["title"]),
+                            "announce_id": int(row["announce_id"]),
+                            "date": int(row["published_at"]),
                         }
                     ),
-                    "text_1": (
-                        "Welcome to PES 2018 Revived Private Server!\n\n"
-                        "Account, Player Profile, GP, and Custom Avatar persistence are active.\n"
-                        f"Account Logout / Switcher: {admin_url}"
-                    ),
-                    "text_2": "Target: PES 2018 PC (Patch 1.05.00).",
-                    "param_1": "",
-                    "param_2": "",
-                    "link_url": "",
+                    "text_1": str(row["body_text"]),
+                    "text_2": str(row["footer_text"]),
+                    "param_1": 0,
+                    "param_2": 0,
+                    "link_url": str(row["link_url"]),
                 }
             )
         }
@@ -350,6 +358,29 @@ class GateHandlersMixin:
                 xb1_device_id=str(req.get("xb1_device_id") or ""),
             )
         return {}
+
+    def _cmd_get_dmm_notification(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_14192D490 (ctor sub_14192C100)
+        return {"info_list": [], "info_list_num": 0}
+
+    def _cmd_get_dmm_online_news(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_14195A9B0 (ctor sub_141959BD0)
+        return {"news_info": []}
+
+    def _cmd_get_manner_warn(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_141A212C0 (ctor sub_141A20AD0)
+        return {"warn_kind": "NONE"}
+
+    def _cmd_get_match_analyze_env(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_1418F91D0 (ctor sub_1418F8870)
+        return {
+            "posession": [40, 50, 60],
+            "passtype": [40, 50, 60],
+            "deffence": [40, 50, 60],
+            "match_up": [40, 50, 60],
+            "favorite_play": [30, 50, 70],
+            "favorite_play_rate": 10,
+        }
 
     def _cmd_noop_ok(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         return {}

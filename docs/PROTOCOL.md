@@ -217,3 +217,24 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
   - Must be **delta** overlays within `LiveDataSetFlow` (`sub_141D21BB0` lines 391–431) fixed `v123` array caps (record sizes from `sub_141D1E130`):
     - `PlayerWeekly.bin` (`12 B`, max `19200`), `Tactics.bin` (`12 B`, max `1200`), `TacticsFormation.bin` (`12 B`, max `39600`), `PlayerAssignment.bin` (`16 B`, max `19200`), `Player.bin` (`192 B`, max `9600`), `PlayerAppearance.bin` (`72 B`, max `9600`), `PlayerAppearanceSpike.bin` (`8 B`), `PlayerDeleteList.bin` (`4 B`, max `9600`), `CoachAssignment.bin` (`12 B`, max `600`), `Coach.bin` (`108 B`, max `600`), `CoachDeleteList.bin` (`4 B`, max `600`), `TeamWeekly.bin` (`8 B`, max `600`), `TeamWeeklyDiffList.bin` (`4 B`, max `600`), `PlayerLoan.bin` (`12 B`, max `9600`) — plus `common/etc/version/version_wu.bin`.
   - Copying full 16,000+ record base tables into `Player.bin` / `PlayerAppearance.bin` overflows `v123` and hangs `Apply Live Update`.
+
+---
+
+## 9. Additional IDA-Verified Menu, Profile & Lobby Commands (`PES2018.exe`)
+
+- **`CMD_GET_POSITION_RATING`** (string `0x14254d4b8`, resp ctor `sub_1418D3060` 13 position slots, decoder `sub_1418D3BD0`):
+  - `pos_rating_list` (list of `packb({"position": str, "rating": int, "game_count": int})`), `total_position_rating` (`int`), `total_position_match_num` (`int`).
+- **`CMD_GET_DMM_NOTIFICATION`** (string `0x14255e2a8`, resp ctor `sub_14192C100`, decoder `sub_14192D490`):
+  - `info_list` (`list`), `info_list_num` (`int`).
+- **`CMD_GET_DMM_ONLINE_NEWS`** (string `0x1425673a8`, resp ctor `sub_141959BD0`, decoder `sub_14195A9B0`):
+  - `news_info` (`list`).
+- **`CMD_GET_MANNER_WARN`** (string `0x14258cc78`, resp ctor `sub_141A20AD0`, decoder `sub_141A212C0`):
+  - `warn_kind` (`str`, `"NONE"`).
+- **`CMD_GET_MATCH_ANALYZE_ENV`** (string `0x1425549c8`, resp ctor `sub_1418F8870`, decoder `sub_1418F91D0`):
+  - `posession`, `passtype`, `deffence`, `match_up`, `favorite_play` (each 3-int array), `favorite_play_rate` (`int`).
+- **`CMD_REQWATCHL_BLOCK_MATCH_LIST`** (string `0x142592e80`, resp ctor `sub_141A3C830`, decoder `sub_141A3DA50`):
+  - `list_type` (`"ADD"`), `list_num` (`int`), `list_key_name` (`"room_id"`), `list_data` (`list`).
+- **Online Information News & Privacy Policy / EULA (`PES2018.exe` Verified)**:
+  - `announce_type` enum (`sub_1418C7CF0`, table `0x142FE3198`, initialized `0x1402B49B4..0x1402B4A3E`): ONLY 4 valid strings — `[0] NO_BANNER_INFO`, `[1] BANNER_INFO`, `[2] COMPE_INFO`, `[3] PERSONAL_INFO`. Any other string leaves `announce_type = 6` (invalid), blocking `OnlineInformationNotice` (`0x140B1DA4D`) and `CmdGetInfobody::OnRequest` (`0x140EB3734`).
+  - `CMD_GET_INFOBODY` (`sub_1419C6060`, `sub_140EB3870`): `param_1` and `param_2` are msgpack positive integers (`int`), and `BANNER_INFO` fetches its banner PNG from `UrlType[38] = TOPINFO`.
+  - Privacy Policy / User Agreement (`ProcessOnlineInformationGetEura` `0x1411315E0` -> `sub_140E51B70` -> `sub_1418C82F0(9)`): looks up `UrlType[9] = EULA_PES` (and `49 = EULA_MYCLUB`, `55 = EULA_STORE`, `60 = EULA_PES_LEAGUE`, `71 = EULA_KONAMIID`) from `CMD_GET_URLLIST`, performs HTTP GET (`<= 128 KB`), and assigns the raw non-empty UTF-8 body directly via `sub_140DBA350` (`/pes18/eula`).
