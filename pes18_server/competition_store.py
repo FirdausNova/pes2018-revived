@@ -340,7 +340,34 @@ class CompetitionStoreMixin:
             """
         )
         self._seed_default_competitions()
+        self._migrate_asset_filenames()
         self._conn.commit()
+
+    def _migrate_asset_filenames(self) -> None:
+        # PES2018.exe OnlineCompeTex (sub_140C27D80 -> sub_141C23FB0) registers
+        # custom PNG textures in the UI map under the verbatim `fname` string,
+        # whereas AFP's bitmap resolver (sub_140DAFE60 -> sub_140052380 ->
+        # sub_1400C83E0) strips everything from '.' (ASCII 46) onwards before
+        # lookup. Any '.' (e.g. ".png"), '/' or '\\' causes lookup failure (-4)
+        # and leaves loadingIcon_on spinning forever. Strip extensions on legacy
+        # rows so existing uploads work immediately.
+        rows = self._conn.execute(
+            "SELECT compe_id, kind, filename FROM comp_assets WHERE filename LIKE '%.%'"
+        ).fetchall()
+        for r in rows:
+            old_fn = str(r["filename"])
+            new_fn = old_fn.split(".", 1)[0].replace("/", "_").replace("\\", "_")
+            if not new_fn or new_fn == old_fn:
+                continue
+            conflict = self._conn.execute(
+                "SELECT 1 FROM comp_assets WHERE filename = ?", (new_fn,)
+            ).fetchone()
+            if conflict is not None:
+                new_fn = f"{new_fn}_{int(time.time() * 1000)}"
+            self._conn.execute(
+                "UPDATE comp_assets SET filename = ? WHERE compe_id = ? AND kind = ?",
+                (new_fn, int(r["compe_id"]), str(r["kind"])),
+            )
 
     def _seed_default_competitions(self) -> None:
         row = self._conn.execute("SELECT COUNT(*) AS cnt FROM competitions").fetchone()
@@ -630,7 +657,11 @@ class CompetitionStoreMixin:
         if not raw.startswith(PNG_MAGIC):
             return False, "File must be a valid PNG image"
         ts_ms = int(time.time() * 1000)
-        filename = f"compe_{cid}_{k}_{ts_ms}.png"
+        # Must NOT contain '.', '/', or '\\': PES2018.exe sub_140C27D80 registers
+        # the verbatim filename in the texture atlas, while sub_1400C83E0 strips
+        # everything from '.' onwards during AFP lookup (matching Konami's own
+        # extensionless names such as "compeBanner-konami" / "compeLogo-konami").
+        filename = f"compe_{cid}_{k}_{ts_ms}"
         with self._conn:
             self._conn.execute(
                 """

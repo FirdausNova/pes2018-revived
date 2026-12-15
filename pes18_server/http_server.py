@@ -412,7 +412,9 @@ class Pes18HttpServer:
         fname = params.get("fname", "")
         raw = self.db.get_competition_asset_by_filename(fname)
         if raw is None:
+            log.info("HTTP comp asset fname=%r -> 404 Not Found", fname)
             return 404, "text/plain", b"Banner Not Found"
+        log.info("HTTP comp asset fname=%r -> 200 image/png (%d bytes)", fname, len(raw))
         return 200, "image/png", raw
 
     def _handle_admin_upload_banner(

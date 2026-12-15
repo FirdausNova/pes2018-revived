@@ -347,13 +347,27 @@ class TestOnlineCompetition(ServerTestCase):
             res_b = json.loads(body_b.decode("utf-8"))
             self.assertTrue(res_b["ok"])
             banner_fname = res_b["message"]
-            self.assertTrue(banner_fname.startswith("compe_1_banner_") and banner_fname.endswith(".png"))
+            # Must NOT contain '.', '/', or '\\' (PES2018.exe AFP sub_1400C83E0 strips '.ext' on lookup)
+            self.assertTrue(banner_fname.startswith("compe_1_banner_"))
+            for forbidden in (".", "/", "\\"):
+                self.assertNotIn(forbidden, banner_fname)
 
             st_l, _, body_l = await self._http_raw(
                 "POST", "/admin/upload_banner?compe_id=1&kind=logo", SAMPLE_PNG, "image/png"
             )
             self.assertEqual(st_l, 200)
             logo_fname = json.loads(body_l.decode("utf-8"))["message"]
+            for forbidden in (".", "/", "\\"):
+                self.assertNotIn(forbidden, logo_fname)
+
+            # Legacy DB rows with ".png" are automatically migrated on startup
+            with self.db._conn:
+                self.db._conn.execute(
+                    "UPDATE comp_assets SET filename = ? WHERE compe_id = 1 AND kind = 'banner'",
+                    (f"{banner_fname}.png",),
+                )
+            self.db._migrate_asset_filenames()
+            self.assertEqual(self.db.get_competition_assets(1)["banner"], banner_fname)
 
             # CMD_GET_COMPLG_LIST & CMD_GET_COMPLG_INFO return the custom filenames
             lst = self.dispatcher.dispatch(
