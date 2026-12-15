@@ -8,7 +8,7 @@ Active and resolved issues tracked during reverse engineering and live testing.
 
 ### [OPEN-03] `CMD_GET_SERVER_ENV` currently returns `{"str": ""}`
 - **Status**: Open (Medium Priority).
-- **Details**: PES 2018's default loading timeout (~60s) disconnects slower clients with `GNCX331` during `GAMELOAD`. Verify `CMD_GET_SERVER_ENV` timeout fields in `PES2018.exe` to allow longer `load_timeout` values.
+- **Details**: PES 2018's default loading timeout (~60s) disconnects slower clients with `GNCX331` during `GAMELOAD`. Reverse-engineer the `CMD_GET_SERVER_ENV` parser in `PES2018.exe` to allow longer `load_timeout` values.
 
 ### [OPEN-06] Online Co-op (`MODE_CS` / GameRelay) — post-`NOERR` match entry & multi-client testing
 - **Status**: Open / Deferred (Needs Multi-Tester Verification).
@@ -16,7 +16,7 @@ Active and resolved issues tracked during reverse engineering and live testing.
   - Full Co-op menu, profile, clan CRUD, room list/create/join, Casual Match group matching (`CMD_START_COOP_GROUP_MATCHING` + `CMD_WATCH_COOP_GROUP_MATCHING`), vs-COM opponent assignment (`CMD_START_COOP_VSCOM_OPPONENT`), and `CMD_GET_GAMERELAY` → `"SC"` (`MODE_CS`).
   - Full UDP `Lltcp` (`pes18_server/gamerelay_server.py`) stack verified live with 2 `PES2018.exe` clients: 256-byte `MODE_CS` outer & session key handshake (`sub_140F4B3E0` / `sub_141CE0270`), `ch=0` `SYN/SYN|ACK/ACK/PING/PONG`, `ch=1` sub-channel `SYN|ACK` (`sub_141CD4F30`) with merged per-channel Middle Packet chunks (`sub_141CD4AB5`), `ch=5` CS member roster broadcast & client ACK (`sub_141C796B0` / `sub_141C85CE0`), opening `ch=14` & `ch=15`, and `CMD_SET_GAMERELAY_CHECK_RES error_code=NOERR`.
 - **Remaining Work**:
-  - Investigate why clients remain on `"Checking Connection Status."` after opening `ch=14` & `ch=15` (check whether `PES2018.exe` expects an initial `Msp` / RTT / peer-ready probe on `ch=14`/`ch=15` or server-side `CMD_WATCH_GAMERELAY_CHECK_RES` trigger for 2vCOM / 3vCOM / 3v3).
+  - Reverse-engineer why clients remain on `"Checking Connection Status."` after opening `ch=14` & `ch=15` (check whether `PES2018.exe` expects an initial `Msp` / RTT / peer-ready probe on `ch=14`/`ch=15` or server-side `CMD_WATCH_GAMERELAY_CHECK_RES` trigger for 2vCOM / 3vCOM / 3v3).
   - End-to-end gameplay testing across 2–6 clients (paused for now due to lack of multi-client testers).
 
 ---
@@ -65,19 +65,39 @@ Active and resolved issues tracked during reverse engineering and live testing.
 - **Cause**: Both `Select server` and `Select lobby` had 2 similarly named entries (`PES 18 Revived - ...`), making the native 2-tier navigation look like a bounce-back; `cleanup_session` also skipped room-leave broadcasts on abrupt TCP disconnect.
 - **Fix**: Simplified to 1 server (`PES 18 Revived Server`) and 1 lobby (`Friendly Match Rooms`), set `has_info="NO"` on `CMD_GET_LOBBYINFO`, kept `list_type="ADD"` on `CMD_REQWATCHL_ROOMLIST` (verified in `sub_140F67CE0`: `PES2018.exe` only supports `ADD`/`UPDATE`/`DEL`, not PES 2021's `RELOAD`), and wired `_leave_room_and_broadcast()` (`DEL` + `AppointOwner`) into `cleanup_session()`. **Verified Live (lobby flow) & Unit Tests (disconnect handover + pre-existing room discovery).**
 
-### [FIXED-12] Unhandled warnings for store, playtime, and relay quality-check commands (was `OPEN-06`)
+### [FIXED-12] Unhandled warnings for store, playtime, and relay quality-check commands
 - **Resolution**: Verified exact `PES2018.exe` response decoders for `CMD_GET_STORE_PRODUCT_LIST` (`sub_141B04040`), `CMD_GET_STORE_TRANSACTION_STATE` (`sub_141B05950`), `CMD_GET_GAMERELAY_QUALITYCHECKLIST` (`sub_141A1D260`), and `CMD_SET_GAMEPLAYER_PLAYTIME` (`0x142597cc8`), and registered dedicated handlers in `CommandDispatcher`. **Verified via Unit Tests.**
 
 ### [FIXED-13] Room & Block Text Chat not echoed (was `OPEN-04`)
 - **Resolution**: Verified `CMD_SEND_TEXTCHAT` encoder (`sub_141953600`), `CMD_WATCH_TEXTCHAT` push decoder (`sub_141999A00`), and `list_flg` enum (`NOTHING` / `CHAT_SEND` / `CHAT_BAN` at `sub_1402B4D70`) in `PES2018.exe`, and implemented `_cmd_send_textchat` in `room.py` relaying `CMD_WATCH_TEXTCHAT (rqid=0)` to room/team/block members (including sender echo). **Verified via Unit Tests.**
 
 ### [FIXED-14] Infinite loading when new Room Owner leaves after creator exits (`AppointOwner`)
-- **Cause**: Disassembly of `OnlineModeTaskLobbyRoomMain` (`sub_140E1D240`) and the `CMD_REQWATCHL_ROOMPLAYERLIST_NTL` model updater (`sub_140EAFE80` + `sub_1419BED00`) showed that `PES2018.exe` evaluates `is_entered = (game_entry_no >= 0)` (signed), so `-1` means not entered and `0+` means entered. `_pack_room_player_entry` sent `game_entry_no = 0` for un-entered players, causing `CMD_ENTRY_GAME(FALSE)`'s immediate `ROOMPLAYERLIST` push to flip `is_entered` right back to `True` and stall `sub_140E1D240` forever in `case 3` (`if (!is_room_owner || is_entered) return;`). Additionally, `_cmd_set_room_option` was a no-op and did not update room options or broadcast `CMD_REQWATCHL_ROOMLIST (UPDATE)`.
-- **Fix**: Changed un-entered `game_entry_no` default to `-1`, implemented `_cmd_set_room_option` (`name`, `password`, `is_anyplayers`, `auto_start_num`, `game_rating_limit` per `sub_141948C90`) with `CMD_REQWATCHL_ROOMLIST (UPDATE)` broadcast, pushed `CMD_REQWATCHL_ROOMLIST (UPDATE)` before `AppointOwner` in `_leave_room_and_broadcast`, and reset entry state on `CMD_LEAVE_GAME`. **Verified via Unit Tests (pending live retest).**
+- **Cause**: Disassembly of `OnlineModeTaskLobbyRoomMain` (`sub_140E1D240`) and the `CMD_REQWATCHL_ROOMPLAYERLIST_NTL` model updater (`sub_140EAFE80` + `sub_1419BED00`) showed that `PES2018.exe` evaluates `is_entered = (game_entry_no >= 0)` (signed), so `-1` means not entered and `0+` means entered.
+- **Fix**: Changed un-entered `game_entry_no` default to `-1`, implemented `_cmd_set_room_option` (`sub_141948C90`) with `CMD_REQWATCHL_ROOMLIST (UPDATE)` broadcast, pushed `UPDATE` before `AppointOwner`, and reset entry state on `CMD_LEAVE_GAME`. **Verified via Unit Tests.**
 
 ### [FIXED-15] `Owner: Player0` & `CODE:VZLN128` when launching two clients simultaneously on the same PC
-- **Cause**: PES 2018 disconnects its short-lived `ACCOUNT` TCP socket ~1.2s before opening its persistent `MENU` TCP socket. When two same-PC instances launched together, Window 2's `ACCOUNT` socket stole `slot=1` during Window 1's gap, bumping Window 1's `MENU` socket to `slot=2` where `CMD_SET_CURRENTPLAYER(name="test")` found no match, leaving `session.current_pid = None` (`owner_pid = 0` / `Player0`) and triggering `CODE:VZLN128`.
-- **Fix**: Added a 5-second FIFO `ACCOUNT -> MENU` handoff lease queue in `GateHandlersMixin._cmd_login` (cleared on admin logout/switch) plus defensive fallback resolution in `_cmd_set_currentplayer` and `_cmd_createjoin_room`. **Verified Live.**
+- **Cause**: PES 2018 disconnects its short-lived `ACCOUNT` TCP socket ~1.2s before opening its persistent `MENU` TCP socket. Window 2's `ACCOUNT` socket stole `slot=1` during Window 1's gap, leaving `session.current_pid = None` (`owner_pid = 0` / `Player0`).
+- **Fix**: Added a 5-second FIFO `ACCOUNT -> MENU` handoff lease queue in `GateHandlersMixin._cmd_login` plus defensive fallback resolution. **Verified Live.**
 
 ### [FIXED-16] `CMD_GET_GAME_TEAM_LIST` empty response preventing Quick Match / Online Divisions team class selection (was `OPEN-05`)
 - **Resolution**: Extracted all 478 official PES 2018 Data Pack 4.00 clubs & national teams into `pes18_server/team_data.py` with `team_class` (`TEAM_A`–`TEAM_E`) and `division_point` values and wired `CMD_GET_GAME_TEAM_LIST` filtering. **Verified Live in Quick Match & Online Divisions.**
+
+### [FIXED-17] Crash opening Online Competition details (`CMD_GET_COMPLG_INFO`) & `"Competition not found."`
+- **Cause**: `CMD_GET_COMPLG_LIST` was filtering by `compe_kind` (client sends `"KONAMI_CHAMPIONSHIP"` as a placeholder) instead of `compe_mode`; `CMD_GET_COMPLG_INFO` sent `gametime` as a scalar string instead of a 3-element array (`[pre, playoff, final]`) and wrong `guest_count` type (`sub_1419F6E10`).
+- **Fix**: Filtered `CMD_GET_COMPLG_LIST` by `compe_mode` and aligned `gametime` (3-element list) and `guest_count` (`int`) with `sub_1419F6E10`. **Verified Live.**
+
+### [FIXED-18] Scrambled / inverted player positions when joining Online Competition (`CMD_GET_GAMEPLAN`)
+- **Cause**: `CMD_SET_GAMEPLAN` / `CMD_GET_GAMEPLAN` (`sub_141A55060` / `sub_141A1EA60`) were mapped to `_cmd_noop_ok`, causing `PES2018.exe` to read an empty/corrupted game plan buffer and scramble players (e.g. CB at CF, CF at CB).
+- **Fix**: Added SQLite `game_plans` table (`(pid, plan_id, plan_data)` 4224-byte raw blob) and dedicated `_cmd_set_gameplan` / `_cmd_get_gameplan` handlers in `handlers/player.py`. **Verified Live.**
+
+### [FIXED-19] Online Competition `Time Left` frozen at `99:59`
+- **Cause**: IDA (`sub_140C36A50` @ `0x140C36A8F`) proved `PES2018.exe` clamps `Time Left` to a frozen `99:59` whenever `remaining_seconds >= 6000` (100 minutes), and our rolling `compe_end_time` was `now + 10800`.
+- **Fix**: Replaced floating window with fixed rolling `5–99` minute cycles (default 60 minutes) in `competition_store.py`. **Verified Live (`58:21` -> `58:07` ticking down).**
+
+### [FIXED-20] Custom PNG competition banner/logo stuck on spinning loading icon (`loadingIcon_on`)
+- **Cause**: IDA proved `OnlineCompeTex` (`sub_140C27D80` -> `sub_141C23FB0`) registers the decoded PNG under the verbatim `fname` string (`"...png"`), while AFP's bitmap resolver (`sub_140DAFE60` -> `sub_140052380` -> `sub_1400C83E0`) calls `strrchr(name, '.')` and strips everything from `.` onwards before lookup, failing with `-4` and never calling `loadingIcon_off` / `tex_on`.
+- **Fix**: Generated extensionless asset names (`compe_<id>_<kind>_<ts_ms>`) without `.`, `/`, or `\` and added automatic startup migration for legacy `.png` rows in `competition_store.py`. **Verified Live (both custom banner & logo displayed in-game).**
+
+### [FIXED-21] `Rating: 0 or lower` in Competition Details & baked-in UCL emblem overlapping custom logo
+- **Cause**: `sub_140C45860` displays `"OFF"` only when `entry_limit_rating_min == 0` and `entry_limit_rating_max >= 9999` (`0x270F`); `sub_140DE44C0` + `sub_140C36EA0` load the UCL menu scene (`sub_140D11860`) with a static `UEFA CHAMPIONS LEAGUE` logo baked behind the custom logo slot whenever `compe_license == UEFA_CHAMPIONS_LEAGUE` or `compe_kind == UEFA_Champions_League`.
+- **Fix**: Set `entry_limit_rating_max = 9999`, automatically served `NO_LICENSE` + non-UCL `compe_kind` when a custom logo is uploaded, and updated `/admin` banner size guide to the measured `1000×100 px` (`10:1`) ratio. **Verified via Unit Tests (pending live retest).**

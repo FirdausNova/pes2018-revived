@@ -8,18 +8,18 @@ A map of the codebase: what each module is for, how a request flows through the 
 
 ```text
 PES2018.exe client
-   │  TCP :10000 (NclMio / NclEnhancedMio frames)     HTTP (GateInfo, AuthSteam, /admin)     UDP :3478 (STUN)
-   ▼                                                    ▼                                      ▼
-tcp_server.py ──► mio.py + crypto.py (frame, XOR / Blowfish / AES, zlib)     http_server.py     stun_server.py
+   │  TCP :10000 (NclMio / NclEnhancedMio)   HTTP :80 (GateInfo, Auth, Assets, /admin)   UDP :3478 (STUN)   UDP :15000 (GameRelay)
+   ▼                                          ▼                                            ▼                  ▼
+tcp_server.py ──► mio.py + crypto.py         http_server.py ──► admin_ui.py               stun_server.py     gamerelay_server.py
    │
    ▼
 msgpack_codec.py  (bytes ⇄ dict)
    │
    ▼
-handlers/__init__.py  CommandDispatcher.dispatch()   (msgid → handler via _routes)
+handlers/__init__.py  CommandDispatcher.dispatch()   (msgid → handler via _routes, 195 routes)
    │
    ▼
-handlers/<domain>.py  _cmd_*()  ──►  database.py (SQLite)  /  match_store.py (SQLite)  /  room_store.py (in-memory)
+handlers/<domain>.py  _cmd_*()  ──►  database.py / *_store.py (SQLite & in-memory stores)
    │
    ▼
 response dict ──► msgpack ──► frame ──► client            (+ optional server push, rqid=0)
@@ -28,7 +28,7 @@ response dict ──► msgpack ──► frame ──► client            (+ o
 Key ideas:
 
 - **Request/response:** every request has a `msgid` (command name) and `rqid`. `dispatch()` fills `msgid`, `rqid` and `result` in the reply if a handler does not.
-- **Push:** the server can send messages with `rqid=0` (room list updates, chat relay, match verdict). Handlers do this through `_push_to_pid` and the `_broadcast_*` helpers in `handlers/room.py`.
+- **Push:** the server can send messages with `rqid=0` (room list updates, chat relay, matchmaking finish, competition player counts, match verdict). Handlers do this through `_push_to_pid` and the `_broadcast_*` helpers in `handlers/room.py` (with bounded per-session push queues).
 - **Unknown commands** are logged as warnings and answered with `RESULT_OK`, so a missing command never kills the client. Watch the log for `Unhandled command`.
 
 ---
@@ -39,51 +39,65 @@ Key ideas:
 
 | File | Responsibility |
 |---|---|
-| `run_server.py` | Launcher. Builds `Database`, `CommandDispatcher`, and the TCP/HTTP/STUN servers, handles Ctrl+C |
+| `run_server.py` | Launcher. Builds `Database`, `CommandDispatcher`, and the TCP/HTTP/STUN/GameRelay servers, handles Ctrl+C |
 | `config.json` | Host, ports, version strings, lobby definitions |
 | `tools/bot_opponent.py` | Test client (`simulate` and `host` modes) for lobby/room verification without a second PC |
 
-### Transport and protocol (no game logic)
+### Transport, protocol & web UI (no game rules)
 
 | File | Responsibility |
 |---|---|
 | `pes18_server/tcp_server.py` | Asyncio TCP gate server (port 10000). Connection loop, frame assembly, dispatch, push delivery |
-| `pes18_server/http_server.py` | Asyncio HTTP server: `GateInfo.php`, `CMD_AUTH_STEAM`, `/avatar`, `/flow`, info/trial endpoints, `/health`, web admin `/admin` |
-| `pes18_server/stun_server.py` | RFC 5389 UDP STUN binding responses |
-| `pes18_server/mio.py` | `NclMio` / `NclEnhancedMio` framing, reassembly, zlib |
-| `pes18_server/crypto.py` | `NclMio` XOR, word-swapped Blowfish ECB, AES-256-CBC (Windows CNG) |
+| `pes18_server/http_server.py` | Asyncio HTTP server: `GateInfo.php`, `CMD_AUTH_STEAM`, `/avatar`, `/flow`, `/division_rank*`, `/rank*`, `/banner`, `/logo`, `/adfile`, `/info/`, `/health`, and `/admin` routes |
+| `pes18_server/admin_ui.py` | HTML renderer for `/admin`: session management, Custom Cup Editor (CRUD + timer reset), and custom PNG Banner/Logo uploader with size specs |
+| `pes18_server/stun_server.py` | RFC 5389 UDP STUN binding responses (port 3478) |
+| `pes18_server/gamerelay_server.py` | Asyncio UDP GameRelay (`SC` / `Lltcp` `MODE_CS`) server (port 15000): 256-byte outer/session key handshake, `ch=0` control, `ch=1` sub-channel control, `ch=5` CS roster, and `ch=6..15` envelope routing |
+| `pes18_server/mio.py` | `NclMio` / `NclEnhancedMio` framing, bounded reassembly, capped zlib decompression |
+| `pes18_server/crypto.py` | `NclMio` XOR, word-swapped Blowfish ECB, AES-256-CBC (Windows CNG `bcrypt.dll`) |
 | `pes18_server/msgpack_codec.py` | Pure-Python MessagePack encoder/decoder matching the game's serializer |
 | `pes18_server/config.py` | `ServerConfig` loader and protocol constants verified against `PES2018.exe` |
+| `pes18_server/team_data.py` | Static catalog of 478 official PES 2018 Data Pack 4.00 clubs & national teams (`TEAM_A`–`TEAM_E`, `division_point`) |
 
 ### Command handling (`pes18_server/handlers/`)
 
 | File | Mixin | Owns |
 |---|---|---|
-| `__init__.py` | `CommandDispatcher` | Composes all mixins, owns the `_routes` table (87 routes), `dispatch()`, `cleanup_session()` |
-| `session.py` | — | `ClientSession` dataclass (per-connection state) |
-| `gate.py` | `GateHandlersMixin` | Server list/version/time/env, challenge code, login, maintenance, news, DLC, store, heartbeat, log, disconnect, `_cmd_noop_ok` |
-| `player.py` | `PlayerHandlersMixin` | Player list/create/select, profile, avatar, language, GP achievements, match reject list |
+| `__init__.py` | `CommandDispatcher` | Composes all mixins, owns the `_routes` table (195 routes), `dispatch()`, `cleanup_session()` |
+| `session.py` | — | `ClientSession` dataclass (per-connection state, bounded push queue) |
+| `gate.py` | `GateHandlersMixin` | Server list/version/time/env, URL list (`BANNER`, `LOGO`, `ADFILE`, rankings, etc.), challenge code, login + FIFO `ACCOUNT -> MENU` handoff, maintenance, news, DLC, store, heartbeat, log, disconnect, `_cmd_noop_ok` |
+| `player.py` | `PlayerHandlersMixin` | Player list/create/select, profile, avatar, language, GP achievements, match reject list, SQLite game plan save/load (`CMD_SET_GAMEPLAN` / `CMD_GET_GAMEPLAN`) |
 | `lobby.py` | `LobbyHandlersMixin` | Lobby list/info/join/leave, block list/join/leave |
 | `room.py` | `RoomHandlersMixin` | Room create/join/leave, WatchList serialization, room options (`CMD_SET_ROOM_OPTION`), text chat relay, push/broadcast helpers |
-| `match.py` | `MatchHandlersMixin` | Entry game, game members/team/phase, P2P notices, NTL endpoint exchange, player parameters |
-| `results.py` | `ResultsHandlersMixin` | Score/foul tracking, post-match verdict builder (`CMD_WATCH_GAMEADDPOINT`), match history (`CMD_GET_GAMERESULTS`), stats & abnormal-end telemetry |
+| `match.py` | `MatchHandlersMixin` | Entry game, game members/team/phase, P2P notices, NTL endpoint exchange, `CMD_GET_GAME_TEAM_LIST`, player parameters |
+| `quickmatch.py` | `QuickMatchHandlersMixin` | Quick Match / `OC_RANK` / `COMPE` matching queues (`CMD_START_MATCHING`, `CMD_CANCEL_MATCHING`, `CMD_GET_GAMERELAY`) |
+| `divisions.py` | `DivisionsHandlersMixin` | Online Divisions season info, point tables, season finish (`CMD_GET_DIVISION_*`, `CMD_FINISH_SEASON`) |
+| `competition.py` | `CompetitionHandlersMixin` | Online Competitions (`COMPLG` — all 28 IDA-verified commands: catalog, detail, join/leave, team registration, live player/matchlist watches, qualifier/playoff/tournament/team/goal/assist rankings) |
+| `coop_rooms.py` | `CoopRoomsHandlersMixin` | Online Co-op profiles, clan CRUD, and Co-op room lobby management |
+| `coop_matching.py` | `CoopMatchingHandlersMixin` | Online Co-op Casual Match group matching (`CMD_START_COOP_GROUP_MATCHING`), VS COM opponent assignment, and GameRelay check result handling |
+| `results.py` | `ResultsHandlersMixin` | Score/foul tracking, post-match verdict builder (`CMD_WATCH_GAMEADDPOINT`), Elo/Division/Competition standings updates, match history (`CMD_GET_GAMERESULTS`), analytics & abnormal-end telemetry |
 
 ### Data layer
 
 | File | Responsibility |
 |---|---|
 | `pes18_server/models.py` | Dataclasses: `AccountRecord`, `PlayerRecord`, `MatchRecord`, `RoomRecord` |
-| `pes18_server/database.py` | `Database` class. SQLite schema, accounts/players/bindings CRUD |
+| `pes18_server/database.py` | `Database` class composing store mixins. SQLite schema for accounts, players, bindings, and `game_plans` |
 | `pes18_server/match_store.py` | `MatchStoreMixin`. `matches` table, Elo (`compute_elo`), atomic match recording & history queries |
+| `pes18_server/division_store.py` | `DivisionStoreMixin`. `division_seasons` table, promotion/relegation rules, and HTTP leaderboard queries |
+| `pes18_server/competition_store.py` | `CompetitionStoreMixin`. `competitions`, `comp_entries`, `comp_matches`, `comp_assets` tables; rolling `< 99:59` windows; custom cup CRUD; extensionless asset filename migration; `NO_LICENSE` override for custom logos |
+| `pes18_server/coop_store.py` | `CoopStoreMixin`. SQLite `coop_profiles` / `coop_clans` + in-memory Co-op rooms & Casual Match groups |
 | `pes18_server/room_store.py` | `RoomStoreMixin`. **In-memory** lobby membership, active rooms, NTL endpoints |
 
 ### Persistent vs. transient state
 
 | State | Where | Survives restart? |
 |---|---|---|
-| Accounts, players, bindings | SQLite (`database.py`) | Yes |
+| Accounts, players, bindings, saved game plans | SQLite (`database.py`) | Yes |
 | Match history, Elo, streaks | SQLite (`match_store.py`) | Yes |
-| Lobby membership, rooms, NTL endpoints | Memory (`room_store.py`) | No |
+| Online Division seasons & points | SQLite (`division_store.py`) | Yes |
+| Competition catalog, entries, match results & custom PNG banners/logos | SQLite (`competition_store.py`) | Yes |
+| Co-op player profiles & clans | SQLite (`coop_store.py`) | Yes |
+| Lobby membership, rooms, NTL endpoints, matchmaking queues, competition countdown windows, GameRelay peers | Memory (`room_store.py`, `competition_store.py`, `coop_store.py`, `gamerelay_server.py`) | No |
 | Per-connection session | `ClientSession` | No |
 
 ---
@@ -92,15 +106,15 @@ Key ideas:
 
 ```text
 run_server.py
-   └─► transport (tcp/http/stun) ─► handlers ─► database ─► models
-                   │                    │
-                   └─► mio / crypto / msgpack / config   (leaf modules)
+   └─► transport (tcp/http/stun/gamerelay) ─► handlers ─► database ─► models
+                   │                             │
+                   └─► mio / crypto / msgpack / config / team_data   (leaf modules)
 ```
 
-1. **Lower layers never import upper layers.** `models.py`, `crypto.py`, `mio.py`, `msgpack_codec.py`, `config.py` import nothing from handlers or servers.
+1. **Lower layers never import upper layers.** `models.py`, `crypto.py`, `mio.py`, `msgpack_codec.py`, `config.py`, `team_data.py` import nothing from handlers or servers.
 2. **Handlers do not touch sockets.** They take a request dict and return a response dict. Pushes go through the helper in `room.py`.
 3. **Servers do not contain game rules.** `tcp_server.py` and `http_server.py` call the dispatcher and the database, nothing more.
-4. **Handler mixins share state through `self`** (`self.db`, `self.cfg`, `self._active_sessions`). Because of that, if a mixin calls a method from another mixin (for example `_push_to_pid` from `room.py`, `_build_verdict` from `results.py`), document it in the mixin's docstring.
+4. **Handler mixins share state through `self`** (`self.db`, `self.cfg`, `self._active_sessions`). Document cross-mixin calls in the mixin's docstring.
 
 ---
 
@@ -108,26 +122,27 @@ run_server.py
 
 | I want to add... | Put it in |
 |---|---|
-| A new `CMD_*` for login, news, server info | `handlers/gate.py` |
-| A new `CMD_*` for profile, avatar, achievements | `handlers/player.py` |
+| A new `CMD_*` for login, URL list, news, server info | `handlers/gate.py` |
+| A new `CMD_*` for profile, avatar, game plan, achievements | `handlers/player.py` |
 | A new `CMD_*` for lobby or block navigation | `handlers/lobby.py` |
 | A new `CMD_*` for rooms, chat, or WatchList pushes | `handlers/room.py` |
 | A new `CMD_*` for match start, P2P, phases, teams | `handlers/match.py` |
+| A new `CMD_*` for Online Competitions (`COMPLG`) | `handlers/competition.py` + `competition_store.py` |
 | A new `CMD_*` for scores, verdicts, or match history | `handlers/results.py` |
-| A whole new feature (quick match, co-op, MyClub) | A new `handlers/<feature>.py` mixin, plus a store module if it needs persistence |
+| A whole new feature (PES LEAGUE, myClub, Team Play 11v11) | A new `handlers/<feature>.py` mixin, plus a `*_store.py` mixin if it needs persistence |
 | A new SQLite table | A new `*_store.py` mixin with its own `_init_*_schema()`, called from `Database.__init__` |
-| A new HTTP endpoint | `http_server.py` (route tables in `__init__`) |
+| A new HTTP endpoint or `/admin` control | `http_server.py` (route tables) + `admin_ui.py` (HTML rendering) |
 | A new constant verified from the binary | `config.py`, with the virtual address in a comment |
 
 ### Recipe: add a new command
 
-1. Find the request/response field names in `PES2018.exe` and note the address in the handler's docstring or comment.
+1. Find the request/response field names in `PES2018.exe` (via IDA Pro / REA) and note the address in the handler's docstring or comment.
 2. Add `def _cmd_xxx(self, session, req) -> dict` to the right mixin.
 3. Register it in `_routes` in `handlers/__init__.py`: `"CMD_XXX": self._cmd_xxx`.
 4. Add or extend a test (and update the baseline route count in `tests/test_routes.py`).
-5. Run the full suite, then play a quick match if it touches room or match flow.
-6. Update `docs/PROTOCOL.md` and `docs/MILESTONES.md`.
-7. Commit: `feat(<area>): handle CMD_XXX`.
+5. Run `python -m compileall -q pes18_server run_server.py tests` and `python -m unittest discover -s tests -v`, then verify live if it touches room/match/competition UI flow.
+6. Update `docs/PROTOCOL.md`, `docs/MILESTONES.md`, and `docs/ISSUES.md`.
+7. Commit with a focused message (`feat(<area>): ...` / `fix(<area>): ...`).
 
 Never leave a command as an unregistered stub in production. Either implement it or map it to `_cmd_noop_ok` on purpose.
 
@@ -137,7 +152,7 @@ Never leave a command as an unregistered stub in production. Either implement it
 
 | Item | Target | Hard limit | Action when exceeded |
 |---|---:|---:|---|
-| Source module | ≤ 300 lines | ~400 | Split by domain |
+| Source module | ≤ 300 lines | ~400 | Split by domain (note: `competition_store.py` / `competition.py` / `gamerelay_server.py` are candidates for sub-module splitting as features grow) |
 | Test file | ≤ 300 lines | ~500 | Split by area |
 | Function | ≤ 50 lines | ~80 | Extract helpers (route/schema tables are exceptions) |
 | Mixin | One domain | — | If its docstring needs "and" twice, split it |
@@ -152,7 +167,7 @@ Get-ChildItem pes18_server\*.py, pes18_server\handlers\*.py, tests\*.py | ForEac
 
 ## 6. Conventions
 
-- **Python 3.10+, stdlib only.** Do not add third-party dependencies without a strong reason (the "zero-dependency" claim is part of the project).
+- **Python 3.10+, stdlib only.** Do not add third-party dependencies without a strong reason.
 - **Type hints** on all function signatures, `from __future__ import annotations` at the top of each module.
 - **Naming:** handlers are `_cmd_<command_lowercase>`, store methods are verbs (`create_room`, `record_match_result`), constants are `UPPER_SNAKE`.
 - **Logging:** `logging.getLogger("pes18.<area>")`. `INFO` for command traffic, `WARNING` for unhandled or unexpected input, `DEBUG` for payload dumps.
@@ -168,37 +183,26 @@ refactor(area): ...   no behavior change        test: ...         tests only
 docs: ...             documentation only        chore: ...        tooling, ignore files
 ```
 
-Rules: one logical change per commit, `main` always works (tests pass, server starts), docs updates in their own commit.
-
 ---
 
 ## 7. Testing Strategy
 
 | Level | What it covers | Where |
 |---|---|---|
-| Unit | Crypto, MessagePack, MIO framing | `tests/test_crypto_codec.py` |
-| Route smoke | Every registered route is callable, route count unchanged (87) | `tests/test_routes.py` |
-| Integration (in-process) | Real TCP/HTTP/UDP servers on temp ports and a temp database | `tests/test_servers.py`, `tests/test_accounts.py`, `tests/test_lobby_room.py`, `tests/test_match.py` |
+| Unit | Crypto, MessagePack, MIO framing, GameRelay Lltcp | `tests/test_crypto_codec.py`, `tests/test_gamerelay.py` |
+| Route smoke | Every registered route is callable, route count unchanged (195) | `tests/test_routes.py` |
+| Memory hygiene | Bounded MIO/push buffers, stalled HTTP connection reaping, CNG handle safety | `tests/test_memory_hygiene.py` |
+| Integration (in-process) | Real TCP/HTTP/UDP servers on temp ports and a temp database (37 tests total) | `tests/test_servers.py`, `tests/test_accounts.py`, `tests/test_lobby_room.py`, `tests/test_match.py`, `tests/test_quickmatch.py`, `tests/test_divisions.py`, `tests/test_competition.py`, `tests/test_coop.py` |
 | Bot | Two simulated clients through a full lobby → room → entry flow | `tools/bot_opponent.py simulate` |
-| Live | Real `PES2018.exe` clients, one full match | Manual, before tagging a release |
-
-Rules: tests must pass alone and in any order; never use the real `pes18_revived.db`; the test count only goes up.
+| Live | Real `PES2018.exe` clients, full match / mode walkthrough | Manual, before tagging a release |
 
 Run:
 
 ```powershell
+python -m compileall -q pes18_server run_server.py tests
 python -m unittest discover -s tests -v
 python tools\bot_opponent.py simulate
 ```
-
-### Definition of done for a change
-
-- [ ] Tests pass, new behavior has a test
-- [ ] Route count in `tests/test_routes.py` updated if routes changed
-- [ ] No module over the size budget
-- [ ] Live check done if room/match flow changed
-- [ ] `docs/` and `README.md` structure updated
-- [ ] No `.db`, logs, game files, or credentials staged (`git status` before commit)
 
 ---
 
@@ -206,20 +210,22 @@ python tools\bot_opponent.py simulate
 
 | Symptom | Check first |
 |---|---|
-| Client cannot reach the server | `hosts` file entries for the 8 Konami domains, `public_host` in `config.json`, firewall for TCP 10000 / HTTP / UDP 3478 |
+| Client cannot reach the server | `hosts` file entries for the 8 Konami domains, `public_host` in `config.json`, firewall for TCP 10000 / HTTP / UDP 3478 / UDP 15000 |
 | Port 80 fails to bind | Needs an Administrator terminal on Windows, or use `--http-port 8080` |
 | Client hangs after a command | Look for `Unhandled command` in the log, then add the handler or `noop_ok` route |
 | Room list or chat does not update | Push path: `_push_to_pid`, `_broadcast_*`, `list_type` (`ADD`/`UPDATE`/`DEL` only in PES 2018), peer still in `_active_sessions` |
-| Two clients collide on one account | Auto-slot logic (host machine is slot 1, other LAN machines slot 2+) |
+| Two same-PC clients collide on one account | FIFO `ACCOUNT -> MENU` lease queue in `handlers/gate.py` |
+| Custom competition banner/logo stuck on spinner | Ensure `filename` has **no `.`, `/`, or `\`** (`PES2018.exe` AFP `sub_1400C83E0` truncates at `.`) and PNG size ≤ 256 KB |
+| Competition `Time Left` frozen at `99:59` | `compe_end_time - now` must be `< 6000s` (100 min) per `sub_140C36A50` |
 | Match ends without a result | `CMD_CHANGE_GAMEPHASE phase="END"` / `CMD_WATCH_GAMEADDPOINT` verdict push, `match_store.record_match_result` |
-| Tests error on `WinDLL` | The server and tests are Windows only (AES uses CNG), see Known Limitations |
+| Tests error on `WinDLL` | The server and tests currently require Windows (AES uses CNG), see Known Limitations |
 
 ---
 
 ## 9. Known Limitations
 
-- **Windows only:** `crypto.py` uses `ctypes.WinDLL` (Windows CNG `bcrypt.dll`) for AES-256-CBC. The server and the test suite currently require Windows. A pure-Python or `cryptography`-based fallback is needed for Linux or CI.
-- **Room state is in memory:** a restart drops all lobbies and rooms (clients simply reconnect).
+- **Windows only:** `crypto.py` uses `ctypes.WinDLL` (Windows CNG `bcrypt.dll`) for AES-256-CBC. The server and the test suite currently require Windows. A pure-Python or `cryptography`-based fallback is planned for Linux/CI.
+- **Room & queue state is in memory:** a restart drops active lobbies, rooms, matchmaking queues, and GameRelay sessions (clients simply reconnect; SQLite catalog, accounts, match history, game plans, and custom PNG assets persist).
 - **`RoomStoreMixin` lives inside `Database`:** kept to avoid changing `self.db.*` call sites. A later cleanup can move it to composition (`self.rooms = RoomStore()`).
 
 ---
@@ -235,6 +241,8 @@ python tools\bot_opponent.py simulate
 | WatchList | A subscription-style list (`CMD_REQWATCHL_*`) that the server keeps updating by pushes |
 | NTL endpoint | IP and port a client reports (`CMD_SEND_IPANDPORT_NTL`) so the opponent can connect P2P |
 | STUN | UDP service that tells a client its public address for P2P |
-| Mixin | A class holding one domain's methods, combined into `CommandDispatcher` or `Database` |
+| GameRelay (`SC` / `Lltcp`) | Konami's encrypted UDP relay protocol used for multi-client Co-op (`MODE_CS`) sessions |
+| `UtilDlImg` / AFP | PES 2018's WinHTTP PNG downloader (`sub_140F3D4C0`, ≤ 256 KB) and ActionScript/Flash UI bitmap resolver (`sub_140052380`) |
+| `COMPLG` | Online Competition (Tournament) command family (`CMD_*_COMPLG*`) |
 | Verdict | The server push (`CMD_WATCH_GAMEADDPOINT`) sent at match end with scores and result |
 | RE | Reverse engineering of `PES2018.exe` (see [docs/PROTOCOL.md](PROTOCOL.md)) |

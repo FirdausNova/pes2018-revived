@@ -11,11 +11,14 @@ Verified target binary: **`PES2018.exe` (PC x64, Patch 1.05.00, Data Pack 4.00, 
 | Gate Host | `pes18-pc-gate.cs.konami.net` | `.idata` `0x1422de4f8` (ptr `.sbss` `0x142dc7980`), `sub_140F432A0` |
 | Gate Port | `10000` (`0x2710`), tag `"GATE"` | `sub_140F43330` (`mov eax, 0x2710`) |
 | STUN Host | `pes18-pc-stun.cs.konami.net` (UDP `3478`) | `.idata` `0x1422de548` (ptr `.sbss` `0x142dc79a0`) |
+| GameRelay (`SC` / `Lltcp`) | UDP `15000` (`MODE_CS` 256-byte outer/session keys) | `sub_140F4B3E0`, `sub_141CE0270`, `sub_141CD4F30` |
 | NTL GateInfo HTTP | `http://ntl.service.konami.net/ntl/api/GateInfo.php` | `.idata` `0x1424e3448` (`sub_140F28140`) |
 | Info HTTP | `http://info.service.konami.net/XME998-E1/info/` | `.idata` `0x1422de518` |
 | `CMD_AUTH_STEAM` | HTTP `application/x-www-form-urlencoded` | `sub_141B115E0` |
 | `CMD_GET_AVATAR_HTTP` | HTTP POST `/avatar` -> JSON (`avatar_data` Base64, `avatar_data_size <= 32768`) | `sub_1418D08F0`, `sub_1415DCDC0` |
 | `CMD_GET_DLC_FILELIST` | HTTP POST `/flow` -> JSON (`dlcfile_list_count`, `dlcfile_list`) | `sub_141A1B1C0` |
+| Online Rankings HTTP | HTTP POST `/division_rank*`, `/rank*` -> JSON (`total_rank_num`, `rank_list`) | `sub_141A16980`, `sub_141A259F0`, `sub_140EC4A70` |
+| Competition PNG Assets | HTTP GET `/pes18/banner`, `/pes18/logo`, `/pes18/adfile?fname=<name>` -> raw PNG (≤ 256 KB) | `UtilDlImg` `sub_140F3D4C0`, `OnlineCompeTex` `sub_140C26DB0` |
 
 ---
 
@@ -63,7 +66,8 @@ Verified target binary: **`PES2018.exe` (PC x64, Patch 1.05.00, Data Pack 4.00, 
 - `CMD_SEND_NOTICE (pid_list, data)` -> forward as **`CMD_WATCH_NOTICE (rqid=0)`**.
 - `CMD_SEND_SYNC_NOTICE (pid_list, data)` -> forward as **`CMD_WATCH_SYNC_NOTICE (rqid=0)`**.
 
-### Match Start & Player Parameters (`0x140edeaa0`)
+### Match Start, Teams & Player Parameters (`0x140edeaa0`)
+- `CMD_GET_GAME_TEAM_LIST`: serves all 478 official PES 2018 Data Pack 4.00 clubs & national teams (`pes18_server/team_data.py`) with `team_class` (`TEAM_A`–`TEAM_E`) and `division_point`.
 - `CMD_ENTRY_GAME` -> update `rm.entries`, push `CMD_WATCH_ENTRY_GAME (rqid=0)` + `CMD_REQWATCHL_ROOMPLAYERLIST_NTL (UPDATE)`.
 - `CMD_SET_GAMEMEMBER` -> when `len(rm.members) >= 2` and at least 1 entry is active, transition state to `"SETENV"` and push `CMD_WATCH_DECIDE_GAMEENV` + `CMD_WATCH_ROOMSTATE (event="StateChanged", state="SETENV")`.
 - `CMD_GET_MATCHID` -> `match_id` must be a **string** (not an integer).
@@ -74,6 +78,49 @@ Verified target binary: **`PES2018.exe` (PC x64, Patch 1.05.00, Data Pack 4.00, 
 
 ### Post-Match Verdict & Match History (`sub_141A6B050`, `sub_14197E810`)
 - In-match telemetry: deduplicated `CMD_ADD_SCORE` (normal & PK shootout goals) and `CMD_ADD_FOUL`.
-- When all room members reach `CMD_CHANGE_GAMEPHASE phase="END"`, server computes Elo (`K=32`), persists the match to SQLite (`match_store.py`), and pushes **`CMD_WATCH_GAMEADDPOINT (rqid=0)`** (`sub_141A6B050`: `result_id`, `winner`, `gameend_reason`, `rating`, `old_rating`, `gp`, `score` array).
+- When all room members reach `CMD_CHANGE_GAMEPHASE phase="END"`, server computes Elo (`K=32`), updates Division / Competition records as applicable, persists the match to SQLite (`match_store.py`), and pushes **`CMD_WATCH_GAMEADDPOINT (rqid=0)`** (`sub_141A6B050`: `result_id`, `winner`, `gameend_reason`, `rating`, `old_rating`, `gp`, `score` array).
 - `CMD_GET_GAMERESULTS` (`sub_14197E810`): returns persisted match history (`rlist_num`, `rlist` with `game_date`, `match_category`, `pk_flag`, `winner`, `score`).
 - On `CMD_LEAVE_GAME`, once all room members return, server resets room state to `"WAITING"`, clears `rm.entries`, pushes `CMD_WATCH_ENTRY_GAME(entry_count=0)` + `CMD_REQWATCHL_ROOMPLAYERLIST_NTL (UPDATE)` (`game_entry_no=-1`), and pushes `CMD_WATCH_ROOMSTATE (StateChanged, WAITING)`.
+
+### Game Plan Persistence (`sub_141A55060`, `sub_141A1EA60`)
+- `CMD_SET_GAMEPLAN` (`sub_141A55060`): client sends `plan_id` (`int`, e.g. `1..3`) and `plan_data` (4224-byte raw binary blob); server stores `(pid, plan_id, plan_data)` in SQLite `game_plans`.
+- `CMD_GET_GAMEPLAN` (`sub_141A1EA60`): client requests `plan_id`; server returns `{result: "NOERR", plan_data: bytes}` when saved, or **omits `plan_data`** (or returns `b""`) when none exists so the client keeps the club's default formation instead of corrupting the lineup.
+
+---
+
+## 5. Online Competitions (`COMPLG`) & Custom PNG Banners / Logos
+
+### Competition Catalog & Details (`sub_1419FB040`, `sub_1419F6E10`, `sub_140EBF520`)
+- **Enum tables verified in `PES2018.exe`**:
+  - `condition` (`sub_1402B5190`): `NORMAL`, `LIVEUPDATE`
+  - `gametime` (`sub_1402B5290`): `TIME_5`, `TIME_10`, `TIME_15` — **must be a 3-element array** (`[pre, playoff, final]`) in `CMD_GET_COMPLG_INFO` (`sub_1419F6E10`), otherwise client crashes.
+  - `compe_license` (`sub_1402B5570`): `NO_LICENSE`, `UEFA_CHAMPIONS_LEAGUE`, `COPA_BRIDGESTONE_LIBERTADORES`, `COPA_BRIDGESTONE_LIBERTADORES_NEXT`, `OTHER`
+  - `compe_kind` (`sub_1402B5970`): 15 valid kinds (`WEPES_CLUB_OPEN`, `UEFA_Champions_League`, `International_Cup_Online`, etc.). Note that `CMD_GET_COMPLG_LIST` requests pass `compe_kind="KONAMI_CHAMPIONSHIP"` as a placeholder, so the server filters by `compe_mode` (`NORMAL` / `PESLEAGUE` / `MYCLUB` / `MYCLUB_PESLEAGUE`).
+  - `guest_count` in `CMD_GET_COMPLG_INFO` must be an `int` (not a list/string).
+- **`Time Left` 99:59 Clamp (`sub_140C36A50` @ `0x140C36A8F`)**:
+  - The competition timer computes `minutes = remaining_seconds // 60` and clamps any value `>= 6000s` (100 minutes) to a frozen `99:59`. Competitions therefore use fixed rolling windows (`5–99` minutes, default `60` minutes) so `Time Left` ticks down live.
+- **`Rating: OFF` Threshold (`sub_140C45860`)**:
+  - `Competition Details` prints `"OFF"` (message ID `33816652`) only when `entry_limit_rating_min == 0` AND `entry_limit_rating_max >= 9999` (`0x270F`). Sending `max = 0` makes `PES2018.exe` print `"0 or lower"` (`33358037`).
+
+### Custom PNG Banner & Logo Pipeline (`UtilDlImg` + `OnlineCompeTex` + AFP)
+- `CMD_GET_URLLIST` exposes `BANNER`, `LOGO`, `ADFILE`, and `PES_LEAGUE_BANNER` base URLs.
+- `OnlineCompeTex` (`sub_140C26DB0` -> `UtilDlImg` `sub_140F3D4C0`) fetches `GET <url>?fname=<filename>` using async WinHTTP (`0x10000000`) into a **256 KB (`0x40000`)** buffer and decodes raw PNG bytes via **libpng 1.6.28** (`sub_1418B9B80`, RGB & RGBA supported, no hard pixel dimension cap in `sub_1418BF4C0`).
+- **CRITICAL — Extensionless Filename Rule (`sub_140C27D80` vs `sub_1400C83E0`)**:
+  - `OnlineCompeTex` (`sub_140C27D80` -> `sub_141C23FB0`) registers the texture in the UI map (`qword_142FE7AA8`) under the **verbatim `fname` string**.
+  - When rendering (`sub_140C34C60` -> `sub_140DAFE60` -> `sub_141C22430` -> `sub_1400CF120` -> `sub_140052380` -> `sub_1400C83E0`), AFP calls `strrchr(name, '.')` (ASCII `46`) and **truncates everything from `.` onwards** (plus strips `/` and `\`) before lookup (`sub_141C23D90`).
+  - Therefore, any `fname` containing `.` (such as `.png`) fails lookup (`-4`), causing `sub_140DAFE60` to skip `loadingIcon_off` / `tex_on` and leave the cyan spinner spinning forever. Filenames must be extensionless (e.g., `compe_5_banner_1797293930202`, matching Konami's own `compeBanner-konami` / `compeLogo-konami`).
+- **Banner Aspect Ratio & Logo Theme Isolation**:
+  - `sub_140DB0080` stretches `width` and `height` independently to fit the slot (`Competition List` ~`11.67:1`, `Competition Details` ~`9.63:1`), so **`1000×100 px` (10:1)** is recommended for `BANNER` and **`256×256 px` (1:1)** for `LOGO`.
+  - `sub_140DE44C0` + `sub_140C36EA0` + `sub_140C360A0` load `sub_140D11860` (with a static baked-in `UEFA CHAMPIONS LEAGUE` emblem behind the logo slot) whenever `compe_license == UEFA_CHAMPIONS_LEAGUE` or `compe_kind == UEFA_Champions_League`. Serving `NO_LICENSE` + non-UCL `compe_kind` when a custom logo is present switches to `sub_140D15E80` so the custom logo displays cleanly with no overlap.
+
+---
+
+## 6. Online Co-op & UDP GameRelay (`MODE_CS` / `Lltcp`)
+
+- `CMD_GET_GAMERELAY` returns `"P2P"` for 1v1 modes (Friendly Lobby, Quick Match, Online Divisions, Online Competition) and `"SC"` (`MODE_CS` pointing to UDP `15000`) for Online Co-op.
+- Verified `Lltcp` (`pes18_server/gamerelay_server.py`) wire stages:
+  - 256-byte outer & session key crypto handshake (`sub_140F4B3E0` / `sub_141CE0270`).
+  - `ch=0`: `SYN` / `SYN|ACK` / `ACK` / `PING` / `PONG`.
+  - `ch=1`: sub-channel `SYN|ACK` (`sub_141CD4F30`) with merged per-channel Middle Packet chunks (`sub_141CD4AB5`).
+  - `ch=5`: CS member roster broadcast & client ACK (`sub_141C796B0` / `sub_141C85CE0`), opening `ch=14` & `ch=15` and reaching `CMD_SET_GAMERELAY_CHECK_RES error_code=NOERR`.
+  - Post-`NOERR` match start probe (`ch=14`/`ch=15`) is tracked in `[OPEN-06]`.
