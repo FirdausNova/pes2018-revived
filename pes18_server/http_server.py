@@ -238,6 +238,42 @@ class Pes18HttpServer(AdminHttpHandlersMixin):
         }
         return 200, "application/json", json.dumps(resp).encode("utf-8")
 
+    @staticmethod
+    def _format_ranking_entry(rank_no: int, p: Any, is_division: bool) -> dict[str, Any]:
+        div_num = min(12, max(1, int(p.division)))
+        return {
+            "user": {
+                "pid": p.pid,
+                "name": p.name,
+                "xuid": 0,
+                "xuid_one": "",
+                "psn_user_id": {
+                    "account_id": p.pid,
+                    "online_id": "",
+                    "is_valid_cache": "YES",
+                },
+                "npid": {
+                    "handler": {"data": "", "term": 0, "dummy": []},
+                    "opt": [],
+                    "reserved": [],
+                },
+                "division": f"D{div_num}",
+                "favoriteTeam": p.favorite_team,
+                "favoritePlayer": p.favorite_player,
+                "intro": p.intro,
+                "manner": p.manner or "AAA",
+                "match_record": {
+                    "win_count": p.win_num,
+                    "draw_count": p.draw_num,
+                    "lose_count": p.lose_num,
+                    "win_s_max": p.cont_win_max_num,
+                    "rating": p.rating,
+                },
+            },
+            "rank": rank_no,
+            "point": p.point if is_division else p.rating,
+        }
+
     def _handle_ranking(self, params: dict[str, str]) -> tuple[int, str, bytes]:
         # Verified JSON schema in PES2018.exe sub_141A16980, sub_141A259F0, sub_140EC4A70
         rqid = int(params.get("rqid", "0") or "0")
@@ -262,59 +298,16 @@ class Pes18HttpServer(AdminHttpHandlersMixin):
                     pid_filter = int(raw_val)
                     break
 
-        start_index = int(params.get("start_index", "0") or "0")
-        division = params.get("division", "") if is_division else ""
-        sort = params.get("sort", "")
-        order = params.get("order", "DESC")
-
         total_rank_num, ranked_rows = self.db.get_ranked_players(
-            division=division,
-            sort=sort,
-            order=order,
-            start_index=start_index,
+            division=params.get("division", "") if is_division else "",
+            sort=params.get("sort", ""),
+            order=params.get("order", "DESC"),
+            start_index=int(params.get("start_index", "0") or "0"),
             limit=100,
             pid_filter=pid_filter,
             is_division_ranking=is_division,
         )
-
-        rank_list: list[dict[str, Any]] = []
-        for rank_no, p in ranked_rows:
-            div_num = min(12, max(1, int(p.division)))
-            rank_list.append(
-                {
-                    "user": {
-                        "pid": p.pid,
-                        "name": p.name,
-                        "xuid": 0,
-                        "xuid_one": "",
-                        "psn_user_id": {
-                            "account_id": p.pid,
-                            "online_id": "",
-                            "is_valid_cache": "YES",
-                        },
-                        "npid": {
-                            "handler": {"data": "", "term": 0, "dummy": []},
-                            "opt": [],
-                            "reserved": [],
-                        },
-                        "division": f"D{div_num}",
-                        "favoriteTeam": p.favorite_team,
-                        "favoritePlayer": p.favorite_player,
-                        "intro": p.intro,
-                        "manner": p.manner or "AAA",
-                        "match_record": {
-                            "win_count": p.win_num,
-                            "draw_count": p.draw_num,
-                            "lose_count": p.lose_num,
-                            "win_s_max": p.cont_win_max_num,
-                            "rating": p.rating,
-                        },
-                    },
-                    "rank": rank_no,
-                    "point": p.point if is_division else p.rating,
-                }
-            )
-
+        rank_list = [self._format_ranking_entry(rank_no, p, is_division) for rank_no, p in ranked_rows]
         resp = {
             "msgid": msgid,
             "rqid": rqid,

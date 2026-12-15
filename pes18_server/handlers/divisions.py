@@ -34,25 +34,14 @@ class DivisionHandlersMixin:
                 session.current_pid = pid
         return pid
 
-    def _cmd_get_division_info(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified schema in PES2018.exe sub_141A124E0 & sub_140EC3E90
-        pid = self._resolve_division_pid(session, req)
-        p = self.db.get_player_by_pid(pid) if pid > 0 else None
-        season = self.db.get_or_create_division_season(pid) if pid > 0 else {
-            "season_no": 1,
-            "division": 12,
-            "season_points": 0,
-            "matches_played": 0,
-        }
-        cur_div = min(12, max(1, int(season["division"])))
+    @staticmethod
+    def _pack_division_info_blob(
+        p: Any,
+        cur_div: int,
+        other_match_num: int,
+        season_matches: list[dict[str, Any]],
+    ) -> bytes:
         demotion_pts, promo_pts, double_promo_pts = division_rules_for(cur_div)
-        other_match_num = max(0, SEASON_MATCH_LIMIT - int(season["matches_played"]))
-        season_matches = (
-            self.db.get_division_season_matches(pid, int(season["season_no"]))
-            if pid > 0
-            else []
-        )
-
         match_history_list = [
             packb(
                 {
@@ -69,7 +58,6 @@ class DivisionHandlersMixin:
             )
             for m in season_matches
         ]
-
         match_record = packb(
             {
                 "win_count": int(p.win_num) if p else 0,
@@ -79,8 +67,7 @@ class DivisionHandlersMixin:
                 "rating": int(p.rating) if p else 400,
             }
         )
-
-        division_info = packb(
+        return packb(
             {
                 "division": f"D{cur_div}",
                 "demotion_point": demotion_pts,
@@ -92,6 +79,24 @@ class DivisionHandlersMixin:
             }
         )
 
+    def _cmd_get_division_info(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified schema in PES2018.exe sub_141A124E0 & sub_140EC3E90
+        pid = self._resolve_division_pid(session, req)
+        p = self.db.get_player_by_pid(pid) if pid > 0 else None
+        season = self.db.get_or_create_division_season(pid) if pid > 0 else {
+            "season_no": 1,
+            "division": 12,
+            "season_points": 0,
+            "matches_played": 0,
+        }
+        cur_div = min(12, max(1, int(season["division"])))
+        other_match_num = max(0, SEASON_MATCH_LIMIT - int(season["matches_played"]))
+        season_matches = (
+            self.db.get_division_season_matches(pid, int(season["season_no"]))
+            if pid > 0
+            else []
+        )
+        division_info = self._pack_division_info_blob(p, cur_div, other_match_num, season_matches)
         log.info(
             "[%s] CMD_GET_DIVISION_INFO pid=%d div=D%d pts=%d remaining=%d matches=%d",
             session.peer,
@@ -99,7 +104,7 @@ class DivisionHandlersMixin:
             cur_div,
             int(season["season_points"]),
             other_match_num,
-            len(match_history_list),
+            len(season_matches),
         )
         return {
             "name": p.name if p else f"Player{pid}",
