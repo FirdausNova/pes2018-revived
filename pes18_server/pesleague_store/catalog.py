@@ -130,6 +130,21 @@ class PesLeagueCatalogMixin:
         ).fetchone()
         return dict(row) if row is not None else None
 
+    def get_active_pesleague_entry(self, pid: int) -> dict[str, Any] | None:
+        row = self._conn.execute(
+            """
+            SELECT e.*
+            FROM pesleague_entries e
+            JOIN pesleague_competitions c
+              ON c.compe_id = e.compe_id AND c.round_id = e.round_id
+            WHERE e.pid = ? AND c.is_end = 'NO'
+            ORDER BY e.updated_at DESC, e.compe_id ASC, e.round_id ASC
+            LIMIT 1
+            """,
+            (int(pid),),
+        ).fetchone()
+        return dict(row) if row is not None else None
+
     def join_pesleague_competition(
         self, compe_id: int, round_id: int, pid: int, team_id: int = 0
     ) -> dict[str, Any]:

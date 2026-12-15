@@ -28,8 +28,55 @@ class PesLeagueStatsHandlersMixin:
 
     Expects on `self` (provided by CommandDispatcher / Database):
       - `self.db`: Database (with PesLeagueStoreMixin)
+      - `self._active_sessions`: dict[Any, ClientSession]
       - `self._resolve_session_player(session, req)` (from PlayerHandlersMixin)
+    Helpers consumed by QuickMatchHandlersMixin / ResultsHandlersMixin:
+      - `_resolve_matching_queue_key(matching_type, pid)`
+      - `_record_pesleague_outcome(...)`
     """
+
+    def _resolve_pesleague_session_compe(self, pid: int) -> tuple[int, int]:
+        if pid <= 0:
+            return 0, 0
+        for sess in self._active_sessions.values():
+            if sess.current_pid == pid and sess.extra.get("pesleague_compe_id"):
+                return (
+                    int(sess.extra["pesleague_compe_id"]),
+                    int(sess.extra.get("pesleague_round_id") or 1),
+                )
+        entry = self.db.get_active_pesleague_entry(pid)
+        if entry is not None:
+            return int(entry["compe_id"]), int(entry["round_id"])
+        return 0, 0
+
+    def _resolve_matching_queue_key(self, matching_type: str, pid: int) -> tuple[int, str]:
+        if matching_type == "PES_LEAGUE" and pid > 0:
+            cid, rid = self._resolve_pesleague_session_compe(pid)
+            return 0, (f"PES_LEAGUE:{cid}:{rid}" if cid > 0 else "PES_LEAGUE")
+        if matching_type in ("COMPE", "MYCLUB_COMPE") and pid > 0:
+            cid = self.db.get_player_competition_id(pid)
+            return cid, (f"{matching_type}:{cid}" if cid > 0 else matching_type)
+        return 0, matching_type
+
+    def _record_pesleague_outcome(
+        self, *, home_pid: int, away_pid: int, home_goals: int, away_goals: int
+    ) -> None:
+        h_cid, h_rid = self._resolve_pesleague_session_compe(home_pid)
+        a_cid, a_rid = self._resolve_pesleague_session_compe(away_pid)
+        cid, rid = (h_cid, h_rid) if h_cid > 0 else (a_cid, a_rid)
+        if cid <= 0:
+            return
+        self.db.record_pesleague_match_result(cid, rid, home_pid, home_goals, away_goals)
+        self.db.record_pesleague_match_result(cid, rid, away_pid, away_goals, home_goals)
+        log.info(
+            "PES LEAGUE match recorded compe_id=%d round_id=%d home=%d(%d) away=%d(%d)",
+            cid,
+            rid,
+            home_pid,
+            home_goals,
+            away_pid,
+            away_goals,
+        )
 
     def _pesleague_stats_routes(self) -> dict[str, Any]:
         return {

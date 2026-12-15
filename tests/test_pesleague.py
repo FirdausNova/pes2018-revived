@@ -11,10 +11,37 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from helpers import ServerTestCase
 from pes18_server.competition_store.constants import MAX_COMP_ASSET_BYTES, PNG_MAGIC
 from pes18_server.config import RESULT_OK
+from pes18_server.database import Database
+from pes18_server.mio import MioMessageAssembler, encode_message_frames, parse_frame_from_buffer
 from pes18_server.msgpack_codec import unpackb
 
 
 class TestPesLeague(ServerTestCase):
+    async def _rpc_wait(
+        self,
+        reader: asyncio.StreamReader,
+        writer: asyncio.StreamWriter,
+        seq: int,
+        payload: dict,
+    ) -> tuple[dict, int]:
+        frames, next_seq = encode_message_frames(payload, seq, self.bf, enhanced=False)
+        for f in frames:
+            writer.write(f)
+        await writer.drain()
+        target_rqid = payload["rqid"]
+        buf = bytearray()
+        asm = MioMessageAssembler()
+        while True:
+            chunk = await asyncio.wait_for(reader.read(4096), timeout=3.0)
+            self.assertTrue(chunk)
+            buf.extend(chunk)
+            while True:
+                frame = parse_frame_from_buffer(buf, self.bf)
+                if frame is None:
+                    break
+                ok, msg = asm.feed(frame)
+                if ok and msg.get("rqid") == target_rqid:
+                    return msg, next_seq
     async def _login_player(
         self, username: str, name: str
     ) -> tuple[asyncio.StreamReader, asyncio.StreamWriter, int, int]:
@@ -209,6 +236,77 @@ class TestPesLeague(ServerTestCase):
         finally:
             w.close()
             await w.wait_closed()
+
+    async def test_pesleague_full_match_updates_standings_and_persists(self) -> None:
+        r1, w1, pid1, s1 = await self._login_player("pl_m_u1", "PLMatch1")
+        r2, w2, pid2, s2 = await self._login_player("pl_m_u2", "PLMatch2")
+        r3, w3, pid3, s3 = await self._login_player("pl_m_u3", "PLMatch3")
+        try:
+            _, s1 = await self._rpc(
+                r1, w1, s1,
+                {"msgid": "CMD_JOIN_PESLEAGUE_COMPE", "rqid": 4, "pid": pid1, "compe_id": 101, "round_id": 1, "team_id": 101},
+            )
+            _, s2 = await self._rpc(
+                r2, w2, s2,
+                {"msgid": "CMD_JOIN_PESLEAGUE_COMPE", "rqid": 4, "pid": pid2, "compe_id": 101, "round_id": 1, "team_id": 103},
+            )
+            _, s3 = await self._rpc(
+                r3, w3, s3,
+                {"msgid": "CMD_JOIN_PESLEAGUE_COMPE", "rqid": 4, "pid": pid3, "compe_id": 102, "round_id": 1, "team_id": 105},
+            )
+            # Queue player 3 in compe 102 first to verify PES_LEAGUE queue isolation per compe_id
+            _, s3 = await self._rpc_wait(
+                r3, w3, s3, {"msgid": "CMD_START_MATCHING", "rqid": 5, "pid": pid3, "matching_type": "PES_LEAGUE"}
+            )
+            _, s1 = await self._rpc_wait(
+                r1, w1, s1, {"msgid": "CMD_START_MATCHING", "rqid": 5, "pid": pid1, "matching_type": "PES_LEAGUE"}
+            )
+            self.assertIsNone(self.db.get_room_for_player(pid1))
+            _, s2 = await self._rpc_wait(
+                r2, w2, s2, {"msgid": "CMD_START_MATCHING", "rqid": 5, "pid": pid2, "matching_type": "PES_LEAGUE"}
+            )
+            rm = self.db.get_room_for_player(pid1)
+            self.assertIsNotNone(rm)
+            self.assertEqual(set(rm.members), {pid1, pid2})
+
+            _, s1 = await self._rpc_wait(r1, w1, s1, {"msgid": "CMD_CHANGE_GAMEPHASE", "rqid": 6, "pid": pid1, "phase": "1ST"})
+            _, s1 = await self._rpc_wait(r1, w1, s1, {"msgid": "CMD_ADD_SCORE", "rqid": 7, "pid": pid1, "goal_side": "HOME", "gtimer": 1200})
+            _, s1 = await self._rpc_wait(r1, w1, s1, {"msgid": "CMD_ADD_SCORE", "rqid": 8, "pid": pid1, "goal_side": "HOME", "gtimer": 2400})
+            _, s1 = await self._rpc_wait(r1, w1, s1, {"msgid": "CMD_ADD_SCORE", "rqid": 9, "pid": pid1, "goal_side": "AWAY", "gtimer": 3600})
+            _, s1 = await self._rpc_wait(r1, w1, s1, {"msgid": "CMD_CHANGE_GAMEPHASE", "rqid": 10, "pid": pid1, "phase": "END"})
+            _, s2 = await self._rpc_wait(r2, w2, s2, {"msgid": "CMD_CHANGE_GAMEPHASE", "rqid": 6, "pid": pid2, "phase": "END"})
+
+            m1, s1 = await self._rpc_wait(
+                r1, w1, s1,
+                {"msgid": "CMD_GET_PESLEAGUE_1VS1_MAINMENU_INFO", "rqid": 11, "pid": pid1, "compe_id": 101, "round_id": 1},
+            )
+            m2, s2 = await self._rpc_wait(
+                r2, w2, s2,
+                {"msgid": "CMD_GET_PESLEAGUE_1VS1_MAINMENU_INFO", "rqid": 11, "pid": pid2, "compe_id": 101, "round_id": 1},
+            )
+            self.assertEqual((m1["point"], m1["win_count"], m1["lose_count"], m1["match_num"]), (3, 1, 0, 1))
+            self.assertEqual((m2["point"], m2["win_count"], m2["lose_count"], m2["match_num"]), (0, 0, 1, 1))
+
+            rk, s1 = await self._rpc_wait(
+                r1, w1, s1,
+                {"msgid": "CMD_GET_PESLEAGUE_COMPE_RANKING", "rqid": 12, "pid": pid1, "compe_id": 101, "round_id": 1},
+            )
+            self.assertEqual(rk["list_num"], 2)
+            row1, row2 = unpackb(rk["rank_list"][0]), unpackb(rk["rank_list"][1])
+            self.assertEqual((row1["pid"], row1["rank"], row1["point"], row1["diff_score"]), (pid1, 1, 3, 1))
+            self.assertEqual((row2["pid"], row2["rank"], row2["point"], row2["diff_score"]), (pid2, 2, 0, -1))
+
+            reloaded = Database(self.db.path)
+            try:
+                total, rows = reloaded.get_pesleague_ranking(101, 1, viewer_pid=pid1)
+                self.assertEqual(total, 2)
+                self.assertEqual((rows[0]["pid"], rows[0]["point"], rows[1]["pid"], rows[1]["lose_count"]), (pid1, 3, pid2, 1))
+            finally:
+                reloaded.close()
+        finally:
+            for w in (w1, w2, w3):
+                w.close()
+                await w.wait_closed()
 
 
 if __name__ == "__main__":
