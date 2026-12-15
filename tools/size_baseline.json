@@ -1,8 +1,5 @@
 {
   "pes18_server/admin_ui.py::render_admin_page": 332,
-  "pes18_server/competition_store.py": 1084,
-  "pes18_server/competition_store.py::_init_competition_schema": 85,
-  "pes18_server/competition_store.py::record_competition_match": 84,
   "pes18_server/crypto.py::_run_cbc": 83,
   "pes18_server/database.py": 496,
   "pes18_server/database.py::_init_schema": 99,
