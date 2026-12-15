@@ -8,13 +8,14 @@ import os
 import socket
 import struct
 import sys
+import tempfile
 import unittest
 import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from helpers import ServerTestCase
-from pes18_server.config import RESULT_OK
+from pes18_server.config import RESULT_OK, ServerConfig
 from pes18_server.stun_server import (
     STUN_BINDING_REQUEST,
     STUN_BINDING_RESPONSE,
@@ -157,6 +158,48 @@ class TestServers(ServerTestCase):
         self.assertEqual(cookie, STUN_MAGIC_COOKIE)
         self.assertEqual(resp[8:20], tx_id)
         self.assertGreater(mlen, 0)
+
+    async def test_cmd_get_server_env_schema_and_config_override(self) -> None:
+        # Verified against PES2018.exe sub_141B0F0E0 + sub_140FAD630
+        r, w = await asyncio.open_connection("127.0.0.1", self.tcp.bound_port)
+        try:
+            resp, _ = await self._rpc(
+                r, w, 1, {"msgid": "CMD_GET_SERVER_ENV", "rqid": 1, "svrtype": "GATE", "client": "WIN"}
+            )
+        finally:
+            w.close()
+            await w.wait_closed()
+
+        self.assertEqual(resp["result"], RESULT_OK)
+        self.assertEqual(resp["match_client_timeout_load_timeout"], 300)
+        self.assertEqual(resp["match_client_timeout_long_outofplay"], 180)
+        self.assertEqual(resp["match_client_timeout_init_not_end"], 300)
+        self.assertEqual(resp["match_client_timeout_cmd_lack"], 180)
+        self.assertEqual(resp["max_division"], "D12")
+        self.assertEqual(resp["quality_check_wait_sec"], 3600)
+        self.assertEqual(resp["cheat_border_time"], 20000)
+        self.assertEqual(resp["matchrejectpid_max"], 400)
+        self.assertEqual(resp["proto_opt"], "")
+
+        # Verify config.json server_env overrides and minimum safety clamp
+        with tempfile.TemporaryDirectory() as td:
+            cfg_path = Path(td) / "cfg.json"
+            cfg_path.write_text(
+                json.dumps(
+                    {
+                        "server_env": {
+                            "match_client_timeout_load_timeout": 600,
+                            "match_client_timeout_cmd_lack": 2,
+                            "max_division": "D10",
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            loaded = ServerConfig.load(cfg_path)
+        self.assertEqual(loaded.server_env.match_client_timeout_load_timeout, 600)
+        self.assertEqual(loaded.server_env.match_client_timeout_cmd_lack, 10)
+        self.assertEqual(loaded.server_env.max_division, "D10")
 
 
 if __name__ == "__main__":

@@ -18,6 +18,12 @@
     "maintenance_warn": 0,
     "maintenance_time": ""
   },
+  "server_env": {
+    "match_client_timeout_load_timeout": 300,
+    "match_client_timeout_long_outofplay": 180,
+    "match_client_timeout_init_not_end": 300,
+    "match_client_timeout_cmd_lack": 180
+  },
   "lobbies": [
     {
       "lobby_id": 1,

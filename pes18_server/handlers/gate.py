@@ -136,9 +136,8 @@ class GateHandlersMixin:
         }
 
     def _cmd_get_server_env(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        return {
-            "str": "",
-        }
+        # Schema verified in PES2018.exe sub_141B0F0E0 + sub_140FAD630
+        return self.cfg.server_env.to_response()
 
     def _cmd_get_challengecode(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         session.challenge_code = secrets.token_hex(16)
