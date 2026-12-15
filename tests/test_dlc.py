@@ -40,7 +40,10 @@ class CpkAndDpFileListTests(unittest.TestCase):
             cpk_path = Path(tmp) / "sample.cpk"
             src = {
                 "common/etc/version/version_wu.bin": b"100" + b"\x00" * 27,
+                "Coach.bin": b"C" * 16,
                 "Player.bin": b"\x04\x10\x81WESYS" + b"A" * 120,
+                "ara/string/all.str": b"STR",
+                "Asset/model/bg/a.bin": b"BG",
                 "TeamWeekly.bin": b"",
             }
             size = write_cpk(cpk_path, src)
@@ -50,7 +53,20 @@ class CpkAndDpFileListTests(unittest.TestCase):
             self.assertEqual(raw[2042:2048], b"(c)CRI")
 
             entries = read_cpk(cpk_path)
-            self.assertEqual(len(entries), 3)
+            self.assertEqual(len(entries), 6)
+            # Verify CRIWARE Sorted=1 uppercase full-path binary search order
+            paths = [e.full_path for e in entries]
+            self.assertEqual(
+                paths,
+                [
+                    "ara/string/all.str",
+                    "Asset/model/bg/a.bin",
+                    "Coach.bin",
+                    "common/etc/version/version_wu.bin",
+                    "Player.bin",
+                    "TeamWeekly.bin",
+                ],
+            )
             extracted = extract_cpk_files(cpk_path)
             self.assertEqual(extracted, src)
 

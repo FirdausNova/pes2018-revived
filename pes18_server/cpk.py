@@ -310,9 +310,10 @@ def _build_cpk_header_block(
 
 def write_cpk(out_path: str | Path, files: dict[str, bytes], align: int = CPK_ALIGN) -> int:
     """Write a CRIWARE CPK v7.14 archive readable by PES 2018 criFsBinder_BindCpk."""
+    # CRIWARE Sorted=1 binary search compares uppercase full paths (verified on dt80_400E_x64.cpk)
     items = sorted(
         ((*_split_cpk_path(k), v) for k, v in files.items()),
-        key=lambda x: (x[0], x[1]),
+        key=lambda x: (f"{x[0]}/{x[1]}" if x[0] else x[1]).upper(),
     )
     payload = bytearray()
     toc_rows: list[dict[str, Any]] = []
