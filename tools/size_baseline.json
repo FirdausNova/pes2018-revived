@@ -1,10 +1,9 @@
 {
-  "pes18_server/crypto.py::_run_cbc": 83,
   "pes18_server/gamerelay_server.py": 1305,
   "pes18_server/gamerelay_server.py::_handle_subch_control": 89,
   "pes18_server/gamerelay_server.py::datagram_received": 299,
   "pes18_server/gamerelay_server.py::parse_middle_packet": 117,
-  "pes18_server/handlers/__init__.py::__init__": 198,
+  "pes18_server/handlers/__init__.py::__init__": 197,
   "pes18_server/msgpack_codec.py::_unpack_from": 83,
   "tests/test_accounts.py::test_account_profile_persistence_across_sessions": 167,
   "tests/test_divisions.py::test_online_divisions_match_season_and_http_rankings": 151,
