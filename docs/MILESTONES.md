@@ -10,7 +10,7 @@ Last updated: **2026-12-15**.
 - [x] Async TCP Gate/Account/Menu/Lobby server (`10000`), HTTP GateInfo/AuthSteam/Avatar/Rankings/Assets/Flow server (`80`), UDP STUN server (`3478`), and UDP GameRelay server (`15000`)
 - [x] Full login flow, dual same-PC `ACCOUNT -> MENU` FIFO handoff, player profile creation, SQLite persistence (`pes18_revived.db`), HTTP Avatars, News, LiveUpdate check, and SQLite Game Plan persistence (`CMD_SET_GAMEPLAN` / `CMD_GET_GAMEPLAN`)
 - [x] Web Admin Panel (`/admin`) for session logout, new account creation, account switching, Custom Cup Editor (CRUD + timer reset), and custom PNG Banner/Logo uploads
-- [x] Unit & end-to-end protocol test suite (`tests/` — 13 modular files, **37/37 passing**, including **195-route** smoke check, Online Competition tests, GameRelay Lltcp protocol tests & memory hygiene tests)
+- [x] Unit & end-to-end protocol test suite (`tests/` — 13 modular files, **38/38 passing**, including **195-route** smoke check, `CMD_GET_SERVER_ENV` schema/override tests, Online Competition tests, GameRelay Lltcp protocol tests & memory hygiene tests)
 - [x] Modular server architecture (Phase 1 & 2): `pes18_server/handlers/` package (gate, player, lobby, room, match, quickmatch, divisions, competition, coop_rooms, coop_matching, results, session) + `models.py` + `room_store.py` + `match_store.py` + `division_store.py` + `competition_store.py` + `coop_store.py` + `team_data.py` + `admin_ui.py` + route-table `http_server.py` + helper-factored `tcp_server.py` + [docs/ARCHITECTURE.md](ARCHITECTURE.md)
 
 ---
@@ -81,8 +81,8 @@ The following PES 2018 modes and server subsystems are queued for future reverse
 ### 6. LiveUpdate & DLC File Hosting (`/flow` `CMD_GET_DLC_FILELIST`)
 - Reverse-engineer `CMD_GET_DLC_FILELIST` manifest fields (`sub_141A1B1C0`) and client CPK download/verification flow so the server can host custom LiveUpdate squad files synced across all players.
 
-### 7. Server Environment & Timeout Configuration (`[OPEN-03]`)
-- Reverse-engineer `CMD_GET_SERVER_ENV` key/value parser in `PES2018.exe` to configure loading/match timeouts (preventing premature `GNCX331` disconnects on slower PCs/Wine clients).
+### 7. Server Environment & Timeout Configuration (`[FIXED-22]`, was `[OPEN-03]`) — DONE
+- Reverse-engineered all 23 fields of `CMD_GET_SERVER_ENV` (`sub_141B0F0E0`, `sub_140FAD630`, `sub_141C6CDE0`, `sub_141DB1B60`) and added configurable `server_env` match timeout settings (`match_client_timeout_load_timeout=300s`, etc.) in `config.json` & `pes18_server/config.py`.
 
 ### 8. Cross-Platform Crypto Backend (Linux / macOS / CI)
 - Add a pure-Python or optional `cryptography` AES-256-CBC fallback in `pes18_server/crypto.py` alongside Windows CNG `bcrypt.dll` so the server and full test suite run natively on Linux VPS hosts and GitHub Actions CI.

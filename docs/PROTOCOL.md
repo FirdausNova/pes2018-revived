@@ -86,6 +86,16 @@ Verified target binary: **`PES2018.exe` (PC x64, Patch 1.05.00, Data Pack 4.00, 
 - `CMD_SET_GAMEPLAN` (`sub_141A55060`): client sends `plan_id` (`int`, e.g. `1..3`) and `plan_data` (4224-byte raw binary blob); server stores `(pid, plan_id, plan_data)` in SQLite `game_plans`.
 - `CMD_GET_GAMEPLAN` (`sub_141A1EA60`): client requests `plan_id`; server returns `{result: "NOERR", plan_data: bytes}` when saved, or **omits `plan_data`** (or returns `b""`) when none exists so the client keeps the club's default formation instead of corrupting the lineup.
 
+### Server Environment & Match Timeouts (`CMD_GET_SERVER_ENV`)
+- Decoder: `sub_141B0F0E0` (`CmdGetServerEnvResult`, constructor `sub_141B0E640`), applied into `OnlineServerEnv` (`*(sub_140F23540() + 16)`, defaults in `sub_140F23390`) by `CommandObjectCmdGetServerEnv::OnResponse` (`sub_140FAD630`).
+- **23 MessagePack response keys** (not `{"str": ""}`, which belonged to adjacent `CMD_CHECK_STRING` at `0x1425BD084`):
+  - Match timeouts (all in **seconds**, configurable via `config.json` `"server_env"`):
+    - `match_client_timeout_load_timeout` (client default `180`, server default `300`): multiplied by FPS (`*(v7 + 48)`) in `sub_141C6CDE0` (`GameModeMatchListenerMatch.cpp:1387`) — prevents premature `GNCX331` loading disconnects on slower PCs / Wine.
+    - `match_client_timeout_long_outofplay` (client default `120`, server default `180`): multiplied by `1000` ms in `sub_141DB1B60` (`MatchOnline.cpp:984`).
+    - `match_client_timeout_init_not_end` (client default `240`, server default `300`): multiplied by `1000` ms in `sub_141DB1B60`.
+    - `match_client_timeout_cmd_lack` (client default `180`, server default `180`): multiplied by `1000` ms in `sub_141DB1B60`.
+  - Other keys: `normalend_all_rate_level`, `normalend_10_rate_level`, `manner_warning_at_login` (`"YES"`/`"NO"`), `manner_warning_at_result`, `ntl_allow_rtt_peak`, `ntl_allow_rtt_avg`, `proto_opt`, `max_division` (`"D12"`), `teamlobby_game_rating_border_normal` (`600`), `teamlobby_game_rating_border_hard` (`700`), `matching_retry_max`, `ps3_use_http_only`, `cheat_border_time` (`20000` ms), `is_revision_check`, `quality_check_wait_sec` (`3600` -> `1000LL * sec`), `trigger_keep_alive`, `matchrejectpid_max` (`400`), `is_check_myclub_level`, `log_update_level`.
+
 ---
 
 ## 5. Online Competitions (`COMPLG`) & Custom PNG Banners / Logos

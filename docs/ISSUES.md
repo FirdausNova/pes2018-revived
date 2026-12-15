@@ -6,10 +6,6 @@ Active and resolved issues tracked during reverse engineering and live testing.
 
 ## Open Issues
 
-### [OPEN-03] `CMD_GET_SERVER_ENV` currently returns `{"str": ""}`
-- **Status**: Open (Medium Priority).
-- **Details**: PES 2018's default loading timeout (~60s) disconnects slower clients with `GNCX331` during `GAMELOAD`. Reverse-engineer the `CMD_GET_SERVER_ENV` parser in `PES2018.exe` to allow longer `load_timeout` values.
-
 ### [OPEN-06] Online Co-op (`MODE_CS` / GameRelay) — post-`NOERR` match entry & multi-client testing
 - **Status**: Open / Deferred (Needs Multi-Tester Verification).
 - **Verified Working Live**:
@@ -101,3 +97,7 @@ Active and resolved issues tracked during reverse engineering and live testing.
 ### [FIXED-21] `Rating: 0 or lower` in Competition Details & baked-in UCL emblem overlapping custom logo
 - **Cause**: `sub_140C45860` displays `"OFF"` only when `entry_limit_rating_min == 0` and `entry_limit_rating_max >= 9999` (`0x270F`); `sub_140DE44C0` + `sub_140C36EA0` load the UCL menu scene (`sub_140D11860`) with a static `UEFA CHAMPIONS LEAGUE` logo baked behind the custom logo slot whenever `compe_license == UEFA_CHAMPIONS_LEAGUE` or `compe_kind == UEFA_Champions_League`.
 - **Fix**: Set `entry_limit_rating_max = 9999`, automatically served `NO_LICENSE` + non-UCL `compe_kind` when a custom logo is uploaded, and updated `/admin` banner size guide to the measured `1000×100 px` (`10:1`) ratio. **Verified Live.**
+
+### [FIXED-22] `CMD_GET_SERVER_ENV` returned `{"str": ""}` instead of client timeout/env table (was `OPEN-03`)
+- **Cause**: `CMD_GET_SERVER_ENV` was returning a placeholder `{"str": ""}`, leaving `PES2018.exe` with hardcoded fallback timeouts (`180s` load / `120s` out-of-play / `240s` init) and uninitialized `matchrejectpid_max=0` / `proto_opt="NotImplement"`.
+- **Fix**: Reverse-engineered all 23 fields in `sub_141B0F0E0` (`CmdGetServerEnvResult`) + `sub_140FAD630` (`OnResponse`) + `sub_141C6CDE0` (`GameModeMatchListenerMatch.cpp:1387`, seconds × FPS) + `sub_141DB1B60` (`MatchOnline.cpp:984`, seconds × 1000 ms). Added `ServerEnvConfig` in `pes18_server/config.py` with `"server_env"` overrides in `config.json` (defaulting `load_timeout=300s`, `init_not_end=300s`, `long_outofplay=180s`, `cmd_lack=180s`). **Verified via Unit Tests (pending live login check).**
