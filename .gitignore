@@ -6,10 +6,10 @@ __pycache__/
 .pytest_cache/
 
 # Local runtime state & databases
-pes18_revived.db
-pes18_revived.db-journal
-pes18_revived.db-wal
-pes18_revived.db-shm
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
 *.log
 
 # External reference clones
