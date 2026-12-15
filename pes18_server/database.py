@@ -9,6 +9,7 @@ from .account_store import AccountStoreMixin
 from .competition_store import CompetitionStoreMixin
 from .coop_store import CoopStoreMixin
 from .division_store import DivisionStoreMixin
+from .info_store import InfoStoreMixin
 from .match_store import MatchStoreMixin
 from .models import AccountRecord, MatchRecord, PlayerRecord, RoomRecord
 from .pesleague_store import PesLeagueStoreMixin
@@ -115,6 +116,7 @@ class Database(
     CoopStoreMixin,
     CompetitionStoreMixin,
     PesLeagueStoreMixin,
+    InfoStoreMixin,
 ):
     """SQLite persistence for accounts, players, and mode domain stores."""
 
@@ -128,6 +130,7 @@ class Database(
         self._init_coop_schema()
         self._init_competition_schema()
         self._init_pesleague_schema()
+        self._init_info_schema()
         self._init_room_store()
 
     def _ensure_columns(self, table: str, columns: dict[str, str]) -> None:

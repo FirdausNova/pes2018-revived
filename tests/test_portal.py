@@ -175,6 +175,73 @@ class PortalAndStreamingTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 db.close()
 
+    def test_admin_custom_online_information_and_eula_crud(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = ServerConfig(
+                public_host="127.0.0.1",
+                http_port=8080,
+                db_path=str(Path(tmp) / "test.db"),
+                dlc_dir=str(Path(tmp) / "dlc"),
+            )
+            db = Database(cfg.db_path)
+            dispatcher = CommandDispatcher(cfg, db)
+            http_srv = Pes18HttpServer(cfg, db)
+            try:
+                sess = ClientSession(peer="127.0.0.1:9998")
+                # Create custom announcement via /admin/info/create
+                st, _ct, _ = http_srv._route(
+                    "POST",
+                    "/admin/info/create",
+                    b"_form_submit=1&title=Weekend+Tournament&announce_type=COMPE_INFO"
+                    b"&body_text=Join+Saturday+20%3A00!&footer_text=Good+luck&link_url=http%3A%2F%2F127.0.0.1%2F&enabled=1",
+                )
+                self.assertEqual(st, 303)
+                titles = dispatcher._cmd_get_globalinfotitlelist(sess, {})
+                self.assertEqual(titles["annnounce_info_list_num"], 2)
+                newest = unpackb(titles["announce_info_list"][0])
+                self.assertEqual(newest["title"], "Weekend Tournament")
+                self.assertEqual(newest["announce_type"], "COMPE_INFO")
+
+                new_id = int(newest["announce_id"])
+                body = unpackb(dispatcher._cmd_get_infobody(sess, {"announce_id": new_id})["announce_info"])
+                self.assertEqual(body["text_1"], "Join Saturday 20:00!")
+                self.assertEqual(body["text_2"], "Good luck")
+                self.assertEqual(body["link_url"], "http://127.0.0.1/")
+
+                # Update + hide announcement via /admin/info/update (enabled omitted -> hidden)
+                st, _ct, _ = http_srv._route(
+                    "POST",
+                    "/admin/info/update",
+                    f"_form_submit=1&announce_id={new_id}&title=Updated+News&announce_type=NO_BANNER_INFO&body_text=Hidden+now".encode(),
+                )
+                self.assertEqual(st, 303)
+                titles2 = dispatcher._cmd_get_globalinfotitlelist(sess, {})
+                self.assertEqual(titles2["annnounce_info_list_num"], 1)
+
+                # Delete announcement
+                st, _ct, _ = http_srv._route("POST", "/admin/info/delete", f"announce_id={new_id}".encode())
+                self.assertEqual(st, 303)
+                self.assertIsNone(db.get_announcement(new_id))
+
+                # Save custom Privacy Policy / EULA text and then reset to default
+                st, _ct, _ = http_srv._route("POST", "/admin/eula/save", b"doc_type=pes&content=Custom+Privacy+Rules+v2")
+                self.assertEqual(st, 303)
+                st_e, _ct_e, raw_e = http_srv._route("GET", "/pes18/eula?type=pes", b"")
+                self.assertEqual(st_e, 200)
+                self.assertIn(b"Custom Privacy Rules v2", raw_e)
+
+                st_a, _ct_a, admin_html = http_srv._route("GET", "/admin", b"")
+                self.assertEqual(st_a, 200)
+                self.assertIn(b"Custom Online Information", admin_html)
+                self.assertIn(b"Custom Privacy Rules v2", admin_html)
+
+                st, _ct, _ = http_srv._route("POST", "/admin/eula/save", b"doc_type=pes&reset=1")
+                self.assertEqual(st, 303)
+                _st2, _ct2, raw_def = http_srv._route("GET", "/pes18/eula?type=pes", b"")
+                self.assertIn(b"PES 2018 Revived", raw_def)
+            finally:
+                db.close()
+
 
 if __name__ == "__main__":
     unittest.main()

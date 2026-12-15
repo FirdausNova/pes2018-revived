@@ -54,20 +54,8 @@ class Pes18HttpServer(AdminHttpHandlersMixin, PortalHttpHandlersMixin):
         self._exact_routes = {
             ("GET", "/"): self._handle_portal_page,
             ("GET", "/downloads"): self._handle_portal_page,
-            ("GET", "/admin"): self._handle_admin_page,
-            ("GET", "/admin/"): self._handle_admin_page,
-            ("POST", "/admin/logout"): self._handle_admin_logout,
-            ("POST", "/admin/new_account"): self._handle_admin_new_account,
-            ("POST", "/admin/switch"): self._handle_admin_switch,
-            ("POST", "/admin/delete_banner"): self._handle_admin_delete_banner,
-            ("POST", "/admin/cup/create"): self._handle_admin_cup_create,
-            ("POST", "/admin/cup/update"): self._handle_admin_cup_update,
-            ("POST", "/admin/cup/delete"): self._handle_admin_cup_delete,
-            ("POST", "/admin/cup/reset_timer"): self._handle_admin_cup_reset_timer,
-            ("POST", "/admin/cup/playoff"): self._handle_admin_cup_playoff,
-            ("POST", "/admin/dlc/toggle"): self._handle_admin_dlc_toggle,
-            ("POST", "/admin/dlc/delete"): self._handle_admin_dlc_delete,
             ("GET", "/health"): self._handle_health,
+            **self._admin_exact_routes(),
         }
         self._suffix_routes = (
             ("/ntl/api/gateinfo.php", self._handle_gateinfo),

@@ -56,9 +56,10 @@ Key ideas:
 | `pes18_server/portal_ui.py` | HTML renderer for the public Player Portal (server status, `hosts` guide, active LiveUpdate status, optional license patch manifest downloads) |
 | `pes18_server/dlc_store.py` | LiveUpdate CPK hosting store (`dlc/liveupdate.json`, `patch_manifest.json` reader, safe `/dlc/` path resolution, MD5/SHA-256 verification) |
 | `pes18_server/cpk.py` | Pure-Python CRIWARE CPK v7.14 reader/writer (`@UTF`, `TOC `, `ETOC`) and 3,080-byte `DpFileList.bin` codec |
-| `pes18_server/http_admin.py` | `AdminHttpHandlersMixin`: `/admin` routes for session management, LiveUpdate CPK upload/toggle/delete, custom cup CRUD, banner/logo upload, and `[Test Only]` Playoff start/reset |
+| `pes18_server/http_admin.py` | `AdminHttpHandlersMixin`: `/admin` routes for session management, LiveUpdate CPK upload/toggle/delete, custom Online Information / Privacy Policy CRUD, custom cup CRUD, banner/logo upload, and `[Test Only]` Playoff start/reset |
 | `pes18_server/admin_ui.py` | HTML page layout, styles, Custom Cup Editor form & JS for `/admin` |
 | `pes18_server/admin_cup_ui.py` | Row renderers for `/admin` accounts, cup table, PNG asset uploaders, and `[Test Only]` Playoff controls |
+| `pes18_server/admin_info_ui.py` | HTML/JS renderer for the `/admin` Custom Online Information (News) and Privacy Policy (`EULA_PES`) editor |
 | `pes18_server/stun_server.py` | RFC 5389 UDP STUN binding responses (port 3478) |
 | `pes18_server/gamerelay_server.py` | Asyncio UDP GameRelay (`SC` / `Lltcp` `MODE_CS`) server (port 15000): 256-byte outer/session key handshake, `ch=0` control, `ch=1` sub-channel control, `ch=5` CS roster, and `ch=6..15` envelope routing |
 | `pes18_server/mio.py` | `NclMio` / `NclEnhancedMio` framing, bounded reassembly, capped zlib decompression |
@@ -106,6 +107,7 @@ Key ideas:
 | `pes18_server/competition_store/` | `CompetitionStoreMixin` package (`constants.py`, `schema.py`, `catalog.py`, `assets.py`, `standings.py`, `playoff.py`). `competitions`, `comp_entries`, `comp_matches`, `comp_assets`, `comp_playoffs` tables; rolling `< 99:59` windows; Top-16 knockout bracket engine with BYE cascade; custom cup CRUD; extensionless asset filename migration; `NO_LICENSE` override for custom logos |
 | `pes18_server/pesleague_store/` | `PesLeagueStoreMixin` package (`schema.py`, `catalog.py`, `standings.py`). `pesleague_competitions`, `pesleague_entries`, `pesleague_profiles` tables; seeded 1v1 events; dynamic default PNG banner generation; points/W-D-L/goal-diff rankings |
 | `pes18_server/coop_store.py` | `CoopStoreMixin`. SQLite `coop_profiles` / `coop_clans` + in-memory Co-op rooms & Casual Match groups |
+| `pes18_server/info_store.py` | `InfoStoreMixin`. SQLite `online_announcements` & `eula_documents` for custom in-game News and Privacy Policy / EULA text |
 | `pes18_server/room_store.py` | `RoomStoreMixin`. **In-memory** lobby membership, active rooms, NTL endpoints |
 
 ### Persistent vs. transient state

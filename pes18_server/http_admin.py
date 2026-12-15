@@ -22,15 +22,38 @@ class AdminHttpHandlersMixin:
     db: Database
     tcp_server: Any | None
 
+    def _admin_exact_routes(self) -> dict[tuple[str, str], Any]:
+        return {
+            ("GET", "/admin"): self._handle_admin_page,
+            ("GET", "/admin/"): self._handle_admin_page,
+            ("POST", "/admin/logout"): self._handle_admin_logout,
+            ("POST", "/admin/new_account"): self._handle_admin_new_account,
+            ("POST", "/admin/switch"): self._handle_admin_switch,
+            ("POST", "/admin/delete_banner"): self._handle_admin_delete_banner,
+            ("POST", "/admin/cup/create"): self._handle_admin_cup_create,
+            ("POST", "/admin/cup/update"): self._handle_admin_cup_update,
+            ("POST", "/admin/cup/delete"): self._handle_admin_cup_delete,
+            ("POST", "/admin/cup/reset_timer"): self._handle_admin_cup_reset_timer,
+            ("POST", "/admin/cup/playoff"): self._handle_admin_cup_playoff,
+            ("POST", "/admin/dlc/toggle"): self._handle_admin_dlc_toggle,
+            ("POST", "/admin/dlc/delete"): self._handle_admin_dlc_delete,
+            ("POST", "/admin/info/create"): self._handle_admin_info_create,
+            ("POST", "/admin/info/update"): self._handle_admin_info_update,
+            ("POST", "/admin/info/delete"): self._handle_admin_info_delete,
+            ("POST", "/admin/eula/save"): self._handle_admin_eula_save,
+        }
+
     def _handle_admin_page(self, params: dict[str, str]) -> tuple[int, str, bytes]:
         sessions = self.tcp_server.list_active_sessions() if self.tcp_server else []
         dlc_meta = self.dlc_store.get_liveupdate_meta() if hasattr(self, "dlc_store") else None
+        pub_host = getattr(getattr(self, "cfg", None), "public_host", "127.0.0.1")
         page = render_admin_page(
             self.db,
             sessions,
             notice=params.get("msg", ""),
             error=params.get("err", ""),
             dlc_meta=dlc_meta,
+            public_host=pub_host,
         )
         return 200, "text/html; charset=utf-8", page.encode("utf-8")
 
@@ -174,3 +197,41 @@ class AdminHttpHandlersMixin:
         removed = self.dlc_store.delete_liveupdate()
         msg = "Deleted+LiveUpdate+CPK" if removed else "No+LiveUpdate+CPK+to+delete"
         return self._redirect(f"/admin?msg={msg}")
+
+    def _parse_info_form(self, params: dict[str, str]) -> dict[str, Any]:
+        data: dict[str, Any] = dict(params)
+        if params.get("_form_submit") == "1":
+            data["enabled"] = params.get("enabled", "0")
+        return data
+
+    def _handle_admin_info_create(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        ok, res = self.db.create_announcement(self._parse_info_form(params))
+        if ok:
+            return self._redirect(f"/admin?msg={urllib.parse.quote_plus(f'Published announcement #{res}')}")
+        return self._redirect(f"/admin?err={urllib.parse.quote_plus(str(res))}")
+
+    def _handle_admin_info_update(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        try:
+            aid = int(params.get("announce_id", "0") or "0")
+        except ValueError:
+            aid = 0
+        ok, info = self.db.update_announcement(aid, self._parse_info_form(params))
+        key = "msg" if ok else "err"
+        return self._redirect(f"/admin?{key}={urllib.parse.quote_plus(info)}")
+
+    def _handle_admin_info_delete(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        try:
+            aid = int(params.get("announce_id", "0") or "0")
+        except ValueError:
+            aid = 0
+        removed = self.db.delete_announcement(aid)
+        if removed:
+            return self._redirect(f"/admin?msg={urllib.parse.quote_plus(f'Deleted announcement #{aid}')}")
+        return self._redirect("/admin?err=Announcement+not+found")
+
+    def _handle_admin_eula_save(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        doc_type = str(params.get("doc_type", "pes") or "pes")
+        content = "" if params.get("reset") == "1" else str(params.get("content") or "")
+        ok, info = self.db.set_eula_document(doc_type, content)
+        key = "msg" if ok else "err"
+        return self._redirect(f"/admin?{key}={urllib.parse.quote_plus(info)}")

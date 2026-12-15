@@ -61,21 +61,11 @@ class GateHandlersMixin:
 
     def _cmd_get_svrlist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified in sub_141A2A270: each element of svrlist is a msgpack-packed raw byte string
-        host = self.cfg.public_host
-        port = self.cfg.gate_tcp_port
-        svr_types = [
-            "ACCOUNT",
-            "MENU",
-            "P2PMATCH",
-            "LOBBY",
-            "MATCH",
-            "COMPOUND",
-            "GAME",
-            "MYCLUB",
-            "CLAN",
-            "COOP",
-            "VDPCHAT",
-        ]
+        host, port = self.cfg.public_host, self.cfg.gate_tcp_port
+        svr_types = (
+            "ACCOUNT", "MENU", "P2PMATCH", "LOBBY", "MATCH",
+            "COMPOUND", "GAME", "MYCLUB", "CLAN", "COOP", "VDPCHAT",
+        )
         packed_list = [
             packb(
                 {
@@ -89,10 +79,7 @@ class GateHandlersMixin:
             )
             for idx, st in enumerate(svr_types)
         ]
-        return {
-            "server_num": len(packed_list),
-            "svrlist": packed_list,
-        }
+        return {"server_num": len(packed_list), "svrlist": packed_list}
 
     def _cmd_get_svrversion(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified in sub_141A2C7D0: all 6 version fields are strings ("0.00" skips EULA fetch)
@@ -249,16 +236,17 @@ class GateHandlersMixin:
     def _cmd_get_globalinfotitlelist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified in sub_1419B3DA0, sub_140EAAAB0 & sub_1418C7CF0 (0x142FE3198):
         # valid announce_type values are NO_BANNER_INFO, BANNER_INFO, COMPE_INFO, PERSONAL_INFO
-        now_ts = int(time.time())
+        rows = self.db.list_announcements(enabled_only=True)
         items = [
             packb(
                 {
-                    "announce_type": "NO_BANNER_INFO",
-                    "title": "Welcome to PES 2018 Revived Private Server",
-                    "announce_id": 1,
-                    "date": now_ts,
+                    "announce_type": str(r["announce_type"]),
+                    "title": str(r["title"]),
+                    "announce_id": int(r["announce_id"]),
+                    "date": int(r["published_at"]),
                 }
             )
+            for r in rows
         ]
         # Note: PES2018.exe @ 0x142578b88 literally expects "annnounce_info_list_num" (3 n's)
         return {
@@ -275,32 +263,37 @@ class GateHandlersMixin:
     def _cmd_get_infobody(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified in sub_1419C6060 + sub_140EB3870:
         # double-nested packb (announce_info -> announce_basic_info + text_1/text_2 + int param_1/param_2)
-        now_ts = int(time.time())
-        announce_id = int(req.get("announce_id") or 1)
-        portal_url = f"http://{self.cfg.public_host}/"
-        admin_url = f"http://{self.cfg.public_host}/admin"
+        announce_id = int(req.get("announce_id") or 0)
+        row = self.db.get_announcement(announce_id) if announce_id > 0 else None
+        if row is None:
+            active = self.db.list_announcements(enabled_only=True)
+            row = active[0] if active else None
+        if row is None:
+            row = {
+                "announce_id": announce_id or 1,
+                "announce_type": "NO_BANNER_INFO",
+                "title": "PES 2018 Revived",
+                "published_at": int(time.time()),
+                "body_text": "No announcements available.",
+                "footer_text": "",
+                "link_url": "",
+            }
         return {
             "announce_info": packb(
                 {
                     "announce_basic_info": packb(
                         {
-                            "announce_type": "NO_BANNER_INFO",
-                            "title": "Welcome to PES 2018 Revived Private Server",
-                            "announce_id": announce_id,
-                            "date": now_ts,
+                            "announce_type": str(row["announce_type"]),
+                            "title": str(row["title"]),
+                            "announce_id": int(row["announce_id"]),
+                            "date": int(row["published_at"]),
                         }
                     ),
-                    "text_1": (
-                        "Welcome to PES 2018 Revived Private Server!\n\n"
-                        "Friendly Match, Quick Match, Online Divisions, Online Competition "
-                        "(Qualifier & Playoff), PES LEAGUE, and LiveUpdate are active.\n\n"
-                        f"Player Portal & Downloads: {portal_url}\n"
-                        f"Host Admin Panel: {admin_url}"
-                    ),
-                    "text_2": "Target: PES 2018 PC (Patch 1.05.00 / Data Pack 4.00).",
+                    "text_1": str(row["body_text"]),
+                    "text_2": str(row["footer_text"]),
                     "param_1": 0,
                     "param_2": 0,
-                    "link_url": "",
+                    "link_url": str(row["link_url"]),
                 }
             )
         }
