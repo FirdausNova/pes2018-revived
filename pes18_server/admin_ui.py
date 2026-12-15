@@ -286,16 +286,16 @@ button.sm {{ padding: 4px 8px; font-size: 12px; }}
 <div class="card" style="background:#f8fafc;padding:12px 14px;margin-bottom:14px">
   <b>Panduan Ukuran Gambar (PES 2018 <code>UtilDlImg</code> / libpng 1.6.28):</b>
   <ul style="margin:6px 0 4px 18px;padding:0;font-size:13px;line-height:1.6">
-    <li><b>Banner (<code>BANNER</code>)</b>: Rekomendasi <b>512 &times; 128 px</b> (rasio lebar <b>4:1</b>, opsional 640&times;160 / 256&times;64 px) &mdash; Format <b>PNG</b>, Max Size <b>256 KB</b> (262.144 bytes).</li>
+    <li><b>Banner (<code>BANNER</code>)</b>: Rekomendasi <b>1000 &times; 100 px</b> (rasio lebar <b>10:1</b>, sesuai slot PES 2018 <code>~10:1</code>&ndash;<code>11.7:1</code> agar tidak gepeng/melebar; alternatif 960&times;96 / 1024&times;100 px) &mdash; Format <b>PNG</b>, Max Size <b>256 KB</b> (262.144 bytes).</li>
     <li><b>Logo (<code>LOGO</code>)</b>: Rekomendasi <b>256 &times; 256 px</b> (rasio kotak <b>1:1</b>, opsional 128&times;128 / 512&times;512 px, transparan didukung) &mdash; Format <b>PNG</b>, Max Size <b>256 KB</b> (262.144 bytes).</li>
-    <li><small style="color:#555">Perubahan langsung aktif tanpa restart server &mdash; cukup keluar-masuk menu Online Competition di PES 2018.</small></li>
+    <li><small style="color:#555">Cup dengan custom logo otomatis memakai tema menu bersih (<code>NO_LICENSE</code>) agar emblem bawaan seperti UEFA Champions League tidak menumpuk di belakang logo custom. Perubahan langsung aktif tanpa restart server.</small></li>
   </ul>
 </div>
 <table>
   <tr>
     <th>Competition</th>
     <th>Schedule &amp; Rules</th>
-    <th>Banner (BANNER)<br><small style="font-weight:normal;color:#555">512&times;128 px (4:1) &middot; PNG &le; 256 KB</small></th>
+    <th>Banner (BANNER)<br><small style="font-weight:normal;color:#555">1000&times;100 px (10:1) &middot; PNG &le; 256 KB</small></th>
     <th>Logo (LOGO)<br><small style="font-weight:normal;color:#555">256&times;256 px (1:1) &middot; PNG &le; 256 KB</small></th>
     <th>Actions</th>
   </tr>

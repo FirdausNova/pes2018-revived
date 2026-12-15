@@ -488,6 +488,21 @@ class CompetitionStoreMixin:
         item["banner_file_name"] = assets.get("banner", "")
         item["logo_file_name"] = assets.get("logo", "")
         item["ad_file_name"] = assets.get("adfile", "")
+        # Verified in PES2018.exe sub_140DE44C0 + sub_140C36EA0 + sub_140C360A0:
+        # Licensed themes (notably UEFA_CHAMPIONS_LEAGUE / UEFA_Champions_League)
+        # load sub_140D11860 which has a static licensed emblem baked permanently
+        # behind the custom logo slot, causing text/emblem overlap. Whenever a
+        # custom logo is uploaded, serve the clean NO_LICENSE menu scene
+        # (sub_140D15E80) so the custom logo displays cleanly with no overlap.
+        if item["logo_file_name"]:
+            if item["compe_license"] != "NO_LICENSE":
+                item["compe_license"] = "NO_LICENSE"
+            if item["compe_kind"] == "UEFA_Champions_League":
+                item["compe_kind"] = (
+                    "WEPES_NATIONAL_OPEN"
+                    if item.get("use_club") == "NO" and item.get("use_national") == "YES"
+                    else "WEPES_CLUB_OPEN"
+                )
         return item
 
     def competition_exists(self, compe_id: int) -> bool:

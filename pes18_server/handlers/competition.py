@@ -81,7 +81,10 @@ def _pack_compe_summary(c: dict[str, Any]) -> dict[str, Any]:
         "entry_limit": [],
         "entry_limit_division": [],
         "entry_limit_rating_min": 0,
-        "entry_limit_rating_max": 0,
+        # Verified in PES2018.exe sub_140C45860: Competition Details prints
+        # "OFF" (33816652) only when min == 0 and max >= 9999 (0x270F); sending
+        # max == 0 makes it print "0 or lower" (33358037).
+        "entry_limit_rating_max": 9999,
         "entry_limit_team_level_min": 0,
         "entry_limit_team_level_max": 0,
         "player_capacity": int(c["player_capacity"]),

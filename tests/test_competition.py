@@ -388,6 +388,21 @@ class TestOnlineCompetition(ServerTestCase):
             )
             self.assertEqual(info["banner_file_name"], banner_fname)
             self.assertEqual(info["logo_file_name"], logo_fname)
+            # Rating displays "OFF" in Competition Details only when min=0, max>=9999 (sub_140C45860)
+            self.assertEqual(info["entry_limit_rating_min"], 0)
+            self.assertEqual(info["entry_limit_rating_max"], 9999)
+
+            # Uploading a custom logo on a UCL cup suppresses the baked-in UCL emblem
+            # by serving NO_LICENSE / non-UCL compe_kind (sub_140DE44C0 + sub_140C36EA0)
+            st_ucl_l, _, _ = await self._http_raw(
+                "POST", "/admin/upload_banner?compe_id=2&kind=logo", SAMPLE_PNG, "image/png"
+            )
+            self.assertEqual(st_ucl_l, 200)
+            ucl_info = unpackb(
+                self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COMPLG_INFO", "rqid": 61, "compe_id": 2})["compe_data"]
+            )
+            self.assertEqual(ucl_info["compe_license"], "NO_LICENSE")
+            self.assertNotEqual(ucl_info["compe_kind"], "UEFA_Champions_League")
 
             # PES2018.exe UtilDlImg downloads via GET /pes18/banner?fname=<filename>
             st_get, hdrs_get, raw_get = await self._http_raw("GET", f"/pes18/banner?fname={banner_fname}")
