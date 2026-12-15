@@ -303,8 +303,12 @@ class CompetitionPlayoffHandlersMixin:
         log.info("Playoff menu sync pushed compe_id=%d round=%s players=%d", compe_id, state["match_count"], notified)
         return notified
 
-    def broadcast_playoff_match_start(self, compe_id: int, *, time_limit: int = 120) -> int:
-        """Push CMD_WATCH_COMPLG_MATCH_START to active players in the current playoff round."""
+    def broadcast_playoff_match_start(self, compe_id: int, *, time_limit: int = 1800) -> int:
+        """Push CMD_WATCH_COMPLG_MATCH_START to active players in the current playoff round.
+
+        Note: PES2018.exe OnlineModeTaskCompeWatching.cpp:493 (`ILXL493_0x0`) uses `time_limit`
+        (seconds) as the full match wall-clock deadline (including pre-match, 2 halves, ET & PK).
+        """
         state = self.db.get_playoff_state(compe_id)
         if state["phase"] != "PLAYOFF":
             return 0

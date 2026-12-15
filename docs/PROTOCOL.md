@@ -137,7 +137,7 @@ Verified target binary: **`PES2018.exe` (PC x64, Patch 1.05.00, Data Pack 4.00, 
   - `CMD_WATCH_COMPLG_MATCH_START_TIME` (`sub_1480B1450`): `{"is_waiting_time": "TRUE", "match_start_time": int}` (must arrive before `FINAL_ADVANCEMENT` for immediate transition to `Online/Compe/Sub/ProcGoPlayoff`)
   - `CMD_WATCH_COMPLG_END_PRE` (`sub_1480A4B20`): `{"is_pre_end": "YES"}` (3 bytes `"YES"`, NOT `"TRUE"`)
   - `CMD_WATCH_COMPLG_END` (`sub_140EDA810`, `sub_1402B5200`, `sub_1402B5320`): `{"end_kind": "SECOND_ROUND_EXIT"|"FINAL_ADVANCEMENT"|"END_PLAYOFF", "is_disqualified": "NO", "my_last_result": str}`
-  - `CMD_WATCH_COMPLG_MATCH_START` (`sub_1480AB830`): `{"is_match_start": "YES", "time_limit": int}` (triggers `Online/Compe/Main/Menu` round launch)
+  - `CMD_WATCH_COMPLG_MATCH_START` (`sub_1480AB830`): `{"is_match_start": "YES", "time_limit": int}` (triggers `Online/Compe/Main/Menu` round launch; `time_limit` in seconds is enforced by `OnlineModeTaskCompeWatching.cpp:493` `ILXL493_0x0` `COMPE_TIMELIMIT` across the entire match, so server sends `1800`s)
   - `CMD_WATCH_COMPLG_END_MATCH` (`sub_140EDAC30`, `sub_1402B6D10`): `{"win_pid": int, "end_kind": "NORMAL_END", "is_pk": "YES"|"NO", "is_draw": "NO", "is_degradeNum": "NO"}`
 
 ---
