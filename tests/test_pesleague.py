@@ -145,6 +145,71 @@ class TestPesLeague(ServerTestCase):
             w.close()
             await w.wait_closed()
 
+    async def test_pesleague_1vs1_menu_rankings_results_and_rewards(self) -> None:
+        r, w, pid, seq = await self._login_player("pl_stats_u1", "PLStats1")
+        try:
+            resp, seq = await self._rpc(
+                r, w, seq,
+                {"msgid": "CMD_JOIN_PESLEAGUE_COMPE", "rqid": 4, "pid": pid, "compe_id": 101, "round_id": 1, "team_id": 101},
+            )
+            self.assertEqual(resp["result"], RESULT_OK)
+            self.db.record_pesleague_match_result(101, 1, pid, goals_for=3, goals_against=1)
+
+            ad, seq = await self._rpc(
+                r, w, seq, {"msgid": "CMD_GET_ONLINE_AD_FILE", "rqid": 5, "pid": pid, "compe_id": 101, "round_id": 1}
+            )
+            self.assertEqual(ad["ad_banner_file_name"], "")
+
+            m1v1, seq = await self._rpc(
+                r, w, seq,
+                {"msgid": "CMD_GET_PESLEAGUE_1VS1_MAINMENU_INFO", "rqid": 6, "pid": pid, "compe_id": 101, "round_id": 1},
+            )
+            self.assertGreater(m1v1["compe_end_time"], m1v1["matching_first_date"])
+            self.assertEqual(m1v1["matching_time"], 86400)
+            self.assertEqual(m1v1["team_id"], 101)
+            self.assertEqual(m1v1["point"], 3)
+            self.assertEqual(m1v1["win_count"], 1)
+            self.assertEqual(m1v1["rank_type"], "POINT")
+
+            rk, seq = await self._rpc(
+                r, w, seq,
+                {"msgid": "CMD_GET_PESLEAGUE_COMPE_RANKING", "rqid": 7, "pid": pid, "compe_id": 101, "round_id": 1},
+            )
+            self.assertEqual(rk["list_num"], 1)
+            top = unpackb(rk["rank_list"][0])
+            self.assertEqual(top["pid"], pid)
+            self.assertEqual(top["rank"], 1)
+            self.assertEqual(top["point"], 3)
+            self.assertEqual(top["diff_score"], 2)
+            self.assertEqual(top["is_mydata"], "YES")
+
+            rk_id, seq = await self._rpc(
+                r, w, seq,
+                {"msgid": "CMD_GET_PESLEAGUE_COMPE_RANKING_BYID", "rqid": 8, "pid": pid, "compe_id": 101, "round_id": 1},
+            )
+            self.assertEqual(rk_id["list_num"], 1)
+
+            res, seq = await self._rpc(
+                r, w, seq,
+                {"msgid": "CMD_GET_PESLEAGUE_COMPE_RESULT_LIST", "rqid": 9, "pid": pid, "mode": "PESLEAGUE"},
+            )
+            self.assertEqual(res["result_list_num"], 0)
+
+            rw_info, seq = await self._rpc(
+                r, w, seq,
+                {"msgid": "CMD_GET_PESLEAGUE_COMPE_REWARD_INFO", "rqid": 10, "pid": pid, "compe_id": 101, "round_id": 1},
+            )
+            self.assertIn("GP", rw_info["reward_info"])
+
+            rw_list, seq = await self._rpc(
+                r, w, seq,
+                {"msgid": "CMD_GET_PESLEAGUE_COMPE_REWARD_LIST", "rqid": 11, "pid": pid, "compe_id": 101, "round_id": 1},
+            )
+            self.assertEqual(rw_list["reward_list_num"], 0)
+        finally:
+            w.close()
+            await w.wait_closed()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

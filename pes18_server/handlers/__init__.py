@@ -45,6 +45,7 @@ from .gate import GateHandlersMixin
 from .lobby import LobbyHandlersMixin
 from .match import MatchHandlersMixin
 from .pesleague import PesLeagueHandlersMixin
+from .pesleague_stats import PesLeagueStatsHandlersMixin
 from .player import PlayerHandlersMixin
 from .quickmatch import QuickMatchHandlersMixin
 from .results import ResultsHandlersMixin
@@ -69,6 +70,7 @@ class CommandDispatcher(
     CompetitionHandlersMixin,
     CompetitionPlayoffHandlersMixin,
     PesLeagueHandlersMixin,
+    PesLeagueStatsHandlersMixin,
     ResultsHandlersMixin,
 ):
     def __init__(self, cfg: ServerConfig, db: Database) -> None:
@@ -279,6 +281,7 @@ class CommandDispatcher(
             "CMD_WATCH_COMPLG_MATCH_START": self._cmd_noop_ok,
             "CMD_WATCH_COMPLG_MATCH_START_TIME": self._cmd_noop_ok,
             **self._pesleague_routes(),
+            **self._pesleague_stats_routes(),
         }
 
     def dispatch(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:

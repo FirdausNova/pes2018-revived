@@ -182,3 +182,14 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
 - **`CMD_GET_PESLEAGUE_COMPE_TEAM_LIST`** (req `sub_141912030`; resp `sub_1419129D0`): `team_list` (int list, up to 800, populated from `team_data.GAME_TEAMS`), `team_list_num` (int).
 - **`CMD_JOIN_PESLEAGUE_COMPE`** (req `sub_14194A740` -> `pid`, `compe_id`, `round_id`, `team_id`; resp `sub_14194B0D0` -> `{}`).
 - **`CMD_LEAVE_PESLEAGUE_COMPE`** (req `sub_141957E50` -> `pid`; resp `sub_1419586A0` -> `{}`).
+
+### 1v1 Main Menu, Rankings, Results, Rewards & Ad File (Commit 3)
+- **Verified Enums & Schedule Math**:
+  - `rank_type` (`sub_1402BCC00`, `sub_1418C81B0`): `POINT` (0), `RATING` (1).
+  - Matching window check (`sub_140DF4BB0`): returns `4` (competition ended) if `compe_end_time <= now`, `3` if `match_end_date <= now`, or `1` (active matching window) when `(now - matching_first_date) % (matching_time + matching_interval) <= matching_time`.
+- **`CMD_GET_PESLEAGUE_1VS1_MAINMENU_INFO`** (req `sub_141946390`; resp `sub_141946DF0`, consumer `sub_140E86BC0`): `matching_first_date`, `matching_time`, `matching_interval`, `compe_end_time`, `team_id`, `team_name`, `point`, `win_count`, `lose_count`, `draw_count`, `match_num`, `regulation_match_num`, `rank_type`.
+- **`CMD_GET_PESLEAGUE_COMPE_RANKING`** (`sub_1419320E0`, `sub_140E7FD70`) & **`CMD_GET_PESLEAGUE_COMPE_RANKING_BYID`** (`sub_14193F350`, `sub_140E84930`): `rank_list` (`packb` items with `pid`, `entry_name`, `team_id`, `clan_owner_name` `packb`, `point`, `rank`, `win_count`, `draw_count`, `lose_count`, `match_num`, `get_score`, `lose_score`, `diff_score`, `recode_date`, `continuous_win`, `is_get_participation_right`, `is_mydata`), `rank_type`, `list_num`, `list_max`, `update_date`.
+- **`CMD_GET_PESLEAGUE_COMPE_RESULT_LIST`** (`sub_141928730`, `sub_140E7C710`): `result_list` (`packb` items), `result_list_num`.
+- **`CMD_GET_PESLEAGUE_COMPE_REWARD_INFO`** (`sub_141917A70`): `reward_info` (str).
+- **`CMD_GET_PESLEAGUE_COMPE_REWARD_LIST`** (`sub_141923E80`): `reward_list` (list of `packb`), `reward_list_num`.
+- **`CMD_GET_ONLINE_AD_FILE`** (`sub_141AB78B0`): `ad_banner_file_name`, `ad_signage_file_name`.
