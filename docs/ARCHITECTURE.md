@@ -120,6 +120,7 @@ Key ideas:
 | Competition catalog, entries, match results, playoff brackets & custom PNG banners/logos | SQLite (`competition_store/`) | Yes |
 | PES LEAGUE competitions, entries, points, W/D/L & profiles | SQLite (`pesleague_store/`) | Yes |
 | Co-op player profiles & clans | SQLite (`coop_store.py`) | Yes |
+| Custom Online Information news & Privacy Policy / EULA text | SQLite (`info_store.py`) | Yes |
 | Lobby membership, rooms, NTL endpoints, matchmaking queues, competition countdown windows, GameRelay peers | Memory (`room_store.py`, `competition_store/`, `coop_store.py`, `gamerelay_server.py`) | No |
 | Per-connection session | `ClientSession` | No |
 
@@ -215,7 +216,7 @@ docs: ...             documentation only        chore: ...        tooling, ignor
 | Unit | Crypto, MessagePack, MIO framing, GameRelay Lltcp | `tests/test_crypto_codec.py`, `tests/test_gamerelay.py` |
 | Route smoke | Every registered route is callable, route count unchanged (213) | `tests/test_routes.py` |
 | Memory hygiene | Bounded MIO/push buffers, stalled HTTP connection reaping, CNG handle safety | `tests/test_memory_hygiene.py` |
-| Integration (in-process) | Real TCP/HTTP/UDP servers on temp ports and a temp database (56 tests total across 17 files) | `tests/test_servers.py`, `tests/test_accounts.py`, `tests/test_lobby_room.py`, `tests/test_match.py`, `tests/test_quickmatch.py`, `tests/test_divisions.py`, `tests/test_competition.py`, `tests/test_competition_admin.py`, `tests/test_competition_playoff.py`, `tests/test_pesleague.py`, `tests/test_coop.py`, `tests/test_dlc.py`, `tests/test_portal.py` |
+| Integration (in-process) | Real TCP/HTTP/UDP servers on temp ports and a temp database (58 tests total across 17 files) | `tests/test_servers.py`, `tests/test_accounts.py`, `tests/test_lobby_room.py`, `tests/test_match.py`, `tests/test_quickmatch.py`, `tests/test_divisions.py`, `tests/test_competition.py`, `tests/test_competition_admin.py`, `tests/test_competition_playoff.py`, `tests/test_pesleague.py`, `tests/test_coop.py`, `tests/test_dlc.py`, `tests/test_portal.py` |
 | Bot | Two simulated clients through a full lobby → room → entry flow | `tools/bot_opponent.py simulate` |
 | Live | Real `PES2018.exe` clients, full match / mode walkthrough | Manual, before tagging a release |
 
