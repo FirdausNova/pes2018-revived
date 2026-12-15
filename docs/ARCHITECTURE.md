@@ -200,7 +200,7 @@ docs: ...             documentation only        chore: ...        tooling, ignor
 | Unit | Crypto, MessagePack, MIO framing, GameRelay Lltcp | `tests/test_crypto_codec.py`, `tests/test_gamerelay.py` |
 | Route smoke | Every registered route is callable, route count unchanged (212) | `tests/test_routes.py` |
 | Memory hygiene | Bounded MIO/push buffers, stalled HTTP connection reaping, CNG handle safety | `tests/test_memory_hygiene.py` |
-| Integration (in-process) | Real TCP/HTTP/UDP servers on temp ports and a temp database (45 tests total) | `tests/test_servers.py`, `tests/test_accounts.py`, `tests/test_lobby_room.py`, `tests/test_match.py`, `tests/test_quickmatch.py`, `tests/test_divisions.py`, `tests/test_competition.py`, `tests/test_pesleague.py`, `tests/test_coop.py` |
+| Integration (in-process) | Real TCP/HTTP/UDP servers on temp ports and a temp database (45 tests total) | `tests/test_servers.py`, `tests/test_accounts.py`, `tests/test_lobby_room.py`, `tests/test_match.py`, `tests/test_quickmatch.py`, `tests/test_divisions.py`, `tests/test_competition.py`, `tests/test_competition_admin.py`, `tests/test_pesleague.py`, `tests/test_coop.py` |
 | Bot | Two simulated clients through a full lobby → room → entry flow | `tools/bot_opponent.py simulate` |
 | Live | Real `PES2018.exe` clients, full match / mode walkthrough | Manual, before tagging a release |
 

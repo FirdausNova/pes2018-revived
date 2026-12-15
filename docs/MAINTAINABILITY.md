@@ -170,13 +170,13 @@ Numbers from the audit of `main` on 2026-12-15.
 | # | Target | Lines | Plan | Risk |
 |---|---|---:|---|---|
 | 1 | `gamerelay_server.py` | 1305 | Package `gamerelay/` (§5.1) and handler table for `datagram_received` (299) and `parse_middle_packet` (117) | High. Relay is timing-sensitive, live-test after every step |
-| 2 | ~~`competition_store.py`~~ | ~~1084~~ | **Done** — split into `pes18_server/competition_store/` (`constants`, `schema`, `catalog`, `assets`, `standings`; all ≤ 300 lines) | Medium |
-| 3 | `handlers/competition.py` | 600 | Split by sub-feature (catalog, team, watch push, matchmaking) | Medium |
-| 4 | `admin_ui.py::render_admin_page` | 332 | Per-panel functions (§5.6) | Low |
-| 5 | `handlers/results.py::_build_verdict` | 138 | Named steps (§5.3) | Medium (affects verdict push) |
-| 6 | `tests/test_competition.py` | 596 | Split by area (§5.7) | Low |
-| 7 | `database.py` | 496 | Split accounts / players / schema; keep `Database` as the composed class | Low |
-| 8 | `http_server.py` | 470 | Move ranking and asset handlers into `http_handlers/` | Low |
+| 2 | ~~`competition_store.py`~~ | ~~1084~~ | **Done** — split into `pes18_server/competition_store/` (`constants`, `schema`, `catalog`, `assets`, `standings`, `playoff`; all ≤ 300 lines) | Medium |
+| 3 | `handlers/competition.py` | 528 | Split by sub-feature (catalog, team, watch push, matchmaking) | Medium |
+| 4 | ~~`admin_ui.py::render_admin_page`~~ | ~~332~~ | **Done** — extracted CSS/JS constants and per-panel helpers (`_render_cup_editor_panel`, `_render_competitions_panel`, `_render_sessions_panel`, `_render_accounts_panel`) | Low |
+| 5 | ~~`handlers/results.py::_build_verdict`~~ | ~~138~~ | **Done** — extracted `_record_compe_outcome`, `_record_division_outcome`, `_record_pesleague_outcome`, `_pack_verdict_players` | Medium |
+| 6 | ~~`tests/test_competition.py`~~ | ~~596~~ | **Done** — split Cup Editor CRUD & PNG asset upload tests into `tests/test_competition_admin.py` | Low |
+| 7 | `database.py` | 495 | Split accounts / players / schema; keep `Database` as the composed class | Low |
+| 8 | ~~`http_server.py`~~ | ~~470~~ | **Done** — extracted `/admin` routes into `pes18_server/http_admin.py` (`http_server.py` ≤ 400) | Low |
 | 9 | `handlers/coop_rooms.py`, `quickmatch.py`, `room.py`, `coop_matching.py` | 416–456 | Watch. Split when the next feature touches them | Low |
 
 Do 4 and 6 first (low risk, quick wins), then 2, then 1 (biggest payoff, most careful).
