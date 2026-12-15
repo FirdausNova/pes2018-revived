@@ -123,6 +123,9 @@ class Pes18BotClient:
             self.player_name = str(pdata["name"])
             log.info("[%s] Restored existing player pid=%d", self.player_name, self.pid)
 
+        r = await self.rpc("CMD_LOGIN", svrtype="MENU", username=self.username)
+        assert r["result"] == RESULT_OK, f"Menu login failed: {r}"
+
         r = await self.rpc("CMD_SET_CURRENTPLAYER", svrtype="MENU", name=self.player_name)
         assert r["result"] == RESULT_OK
 
@@ -204,8 +207,8 @@ async def run_simulate(host: str, port: int) -> int:
         for cl, team in ((p1, "FC Barcelona"), (p2, "Real Madrid")):
             st = await cl.rpc("CMD_WATCH_ROOMSTATE")
             assert st["result"] == RESULT_OK
-            eg = await cl.rpc("CMD_ENTRY_GAME", team_name=team)
-            assert eg["result"] == RESULT_OK and eg["entryflag"] == "1"
+            eg = await cl.rpc("CMD_ENTRY_GAME", entryflag="TRUE", team_name=team)
+            assert eg["result"] == RESULT_OK and str(eg.get("entryflag", "")).upper() in ("TRUE", "1")
             log.info("[%s] Selected team='%s' & CMD_ENTRY_GAME OK (entryflag=%s, gameNum=%s)", cl.player_name, team, eg["entryflag"], eg["gameNum"])
 
         # 5. Clean teardown
@@ -263,16 +266,18 @@ async def run_live_bot(host: str, port: int, mode: str, room_name: str) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="PES 2018 Revived Python Opponent Simulator")
+    parser.add_argument("positional_mode", nargs="?", choices=("simulate", "host", "join"), help="Optional positional mode")
     parser.add_argument("--host", default="127.0.0.1", help="Server TCP host (default 127.0.0.1)")
     parser.add_argument("--port", type=int, default=10000, help="Server TCP port (default 10000)")
-    parser.add_argument("--mode", choices=("simulate", "host", "join"), default="simulate", help="Bot mode")
+    parser.add_argument("--mode", choices=("simulate", "host", "join"), default=None, help="Bot mode (default simulate)")
     parser.add_argument("--room-name", default="Bot Friendly 1v1", help="Room name in host mode")
     args = parser.parse_args()
+    mode = args.mode or args.positional_mode or "simulate"
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
-    if args.mode == "simulate":
+    if mode == "simulate":
         return asyncio.run(run_simulate(args.host, args.port))
-    return asyncio.run(run_live_bot(args.host, args.port, args.mode, args.room_name))
+    return asyncio.run(run_live_bot(args.host, args.port, mode, args.room_name))
 
 
 if __name__ == "__main__":
