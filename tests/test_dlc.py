@@ -32,6 +32,7 @@ from tools.build_liveupdate_cpk import (
     build_liveupdate_files,
     validate_delta_payload,
 )
+from tools.install_patch import install_from_dir, make_manifest, uninstall_patch
 
 
 class CpkAndDpFileListTests(unittest.TestCase):
@@ -112,6 +113,42 @@ class CpkAndDpFileListTests(unittest.TestCase):
             self.assertEqual(out_files["common/etc/pesdb/Team.bin"], b"\x04\x10\x81WESYS_TEAM")
             ok_big, _ = validate_delta_payload("Player.bin", b"X" * (192 * 9601))
             self.assertFalse(ok_big)
+
+    def test_install_patch_from_dir_manifest_and_uninstall(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            src_dl = Path(tmp) / "p1" / "download"
+            dst_game = Path(tmp) / "p2"
+            dst_dl = dst_game / "download"
+            src_dl.mkdir(parents=True)
+            dst_dl.mkdir(parents=True)
+
+            (dst_dl / "dt80_100E_x64.cpk").write_bytes(b"CPK " + b"\x00" * 64)
+            orig_dp = build_dpfilelist([("dt80_100E_x64.cpk", 100, 10200)])
+            (dst_dl / "DpFileList.bin").write_bytes(orig_dp)
+
+            (src_dl / "smkdb_sy.cpk").write_bytes(b"CPK " + b"S" * 100)
+            (src_dl / "smkdb_ki.cpk").write_bytes(b"CPK " + b"K" * 200)
+            (src_dl / "DpFileList.bin").write_bytes(
+                build_dpfilelist(
+                    [
+                        ("dt80_100E_x64.cpk", 100, 10200),
+                        ("smkdb_sy.cpk", 400, 10500),
+                        ("smkdb_ki.cpk", 400, 10500),
+                    ]
+                )
+            )
+
+            count = install_from_dir(dst_game, src_dl)
+            self.assertEqual(count, 2)
+            self.assertTrue((dst_dl / "DpFileList.bin.orig_dp4").is_file())
+            installed = [n for n, *_ in parse_dpfilelist((dst_dl / "DpFileList.bin").read_bytes())]
+            self.assertEqual(installed, ["dt80_100E_x64.cpk", "smkdb_sy.cpk", "smkdb_ki.cpk"])
+
+            mf = make_manifest(src_dl, Path(tmp) / "patch_manifest.json")
+            self.assertEqual([f["name"] for f in mf["files"]], ["smkdb_sy.cpk", "smkdb_ki.cpk"])
+
+            self.assertTrue(uninstall_patch(dst_game))
+            self.assertEqual((dst_dl / "DpFileList.bin").read_bytes(), orig_dp)
 
 
 class DlcStoreAndHttpFlowTests(unittest.TestCase):

@@ -43,6 +43,7 @@ Key ideas:
 | `config.json` | Host, ports, version strings, lobby definitions |
 | `tools/bot_opponent.py` | Test client (`simulate` and `host` modes) for lobby/room verification without a second PC |
 | `tools/build_liveupdate_cpk.py` | CLI builder for PES 2018 LiveUpdate CPKs (`LIVE00000000`, 14 root `.bin` + `version_wu.bin`) and 3,080-byte `DpFileList.bin` |
+| `tools/install_patch.py` | Universal license/DLC CPK installer & HTTP sync tool (`install`, `make-manifest`, `uninstall`) with automatic `DpFileList.bin` backup |
 | `tools/check_sizes.py` | Automated size audit ratchet against `tools/size_baseline.json` (`--strict`, `--update-baseline`) |
 
 ### Transport, protocol & web UI (no game rules)
