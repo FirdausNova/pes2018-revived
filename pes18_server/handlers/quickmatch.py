@@ -242,66 +242,57 @@ class QuickMatchHandlersMixin:
         )
         return {}
 
-    def _cmd_start_matching(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        if session.current_pid is None and session.account_id is not None:
-            players = self.db.get_players_for_account(session.account_id)
-            if players:
-                session.current_pid = players[0].pid
-        pid = int(req.get("pid") or session.current_pid or 0)
-        session.in_coop_mode = False
-        matching_type = str(req.get("matching_type") or "OC_QUICK")
-        has_guest = str(req.get("has_guestplayer") or "NO")
-
-        # Clean any stale quick-match room or queue membership for this player
-        self._remove_from_matching_queues(pid)
-        old_rm = self.db.get_room_for_player(pid)
-        if old_rm is not None and old_rm.is_quick_match:
-            self.db.quickmatch_relay_checks.pop(old_rm.room_id, None)
-            self.db.leave_room(pid)
-
-        compe_id, queue_key = self._resolve_matching_queue_key(matching_type, pid)
-        queue = self.db.matching_queues.setdefault(queue_key, [])
-        # Drop any queued entries whose session is no longer connected
-        active_pids = {s.current_pid for s in self._active_sessions.values() if s.current_pid is not None}
-        queue[:] = [e for e in queue if e.pid != pid and (not active_pids or e.pid in active_pids)]
-
-        if queue:
-            peer_entry = queue.pop(0)
-            home_pid = peer_entry.pid
-            away_pid = pid
-            rm = self.db.create_quickmatch_room(home_pid, away_pid, matching_type)
-            self.db.quickmatch_relay_checks[rm.room_id] = {}
-            members_packed = [
-                self._pack_matching_member(
-                    home_pid,
-                    matching_order=0,
-                    is_owner=True,
-                    side="HOME",
-                    has_guestplayer=peer_entry.has_guestplayer,
-                    compe_id=compe_id,
-                ),
-                self._pack_matching_member(
-                    away_pid,
-                    matching_order=1,
-                    is_owner=False,
-                    side="AWAY",
-                    has_guestplayer=has_guest,
-                    compe_id=compe_id,
-                ),
-            ]
-            finish_payload = self._build_watch_matching_payload("FINISH", members_packed)
-            self._push_to_pid(home_pid, "CMD_WATCH_MATCHING", finish_payload)
-            self._push_to_pid(away_pid, "CMD_WATCH_MATCHING", finish_payload)
-            log.info(
-                "[%s] CMD_START_MATCHING (%s) MATCHED room_id=%d home_pid=%d away_pid=%d",
-                session.peer,
-                matching_type,
-                rm.room_id,
+    def _pair_queued_players(
+        self,
+        session: ClientSession,
+        peer_entry: QuickMatchEntry,
+        away_pid: int,
+        matching_type: str,
+        has_guest: str,
+        compe_id: int,
+    ) -> None:
+        home_pid = peer_entry.pid
+        rm = self.db.create_quickmatch_room(home_pid, away_pid, matching_type)
+        self.db.quickmatch_relay_checks[rm.room_id] = {}
+        members_packed = [
+            self._pack_matching_member(
                 home_pid,
+                matching_order=0,
+                is_owner=True,
+                side="HOME",
+                has_guestplayer=peer_entry.has_guestplayer,
+                compe_id=compe_id,
+            ),
+            self._pack_matching_member(
                 away_pid,
-            )
-            return {}
+                matching_order=1,
+                is_owner=False,
+                side="AWAY",
+                has_guestplayer=has_guest,
+                compe_id=compe_id,
+            ),
+        ]
+        finish_payload = self._build_watch_matching_payload("FINISH", members_packed)
+        self._push_to_pid(home_pid, "CMD_WATCH_MATCHING", finish_payload)
+        self._push_to_pid(away_pid, "CMD_WATCH_MATCHING", finish_payload)
+        log.info(
+            "[%s] CMD_START_MATCHING (%s) MATCHED room_id=%d home_pid=%d away_pid=%d",
+            session.peer,
+            matching_type,
+            rm.room_id,
+            home_pid,
+            away_pid,
+        )
 
+    def _enqueue_matching_player(
+        self,
+        session: ClientSession,
+        req: dict[str, Any],
+        queue: list[QuickMatchEntry],
+        pid: int,
+        matching_type: str,
+        has_guest: str,
+    ) -> None:
         entry = QuickMatchEntry(
             pid=pid,
             matching_type=matching_type,
@@ -339,6 +330,34 @@ class QuickMatchHandlersMixin:
             pid,
             len(queue),
         )
+
+    def _cmd_start_matching(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        if session.current_pid is None and session.account_id is not None:
+            players = self.db.get_players_for_account(session.account_id)
+            if players:
+                session.current_pid = players[0].pid
+        pid = int(req.get("pid") or session.current_pid or 0)
+        session.in_coop_mode = False
+        matching_type = str(req.get("matching_type") or "OC_QUICK")
+        has_guest = str(req.get("has_guestplayer") or "NO")
+
+        # Clean any stale quick-match room or queue membership for this player
+        self._remove_from_matching_queues(pid)
+        old_rm = self.db.get_room_for_player(pid)
+        if old_rm is not None and old_rm.is_quick_match:
+            self.db.quickmatch_relay_checks.pop(old_rm.room_id, None)
+            self.db.leave_room(pid)
+
+        compe_id, queue_key = self._resolve_matching_queue_key(matching_type, pid)
+        queue = self.db.matching_queues.setdefault(queue_key, [])
+        # Drop any queued entries whose session is no longer connected
+        active_pids = {s.current_pid for s in self._active_sessions.values() if s.current_pid is not None}
+        queue[:] = [e for e in queue if e.pid != pid and (not active_pids or e.pid in active_pids)]
+
+        if queue:
+            self._pair_queued_players(session, queue.pop(0), pid, matching_type, has_guest, compe_id)
+            return {}
+        self._enqueue_matching_player(session, req, queue, pid, matching_type, has_guest)
         return {}
 
     def _cmd_cancel_matching(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
@@ -350,103 +369,4 @@ class QuickMatchHandlersMixin:
         if pid > 0:
             self._push_to_pid(pid, "CMD_WATCH_MATCHING", self._build_watch_matching_payload("CANCEL", []))
         log.info("[%s] CMD_CANCEL_MATCHING pid=%d removed=%s -> pushed CANCEL", session.peer, pid, removed)
-        return {}
-
-    def _cmd_get_gamerelay(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified schema in sub_14196A5B0 & sub_147B2E2C0 (game_sycom enum in sub_1402B7E50: "P2P" / "SC"):
-        # - 1v1 QuickMatch / Divisions use "P2P" (direct UDP P2P between peers).
-        # - Online Co-op (OnlineModeTaskCoopSession sub_140F0B710) hardcodes MODE_CS ("SC") and refuses "P2P",
-        #   so Co-op sessions receive our UDP GameRelay endpoint (<public_host>:<gamerelay_udp_port>).
-        pid = int(req.get("pid") or session.current_pid or 0)
-        coop_rm = self.db.get_coop_room_for_player(pid) if pid > 0 else None
-        vrm = self.db.get_room_for_player(pid) if pid > 0 else None
-        is_coop = (
-            coop_rm is not None
-            or (vrm is not None and "COOP" in str(vrm.matching_type or "").upper())
-            or session.in_coop_mode
-        )
-        if is_coop:
-            rid = coop_rm.room_id if coop_rm is not None else (vrm.room_id if vrm is not None else 1)
-            ip_addr = self.cfg.public_host
-            port = int(self.cfg.gamerelay_udp_port)
-            log.info("[%s] CMD_GET_GAMERELAY pid=%d -> SC (%s:%d grid=%d)", session.peer, pid, ip_addr, port, rid)
-            return {
-                "gamerelay": packb(
-                    {
-                        "gamerelay_index": 1,
-                        "ip_addr": ip_addr,
-                        "port": port,
-                        "sg_identifier": f"coop_{rid}",
-                        "grid": int(rid),
-                    }
-                ),
-                "game_sycom": "SC",
-            }
-        log.info("[%s] CMD_GET_GAMERELAY pid=%d -> P2P", session.peer, pid)
-        return {
-            "gamerelay": packb(
-                {
-                    "gamerelay_index": 0,
-                    "ip_addr": "",
-                    "port": 0,
-                    "sg_identifier": "",
-                    "grid": 0,
-                }
-            ),
-            "game_sycom": "P2P",
-        }
-
-    def _cmd_set_gamerelay_check_res(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified client flow: TaskQuickMatching case 0xF sends CMD_SET_GAMERELAY_CHECK_RES,
-        # then waits in case 0x11 for server push CMD_WATCH_GAMERELAY_CHECK_RES (error_code="NOERR").
-        pid = int(req.get("pid") or session.current_pid or 0)
-        error_code = str(req.get("error_code") or "NOERR")
-        game_sycom = str(req.get("game_sycom") or "P2P")
-        rm = self.db.get_room_for_player(pid)
-        log.info(
-            "[%s] CMD_SET_GAMERELAY_CHECK_RES pid=%d sycom=%s error_code=%s room_id=%s",
-            session.peer,
-            pid,
-            game_sycom,
-            error_code,
-            rm.room_id if rm else None,
-        )
-        if rm is None:
-            self._push_to_pid(pid, "CMD_WATCH_GAMERELAY_CHECK_RES", {"error_code": error_code})
-            return {}
-
-        checks = self.db.quickmatch_relay_checks.setdefault(rm.room_id, {})
-        checks[pid] = error_code
-
-        if error_code != "NOERR":
-            self.db.quickmatch_relay_checks.pop(rm.room_id, None)
-            for m_pid in rm.members:
-                self._push_to_pid(m_pid, "CMD_WATCH_GAMERELAY_CHECK_RES", {"error_code": error_code})
-            return {}
-
-        if len(rm.members) >= 2 and all(m in checks for m in rm.members):
-            final_code = "NOERR" if all(checks[m] == "NOERR" for m in rm.members) else next(
-                checks[m] for m in rm.members if checks[m] != "NOERR"
-            )
-            self.db.quickmatch_relay_checks.pop(rm.room_id, None)
-            for m_pid in rm.members:
-                self._push_to_pid(m_pid, "CMD_WATCH_GAMERELAY_CHECK_RES", {"error_code": final_code})
-            log.info(
-                "[%s] Pushed CMD_WATCH_GAMERELAY_CHECK_RES room_id=%d members=%s error_code=%s",
-                session.peer,
-                rm.room_id,
-                rm.members,
-                final_code,
-            )
-        return {}
-
-    def _cmd_send_matching_result(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid = int(req.get("pid") or session.current_pid or 0)
-        log.info(
-            "[%s] CMD_SEND_MATCHING_RESULT pid=%d error_code=%r game_sycom=%r",
-            session.peer,
-            pid,
-            req.get("error_code"),
-            req.get("game_sycom"),
-        )
         return {}

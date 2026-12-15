@@ -38,6 +38,8 @@ from ..config import RESULT_OK, ServerConfig
 from ..database import Database
 from .competition import CompetitionHandlersMixin
 from .competition_playoff import CompetitionPlayoffHandlersMixin
+from .competition_rankings import CompetitionRankingsHandlersMixin
+from .coop_clans import CoopClansHandlersMixin
 from .coop_matching import CoopMatchingHandlersMixin
 from .coop_rooms import CoopRoomsHandlersMixin
 from .divisions import DivisionHandlersMixin
@@ -48,8 +50,10 @@ from .pesleague import PesLeagueHandlersMixin
 from .pesleague_stats import PesLeagueStatsHandlersMixin
 from .player import PlayerHandlersMixin
 from .quickmatch import QuickMatchHandlersMixin
+from .quickmatch_relay import QuickMatchRelayHandlersMixin
 from .results import ResultsHandlersMixin
 from .room import RoomHandlersMixin
+from .room_push import RoomPushMixin
 from .session import ClientSession
 
 log = logging.getLogger("pes18.handlers")
@@ -61,13 +65,17 @@ class CommandDispatcher(
     GateHandlersMixin,
     PlayerHandlersMixin,
     LobbyHandlersMixin,
+    RoomPushMixin,
     RoomHandlersMixin,
     MatchHandlersMixin,
     QuickMatchHandlersMixin,
+    QuickMatchRelayHandlersMixin,
     DivisionHandlersMixin,
     CoopRoomsHandlersMixin,
+    CoopClansHandlersMixin,
     CoopMatchingHandlersMixin,
     CompetitionHandlersMixin,
+    CompetitionRankingsHandlersMixin,
     CompetitionPlayoffHandlersMixin,
     PesLeagueHandlersMixin,
     PesLeagueStatsHandlersMixin,

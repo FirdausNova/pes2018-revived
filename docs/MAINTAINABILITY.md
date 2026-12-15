@@ -169,15 +169,15 @@ Numbers from the audit of `main` on 2026-12-15.
 
 | # | Target | Lines | Plan | Risk |
 |---|---|---:|---|---|
-| 1 | `gamerelay_server.py` | 1305 | Package `gamerelay/` (§5.1) and handler table for `datagram_received` (299) and `parse_middle_packet` (117) | High. Relay is timing-sensitive, live-test after every step |
+| 1 | `gamerelay_server.py` | 1305 | Package `gamerelay/` (§5.1) and handler table for `datagram_received` (299) and `parse_middle_packet` (117) — deferred until Co-op `[OPEN-06]` | High. Relay is timing-sensitive, live-test after every step |
 | 2 | ~~`competition_store.py`~~ | ~~1084~~ | **Done** — split into `pes18_server/competition_store/` (`constants`, `schema`, `catalog`, `assets`, `standings`, `playoff`; all ≤ 300 lines) | Medium |
-| 3 | `handlers/competition.py` | 528 | Split by sub-feature (catalog, team, watch push, matchmaking) | Medium |
+| 3 | ~~`handlers/competition.py`~~ | ~~600~~ | **Done** — split rankings into `handlers/competition_rankings.py` and playoffs into `handlers/competition_playoff.py` | Medium |
 | 4 | ~~`admin_ui.py::render_admin_page`~~ | ~~332~~ | **Done** — extracted CSS/JS constants and per-panel helpers (`_render_cup_editor_panel`, `_render_competitions_panel`, `_render_sessions_panel`, `_render_accounts_panel`) | Low |
 | 5 | ~~`handlers/results.py::_build_verdict`~~ | ~~138~~ | **Done** — extracted `_record_compe_outcome`, `_record_division_outcome`, `_record_pesleague_outcome`, `_pack_verdict_players` | Medium |
 | 6 | ~~`tests/test_competition.py`~~ | ~~596~~ | **Done** — split Cup Editor CRUD & PNG asset upload tests into `tests/test_competition_admin.py` | Low |
-| 7 | `database.py` | 495 | Split accounts / players / schema; keep `Database` as the composed class | Low |
-| 8 | ~~`http_server.py`~~ | ~~470~~ | **Done** — extracted `/admin` routes into `pes18_server/http_admin.py` (`http_server.py` ≤ 400) | Low |
-| 9 | `handlers/coop_rooms.py`, `quickmatch.py`, `room.py`, `coop_matching.py` | 416–456 | Watch. Split when the next feature touches them | Low |
+| 7 | ~~`database.py`~~ | ~~496~~ | **Done** — extracted `AccountStoreMixin` into `pes18_server/account_store.py` and schema DDL constants | Low |
+| 8 | ~~`http_server.py`~~ | ~~470~~ | **Done** — extracted `/admin` routes into `pes18_server/http_admin.py` and `_format_ranking_entry` helper | Low |
+| 9 | ~~`handlers/coop_rooms.py`, `quickmatch.py`, `room.py`, `coop_matching.py`~~ | ~~416–456~~ | **Done** — extracted `room_push.py`, `quickmatch_relay.py`, `coop_clans.py`, and helper methods (all ≤ 400 lines) | Low |
 
 Do 4 and 6 first (low risk, quick wins), then 2, then 1 (biggest payoff, most careful).
 

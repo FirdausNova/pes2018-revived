@@ -70,16 +70,20 @@ Key ideas:
 | `gate.py` | `GateHandlersMixin` | Server list/version/time/env, URL list (`BANNER`, `LOGO`, `ADFILE`, rankings, etc.), challenge code, login + FIFO `ACCOUNT -> MENU` handoff, maintenance, news, DLC, store, heartbeat, log, disconnect, `_cmd_noop_ok` |
 | `player.py` | `PlayerHandlersMixin` | Player list/create/select, profile, avatar, language, GP achievements, match reject list, SQLite game plan save/load (`CMD_SET_GAMEPLAN` / `CMD_GET_GAMEPLAN`) |
 | `lobby.py` | `LobbyHandlersMixin` | Lobby list/info/join/leave, block list/join/leave |
-| `room.py` | `RoomHandlersMixin` | Room create/join/leave, WatchList serialization, room options (`CMD_SET_ROOM_OPTION`), text chat relay, push/broadcast helpers |
+| `room_push.py` | `RoomPushMixin` | Room/player WatchList serializers (`_pack_room_*`) and bounded per-session push/broadcast helpers (`_push_to_pid`, `_broadcast_*`) |
+| `room.py` | `RoomHandlersMixin` | Room create/join/leave, WatchList queries, room options (`CMD_SET_ROOM_OPTION`), text chat relay |
 | `match.py` | `MatchHandlersMixin` | Entry game, game members/team/phase, P2P notices, NTL endpoint exchange, `CMD_GET_GAME_TEAM_LIST`, player parameters |
-| `quickmatch.py` | `QuickMatchHandlersMixin` | Quick Match / `OC_RANK` / `COMPE` / `PES_LEAGUE` matching queues (`CMD_START_MATCHING`, `CMD_CANCEL_MATCHING`, `CMD_GET_GAMERELAY`) |
+| `quickmatch.py` | `QuickMatchHandlersMixin` | Quick Match / `OC_RANK` / `COMPE` / `PES_LEAGUE` options and matching queues (`CMD_START_MATCHING`, `CMD_CANCEL_MATCHING`) |
+| `quickmatch_relay.py` | `QuickMatchRelayHandlersMixin` | GameRelay (`P2P` vs `SC`) endpoint negotiation (`CMD_GET_GAMERELAY`, `CMD_SET_GAMERELAY_CHECK_RES`, `CMD_SEND_MATCHING_RESULT`) |
 | `divisions.py` | `DivisionsHandlersMixin` | Online Divisions season info, point tables, season finish (`CMD_GET_DIVISION_*`, `CMD_FINISH_SEASON`) |
-| `competition.py` | `CompetitionHandlersMixin` | Online Competitions (`COMPLG` catalog, detail, join/leave, team registration, live player/matchlist watches, qualifier/team/goal/assist rankings) |
+| `competition.py` | `CompetitionHandlersMixin` | Online Competitions (`COMPLG` catalog, detail, join/leave, team registration, live player/matchlist watches) |
+| `competition_rankings.py` | `CompetitionRankingsHandlersMixin` | Online Competition qualifier standings (`PRE_RESULTS`), player history (`MYRESULTS`), team/goal/assist rankings |
 | `competition_playoff.py` | `CompetitionPlayoffHandlersMixin` | Online Competition Knockout / Playoff bracket queries (`CMD_GET_COMPLG_TOURNAMENT`, `PLAYOFF_RESULTS`, `PLAYOFF_MATCH_NTL`, `PLAYOFF_PLAY_OK`, `COMMENDATION_DATA`) and `CMD_WATCH_COMPLG_*` server pushes |
 | `pesleague.py` | `PesLeagueHandlersMixin` | PES LEAGUE mode entry/exit, main menu info, competition catalog/details, overview, participation right, team list, join/leave |
 | `pesleague_stats.py` | `PesLeagueStatsHandlersMixin` | PES LEAGUE 1v1 menu state, rankings (`RANKING` / `RANKING_BYID`), results, rewards, ad file, queue-key resolution & verdict recording |
-| `coop_rooms.py` | `CoopRoomsHandlersMixin` | Online Co-op profiles, clan CRUD, and Co-op room lobby management |
-| `coop_matching.py` | `CoopMatchingHandlersMixin` | Online Co-op Casual Match group matching (`CMD_START_COOP_GROUP_MATCHING`), VS COM opponent assignment, and GameRelay check result handling |
+| `coop_rooms.py` | `CoopRoomsHandlersMixin` | Online Co-op room lifecycle, settings, and member WatchList pushes |
+| `coop_clans.py` | `CoopClansHandlersMixin` | Online Co-op main menu, profile, clan CRUD, match data, and Co-op level progression |
+| `coop_matching.py` | `CoopMatchingHandlersMixin` | Online Co-op Casual Match group matching (`CMD_START_COOP_GROUP_MATCHING`) and VS COM opponent assignment |
 | `results.py` | `ResultsHandlersMixin` | Score/foul tracking, post-match verdict builder (`CMD_WATCH_GAMEADDPOINT`), Elo/Division/Competition/PES LEAGUE standings updates, match history (`CMD_GET_GAMERESULTS`), analytics & abnormal-end telemetry |
 
 ### Data layer
@@ -87,7 +91,8 @@ Key ideas:
 | File | Responsibility |
 |---|---|
 | `pes18_server/models.py` | Dataclasses: `AccountRecord`, `PlayerRecord`, `MatchRecord`, `RoomRecord` |
-| `pes18_server/database.py` | `Database` class composing store mixins. SQLite schema for accounts, players, bindings, and `game_plans` |
+| `pes18_server/database.py` | `Database` class composing store mixins + core SQLite DDL (`accounts`, `players`, `account_bindings`, `player_gameplans`) |
+| `pes18_server/account_store.py` | `AccountStoreMixin`. Accounts, login bindings / account switching, player profiles, avatars, GP/achievements, and saved game plans |
 | `pes18_server/match_store.py` | `MatchStoreMixin`. `matches` table, Elo (`compute_elo`), atomic match recording & history queries |
 | `pes18_server/division_store.py` | `DivisionStoreMixin`. `division_seasons` table, promotion/relegation rules, and HTTP leaderboard queries |
 | `pes18_server/competition_store/` | `CompetitionStoreMixin` package (`constants.py`, `schema.py`, `catalog.py`, `assets.py`, `standings.py`, `playoff.py`). `competitions`, `comp_entries`, `comp_matches`, `comp_assets`, `comp_playoffs` tables; rolling `< 99:59` windows; Top-16 knockout bracket engine with BYE cascade; custom cup CRUD; extensionless asset filename migration; `NO_LICENSE` override for custom logos |

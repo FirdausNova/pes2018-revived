@@ -14,7 +14,6 @@ All response schemas were reverse-engineered directly from PES2018.exe:
 from __future__ import annotations
 
 import logging
-import time
 from typing import Any
 
 from ..coop_store import CoopRoomRecord
@@ -151,42 +150,6 @@ class CoopRoomsHandlersMixin:
                 continue
             self._push_to_pid(m_pid, "CMD_REQWATCHL_COOP_ROOM_MEMBER", body)
 
-    def _pack_clan_member_info(self, pid: int) -> bytes:
-        prof = self.db.get_or_create_coop_profile(pid) if pid > 0 else {}
-        is_online = any(s.current_pid == pid for s in self._active_sessions.values())
-        return packb(
-            {
-                "user_id": self._pack_coop_user_info(pid),
-                "coop_level": int(prof.get("coop_level") or 1),
-                "is_coop_beginner": str(prof.get("is_coop_beginner") or "NO"),
-                "is_follow": "NO",
-                "last_login": int(time.time()),
-                "current_online_mode": "COOP" if is_online else "NONE",
-                "is_join_online_mode": "YES" if is_online else "NO",
-            }
-        )
-
-    def _pack_clan_info(self, clan: dict[str, Any]) -> bytes:
-        owner_pid = int(clan["owner_pid"])
-        member_pids = clan.get("member_pids") or [owner_pid]
-        return packb(
-            {
-                "basic_settings": packb(
-                    {
-                        "clan_name": str(clan["clan_name"]),
-                        "owner_info": self._pack_clan_member_info(owner_pid),
-                        "enable_request": str(clan.get("enable_request") or "YES"),
-                        "clan_comment": str(clan.get("clan_comment") or ""),
-                        "is_banned": "NO",
-                    }
-                ),
-                "clan_members": [self._pack_clan_member_info(mpid) for mpid in member_pids],
-                "clan_member_num": len(member_pids),
-                "division": "D12",
-                "point": 0,
-            }
-        )
-
     def _apply_coop_settings_from_req(self, rm: CoopRoomRecord, req: dict[str, Any]) -> None:
         raw_basic = req.get("basic_settings")
         if isinstance(raw_basic, (bytes, bytearray)):
@@ -230,89 +193,6 @@ class CoopRoomsHandlersMixin:
                 items = [self._pack_coop_member_entry(rm, i, m) for i, m in enumerate(rm.members)]
                 self._broadcast_coop_member_list(rm, "UPDATE", items, exclude_pid=pid)
         self.db.cleanup_coop_player(pid)
-
-    # --- Menu, Profile & Clans ---
-
-    def _cmd_get_coop_mainmenu_info(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid = self._resolve_coop_pid(session, req)
-        has_clan = self.db.get_clan_by_owner(pid) is not None if pid > 0 else False
-        return {
-            "is_coop_banned": "NO",
-            "is_season_end": "NO",
-            "division": "D12",
-            "pre_season_rank": 0,
-            "pre_season_rank_all_clan_num": 0,
-            "division_change_type": "NONE",
-            "is_exist_owner_clan": "YES" if has_clan else "NO",
-            "is_exist_new_request": "NO",
-            "is_exist_new_pending": "NO",
-        }
-
-    def _cmd_get_coop_profile(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid = self._resolve_coop_pid(session, req)
-        return {
-            "user_info": self._pack_coop_user_info(pid),
-            "coop_profile_data": self._pack_coop_profile_data(pid),
-        }
-
-    def _cmd_get_coop_reject_list(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        return {"reject_list": [], "reject_list_num": 0}
-
-    def _cmd_get_clan_info(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        owner_pid = int(req.get("owner_pid") or req.get("pid") or self._resolve_coop_pid(session, req))
-        clan = self.db.get_clan_by_owner(owner_pid)
-        if clan is None:
-            return {"result": "ERR_NOTFOUND"}
-        return {"clan_info": self._pack_clan_info(clan)}
-
-    def _cmd_get_clan_list(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid = self._resolve_coop_pid(session, req)
-        clans = self.db.get_clans_for_player(pid) if pid > 0 else []
-        packed = [self._pack_clan_info(c) for c in clans]
-        return {"clan_list": packed, "clan_list_num": len(packed)}
-
-    def _cmd_create_clan(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid = self._resolve_coop_pid(session, req)
-        ok, res = self.db.create_clan(pid, str(req.get("clan_name") or ""))
-        if not ok:
-            return {"result": str(res)}
-        log.info("[%s] CMD_CREATE_CLAN pid=%d name=%r", session.peer, pid, req.get("clan_name"))
-        return {}
-
-    def _cmd_leave_clan(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid = self._resolve_coop_pid(session, req)
-        owner_pid = int(req.get("owner_pid") or 0)
-        self.db.leave_clan(pid, owner_pid=owner_pid)
-        return {}
-
-    def _cmd_get_clan_settings(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid = self._resolve_coop_pid(session, req)
-        clan = self.db.get_clan_by_owner(pid) if pid > 0 else None
-        return {
-            "enable_request": str(clan["enable_request"]) if clan else "YES",
-            "clan_comment": str(clan["clan_comment"]) if clan else "",
-        }
-
-    def _cmd_set_clan_settings(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid = self._resolve_coop_pid(session, req)
-        self.db.update_clan_settings(
-            pid,
-            enable_request=req.get("enable_request"),
-            clan_comment=req.get("clan_comment"),
-        )
-        return {}
-
-    def _cmd_get_clan_empty_list(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        return {
-            "clan_list": [],
-            "clan_list_num": 0,
-            "request_list": [],
-            "request_list_num": 0,
-            "pending_list": [],
-            "pending_list_num": 0,
-            "member_list": [],
-            "member_list_num": 0,
-        }
 
     # --- Co-op Room List & Room Lifecycle ---
 

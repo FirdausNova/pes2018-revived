@@ -282,45 +282,27 @@ class CoopMatchingHandlersMixin:
             self._push_to_pid(pid, "CMD_WATCH_COOP_MATCHING", {"group_list": [], "group_list_num": 0, "matching_state": "CANCEL"})
         return {}
 
-    def _cmd_start_coop_vscom_opponent(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified push schema in PES2018.exe sub_1418E97D0 + handler sub_140E6E180 / sub_140E6E320.
-        # - Client sends 0x3FFFF (262143) when team IDs are unset; replace with valid DP 4.00 clubs.
-        # - com_team.pid MUST be 0xFFFFFFFF (MSGPACK_OBJECT_POSITIVE_INTEGER -> int32 -1 at a2+2552):
-        #   sub_1418E8A50 defaults it to 0, which makes sub_140E6E320 take the MyClub squad path and
-        #   dereference coach_id_list[0] (**(uint**)(a2+240) == NULL) -> immediate client crash.
-        pid = self._resolve_coop_pid(session, req)
-        session.in_coop_mode = True
-        owner_pid = int(req.get("owner_pid") or pid)
-        raw_my_team = int(req.get("my_team_id") or 0)
-        raw_vs_team = int(req.get("vs_team_id") or 0)
-        my_team_id = raw_my_team if 0 < raw_my_team < 0x3FFFF else 101
-        if 0 < raw_vs_team < 0x3FFFF:
-            vs_team_id = raw_vs_team
-        else:
-            vs_team_id = 108 if my_team_id != 108 else 103
-        com_level = str(req.get("com_level_min") or "NORMAL")
-
-        def _empty_team_data() -> bytes:
-            return packb(
-                {
-                    "squad_id": 0,
-                    "name": "",
-                    "member_list": [],
-                    "member_num": 0,
-                    "is_entry_compe": "NO",
-                    "coach_id_list": [],
-                    "coach_unique_id_list": [],
-                    "gameplan_data_size": 0,
-                    "gameplan_data": "",
-                }
-            )
-
+    @staticmethod
+    def _pack_coop_vscom_teams(my_team_id: int, vs_team_id: int, com_level: str) -> tuple[bytes, bytes]:
+        empty_team_data = packb(
+            {
+                "squad_id": 0,
+                "name": "",
+                "member_list": [],
+                "member_num": 0,
+                "is_entry_compe": "NO",
+                "coach_id_list": [],
+                "coach_unique_id_list": [],
+                "gameplan_data_size": 0,
+                "gameplan_data": "",
+            }
+        )
         my_team = packb(
             {
                 "team_name": "",
                 "team_name_short": "",
                 "base_team_id": my_team_id,
-                "team_data": _empty_team_data(),
+                "team_data": empty_team_data,
                 "team_name_commentary_id": 0xFFFF,
             }
         )
@@ -331,7 +313,7 @@ class CoopMatchingHandlersMixin:
                 "team_name": "COM Co-op",
                 "team_name_short": "COM",
                 "base_team_id": vs_team_id,
-                "team_data": _empty_team_data(),
+                "team_data": empty_team_data,
                 "pes_pname": packb(
                     {
                         "name": "COM",
@@ -345,6 +327,24 @@ class CoopMatchingHandlersMixin:
                 "team_name_commentary_id": 0xFFFF,
             }
         )
+        return my_team, com_team
+
+    def _cmd_start_coop_vscom_opponent(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified push schema in PES2018.exe sub_1418E97D0 + handler sub_140E6E180 / sub_140E6E320.
+        # - Client sends 0x3FFFF (262143) when team IDs are unset; replace with valid DP 4.00 clubs.
+        # - com_team.pid MUST be 0xFFFFFFFF (MSGPACK_OBJECT_POSITIVE_INTEGER -> int32 -1 at a2+2552):
+        #   sub_1418E8A50 defaults it to 0, which makes sub_140E6E320 take the MyClub squad path and
+        #   dereference coach_id_list[0] (**(uint**)(a2+240) == NULL) -> immediate client crash.
+        pid = self._resolve_coop_pid(session, req)
+        session.in_coop_mode = True
+        owner_pid = int(req.get("owner_pid") or pid)
+        raw_my_team = int(req.get("my_team_id") or 0)
+        raw_vs_team = int(req.get("vs_team_id") or 0)
+        my_team_id = raw_my_team if 0 < raw_my_team < 0x3FFFF else 101
+        vs_team_id = raw_vs_team if 0 < raw_vs_team < 0x3FFFF else (108 if my_team_id != 108 else 103)
+        com_level = str(req.get("com_level_min") or "NORMAL")
+        my_team, com_team = self._pack_coop_vscom_teams(my_team_id, vs_team_id, com_level)
+
         rm = self.db.get_coop_room_for_player(pid)
         vrm = self.db.get_room_for_player(pid)
         targets = list(rm.members) if rm is not None else (list(vrm.members) if vrm is not None else [pid])
@@ -363,53 +363,3 @@ class CoopMatchingHandlersMixin:
         for m_pid in targets:
             self._push_to_pid(m_pid, "CMD_WATCH_COOP_VSCOM_OPPONENT", payload)
         return {}
-
-    def _cmd_get_coop_match_data(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid = self._resolve_coop_pid(session, req)
-        prof = self.db.get_or_create_coop_profile(pid) if pid > 0 else {}
-        return {
-            "match_data_size": int(prof.get("match_data_size") or 0),
-            "match_data": str(prof.get("match_data") or ""),
-        }
-
-    def _cmd_set_coop_match_data(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid = self._resolve_coop_pid(session, req)
-        if pid > 0:
-            self.db.update_coop_match_data(
-                pid,
-                str(req.get("match_data") or ""),
-                int(req.get("match_data_size") or 0),
-            )
-        return {}
-
-    def _cmd_get_coop_level_result(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified schema in PES2018.exe sub_1418CA120
-        pid = self._resolve_coop_pid(session, req)
-        rm = self.db.get_coop_room_for_player(pid)
-        members = list(rm.members) if rm is not None else ([pid] if pid > 0 else [])
-        results: list[bytes] = []
-        for m_pid in members:
-            before_pts, after_pts, before_lvl, after_lvl = self.db.add_coop_level_points(m_pid, 250)
-            prof = self.db.get_or_create_coop_profile(m_pid)
-            results.append(
-                packb(
-                    {
-                        "status": "NORMAL",
-                        "user_id": self._pack_coop_user_info(m_pid),
-                        "is_clan_owner": "YES" if (rm and m_pid == rm.owner_pid) else "NO",
-                        "is_coop_beginner": str(prof.get("is_coop_beginner") or "NO"),
-                        "is_follow": "NO",
-                        "evalution": 1000,
-                        "reference": 1000,
-                        "point": 250,
-                        "before_point": before_pts,
-                        "after_point": after_pts,
-                        "before_level": before_lvl,
-                        "after_level": after_lvl,
-                    }
-                )
-            )
-        return {"coop_level_user_list": results}
-
-    def _cmd_get_coop_assist_beginner_bonus(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        return {"is_bonus": "NO", "gain_gp": 0}
