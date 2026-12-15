@@ -110,12 +110,16 @@ class TestCompetitionPlayoff(ServerTestCase):
             pair = unpackb(ntl["match_table"][0])
             self.assertEqual({unpackb(pair["home"])["pid"], unpackb(pair["away"])["pid"]}, {p1, p2})
 
-            # Ready-up creates COMPE room and pushes MATCH_START + WATCH_MATCHING FINISH
+            # Ready-up creates COMPE room cleanly without premature MATCH_START push
             self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COMPLG_PLAYOFF_PLAY_OK", "rqid": 12, "compe_id": 1})
             self.assertEqual(s1.pending_pushes, [])
             self.dispatcher.dispatch(s2, {"msgid": "CMD_GET_COMPLG_PLAYOFF_PLAY_OK", "rqid": 13, "compe_id": 1})
+            self.assertIsNotNone(self.db.get_room_for_player(p1))
+            self.assertEqual(s1.pending_pushes, [])
+            # Round countdown fires MenuMode=3 sync then MATCH_START
+            self.assertEqual(self.dispatcher.broadcast_playoff_menu_sync(1), 2)
+            self.assertEqual(self.dispatcher.broadcast_playoff_match_start(1), 2)
             self.assertIn("CMD_WATCH_COMPLG_MATCH_START", [m["msgid"] for m in s1.pending_pushes])
-            self.assertIn("CMD_WATCH_MATCHING", [m["msgid"] for m in s2.pending_pushes])
             s1.pending_pushes.clear()
             s2.pending_pushes.clear()
 

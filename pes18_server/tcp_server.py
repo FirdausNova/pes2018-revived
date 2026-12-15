@@ -74,14 +74,21 @@ class Pes18TcpServer:
         loop.create_task(self._flush_other_pushes(""))
 
     def schedule_playoff_match_start(self, compe_id: int, delay_sec: float = 15.0) -> None:
-        """After `delay_sec`, push CMD_WATCH_COMPLG_MATCH_START to active playoff players."""
+        """Sync Playoff MenuMode=3, then push CMD_WATCH_COMPLG_MATCH_START when countdown ends."""
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
             return
 
         async def _fire() -> None:
-            await asyncio.sleep(max(0.0, float(delay_sec)))
+            wait = max(0.0, float(delay_sec))
+            pre_wait = max(0.0, wait - 1.5)
+            if pre_wait > 0:
+                await asyncio.sleep(pre_wait)
+            if self.dispatcher.broadcast_playoff_menu_sync(compe_id) > 0:
+                await self._flush_other_pushes("")
+            if wait > pre_wait:
+                await asyncio.sleep(wait - pre_wait)
             if self.dispatcher.broadcast_playoff_match_start(compe_id) > 0:
                 await self._flush_other_pushes("")
 

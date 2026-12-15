@@ -243,8 +243,10 @@ class CompetitionPlayoffHandlersMixin:
             return {}
         both_ready, match = self.db.mark_playoff_player_ready(compe_id, pid)
         if not both_ready or match is None:
-            log.info("[%s] CMD_GET_COMPLG_PLAYOFF_PLAY_OK compe_id=%d pid=%d waiting for opponent", session.peer, compe_id, pid)
+            log.info("[%s] CMD_GET_COMPLG_PLAYOFF_PLAY_OK compe_id=%d pid=%d ready", session.peer, compe_id, pid)
             return {}
+        # Pre-create the COMPE P2P room so CMD_GET_GAMERELAY / CMD_ENTRY_GAME / verdict work once
+        # the round countdown finishes and CMD_WATCH_COMPLG_MATCH_START launches PLAYOFF_MATCH_NTL.
         h_pid, a_pid = int(match["home_pid"]), int(match["away_pid"])
         for mp in (h_pid, a_pid):
             old_rm = self.db.get_room_for_player(mp)
@@ -257,17 +259,8 @@ class CompetitionPlayoffHandlersMixin:
             entry = self.db.get_competition_entry(compe_id, mp)
             if entry and int(entry.get("team_id") or 0) > 0:
                 rm.teams[mp] = int(entry["team_id"])
-        members_packed = [
-            self._pack_matching_member(h_pid, matching_order=0, is_owner=True, side="HOME", compe_id=compe_id),
-            self._pack_matching_member(a_pid, matching_order=1, is_owner=False, side="AWAY", compe_id=compe_id),
-        ]
-        match_start = {"is_match_start": "YES", "time_limit": 120}
-        finish_payload = self._build_watch_matching_payload("FINISH", members_packed)
-        for mp in (h_pid, a_pid):
-            self._push_to_pid(mp, "CMD_WATCH_COMPLG_MATCH_START", match_start)
-            self._push_to_pid(mp, "CMD_WATCH_MATCHING", finish_payload)
         log.info(
-            "[%s] Playoff match started compe_id=%d room_id=%d home=%d away=%d",
+            "[%s] Playoff pair ready compe_id=%d room_id=%d home=%d away=%d (awaiting round start)",
             session.peer, compe_id, rm.room_id, h_pid, a_pid,
         )
         return {}
@@ -293,6 +286,22 @@ class CompetitionPlayoffHandlersMixin:
             )
         log.info("Playoff started for compe_id=%d round=%s notified=%d", compe_id, state["match_count"], len(pids))
         return len(pids)
+
+    def broadcast_playoff_menu_sync(self, compe_id: int) -> int:
+        """Re-push FINAL_ADVANCEMENT once clients are in state=6 so MenuMode updates to 3 (PLAYOFF)."""
+        state = self.db.get_playoff_state(compe_id)
+        if state["phase"] != "PLAYOFF":
+            return 0
+        payload = {"end_kind": "FINAL_ADVANCEMENT", "is_disqualified": "NO", "my_last_result": "FINAL_ADVANCEMENT"}
+        notified = 0
+        for m in self.db.get_active_playoff_matches(compe_id):
+            if m.get("is_end") == "TRUE":
+                continue
+            for mp in (int(m["home_pid"]), int(m["away_pid"])):
+                self._push_to_pid(mp, "CMD_WATCH_COMPLG_END", payload)
+                notified += 1
+        log.info("Playoff menu sync pushed compe_id=%d round=%s players=%d", compe_id, state["match_count"], notified)
+        return notified
 
     def broadcast_playoff_match_start(self, compe_id: int, *, time_limit: int = 120) -> int:
         """Push CMD_WATCH_COMPLG_MATCH_START to active players in the current playoff round."""
