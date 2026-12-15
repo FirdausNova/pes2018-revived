@@ -1,6 +1,6 @@
 # PES 2018 Revived — Private Server
 
-Private server emulator for **Pro Evolution Soccer 2018 (PC x64, Patch 1.05.00, Data Pack 4.00)** built with pure Python 3.10+ stdlib (+ Windows CNG `bcrypt.dll`), reverse-engineered from the PES 2018 client.
+Private server emulator for **Pro Evolution Soccer 2018 (PC x64, Patch 1.05.00, Data Pack 4.00)** built with pure Python 3.10+ stdlib (cross-platform: Windows CNG `bcrypt.dll` fast path + pure-Python FIPS-197 / optional `cryptography` AES-256-CBC on Linux/macOS/CI), reverse-engineered from the PES 2018 client.
 
 ![PES 2018 Revived — Live 2-Player Online Match](docs/assets/live_gameplay.jpg)
 
@@ -25,17 +25,17 @@ See [docs/MILESTONES.md](docs/MILESTONES.md) for per-mode details and the revers
 
 ## Quick Start
 
-**Windows only** (Python 3.10+ stdlib only, zero third-party packages — `pes18_server/crypto.py` uses Windows CNG `bcrypt.dll` for AES-256-CBC, so both the server and test suite currently require Windows):
+**Cross-platform** (Windows, Linux, macOS — Python 3.10+ stdlib only, zero mandatory third-party packages; uses Windows CNG `bcrypt.dll` on Windows and pure-Python FIPS-197 AES-256-CBC — or optional `cryptography` if installed — on Linux/macOS/CI):
 
 ```powershell
 python -u run_server.py --tcp-port 10000 --http-port 80 --stun-port 3478 --gamerelay-port 15000
 ```
 
-> Note: Binding port `80` on Windows requires an Administrator terminal (or pass `--http-port 8080`). The Web Admin Panel, Custom Cup Editor, and LiveUpdate CPK uploader are available at `http://127.0.0.1/admin`.
+> Note: Binding port `80` requires elevated privileges (or pass `--http-port 8080`). The public **Player Portal & Downloads** page is available at `http://127.0.0.1/` (`/downloads`), and the **Web Admin Panel** (Custom Cup Editor, LiveUpdate CPK uploader, session controls) is at `http://127.0.0.1/admin`.
 
 ### LiveUpdate & Optional License Patch Tooling
 - **In-game LiveUpdate (`CMD_GET_DLC_FILELIST`)**: Build delta LiveUpdate CPKs (`LIVE00000000.cpk`) with `tools/build_liveupdate_cpk.py` and manage them via `/admin` (no `.exe` patch required; verified with MD5/SHA-256).
-- **Client License Patch Sync (`download/` + `DpFileList.bin`)**: Sync optional full-license CPK packs across clients (with automatic `DpFileList.bin.orig_dp4` backup and one-command uninstall) using `tools/install_patch.py`. A public **Web User Portal** with an optional license patch download section is planned in [docs/MILESTONES.md](docs/MILESTONES.md).
+- **Player Portal & License Patch Sync (`/` + `/downloads` + `download/` / `DpFileList.bin`)**: Publish optional full-license CPK packs into the host's local gitignored `dlc/` directory with `tools/install_patch.py make-manifest`; players see direct chunked-stream downloads (`/dlc/<file>`) and a one-command `tools/install_patch.py install --from-server` sync guide (with automatic `DpFileList.bin.orig_dp4` backup and one-command uninstall) right on the public portal at `/`.
 
 ### Verification
 

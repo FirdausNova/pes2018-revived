@@ -15,12 +15,6 @@ Active and resolved issues tracked during reverse engineering and live testing.
   - Reverse-engineer why clients remain on `"Checking Connection Status."` after opening `ch=14` & `ch=15` (check whether `PES2018.exe` expects an initial `Msp` / RTT / peer-ready probe on `ch=14`/`ch=15` or server-side `CMD_WATCH_GAMERELAY_CHECK_RES` trigger for 2vCOM / 3vCOM / 3v3).
   - End-to-end gameplay testing across 2–6 clients (paused for now due to lack of multi-client testers).
 
-### [OPEN-07] Web User Portal & Optional License Patch Download Page (Planned)
-- **Status**: Planned Enhancement.
-- **Goal**: Add a dedicated player-facing web portal (`GET /` or `GET /downloads`, separate from `/admin`) featuring:
-  - Server status, quick-connect `hosts` configuration, and currently active LiveUpdate (`LIVE00000000`) version/MD5.
-  - **Additional License Patch Download** panel listing optional full-license CPK packs from the server admin's local `dlc/patch_manifest.json` (gitignored, never bundled in the repository), with direct download links, chunked HTTP streaming (`GET /dlc/<file>`) so multi-GB CPKs never load fully into server RAM, and copy-paste `python tools/install_patch.py install --target "<pes18_dir>" --from-server http://<server>/dlc` one-command setup instructions.
-
 ---
 
 ## Resolved Issues
@@ -115,3 +109,9 @@ Active and resolved issues tracked during reverse engineering and live testing.
 ### [FIXED-24] `"Downloading Live Update"` repeated on every login and menu transition
 - **Cause**: Official `dt80_400E_x64.cpk` verification proved CRIWARE's `Sorted=1` TOC binary search (`criFsBinder_Find` `sub_140001BC0`) sorts entries by **uppercase full path** (`full_path.upper()`). Sorting by `(dir_name, file_name)` placed `common/etc/version/version_wu.bin` at index `[14]` instead of `[3]` (between `CoachDeleteList.bin` and `Player.bin`), so binary search missed `version_wu.bin`, left local LiveUpdate version at `0`, and re-downloaded on every `/flow` check.
 - **Fix**: Updated `pes18_server/cpk.py` (`write_cpk`) to sort TOC entries by `full_path.upper()` and added regression tests in `tests/test_dlc.py`. **Verified Live (`v102` downloaded once on boot, 0 re-downloads across subsequent `/flow` checks and lobby entry).**
+
+### [FIXED-25] Public Web User Portal, Chunked `/dlc/` Streaming & Cross-Platform AES-256-CBC (was `OPEN-07`)
+- **Resolution**:
+  - Added public player-facing Web User Portal (`pes18_server/portal_ui.py` + `pes18_server/http_portal.py`) at `GET /` and `GET /downloads` displaying server status, online count, copyable `hosts` snippet, active LiveUpdate (`LIVE00000000`) metadata, and optional Full-License Patch downloads read from the host's gitignored `dlc/patch_manifest.json` with one-command `tools/install_patch.py --from-server` sync instructions.
+  - Added async 1 MB chunked disk streaming (`_try_stream_dlc`) for `GET/HEAD /dlc/<file>` so multi-GB CPK packs never load into RAM.
+  - Split AES-256-CBC into `pes18_server/aes_win32.py` (Windows CNG fast path) and `pes18_server/aes_pure.py` (pure-Python FIPS-197 + optional `cryptography` acceleration) so the server and full test suite run natively on Windows, Linux, macOS, and CI. **Verified via Unit & Integration Tests (`tests/test_portal.py`, `tests/test_crypto_codec.py`).**

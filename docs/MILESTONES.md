@@ -6,12 +6,12 @@ Last updated: **2026-12-16**.
 
 ## Milestone 1: Core Transport, Crypto & Login — DONE (Verified Live)
 - [x] Reverse engineering of `PES2018.exe` (Patch 1.05.00, Data Pack 4.00)
-- [x] `NclMio` (word-swapped Blowfish ECB + XOR + MD5) & `NclEnhancedMio` (AES-256-CBC via Windows CNG `bcrypt.dll` + SHA-256)
-- [x] Async TCP Gate/Account/Menu/Lobby server (`10000`), HTTP GateInfo/AuthSteam/Avatar/Rankings/Assets/Flow server (`80`), UDP STUN server (`3478`), and UDP GameRelay server (`15000`)
+- [x] `NclMio` (word-swapped Blowfish ECB + XOR + MD5) & `NclEnhancedMio` (cross-platform AES-256-CBC via Windows CNG `bcrypt.dll` fast path + pure-Python FIPS-197 / optional `cryptography` fallback + SHA-256)
+- [x] Async TCP Gate/Account/Menu/Lobby server (`10000`), HTTP GateInfo/AuthSteam/Avatar/Rankings/Assets/Flow/Portal server (`80`), UDP STUN server (`3478`), and UDP GameRelay server (`15000`)
 - [x] Full login flow, dual same-PC `ACCOUNT -> MENU` FIFO handoff, player profile creation, SQLite persistence (`pes18_revived.db`), HTTP Avatars, News, LiveUpdate check, and SQLite Game Plan persistence (`CMD_SET_GAMEPLAN` / `CMD_GET_GAMEPLAN`)
-- [x] Web Admin Panel (`/admin`) for session logout, new account creation, account switching, Custom Cup Editor (CRUD + timer reset), and custom PNG Banner/Logo uploads
-- [x] Unit & end-to-end protocol test suite (`tests/` — 16 modular files, **51/51 passing**, including **212-route** smoke check, `CMD_GET_SERVER_ENV` schema/override tests, Online Competition & Playoff bracket tests, PES LEAGUE 1v1 end-to-end & persistence tests, CRIWARE CPK / LiveUpdate / `install_patch` tests, GameRelay Lltcp protocol tests & memory hygiene tests)
-- [x] Modular server architecture (Phase 1 & 2): `pes18_server/handlers/` package (gate, player, lobby, room, match, quickmatch, divisions, competition, competition_playoff, pesleague, pesleague_stats, coop_rooms, coop_matching, results, session) + `models.py` + `room_store.py` + `match_store.py` + `division_store.py` + `competition_store/` package + `pesleague_store/` package + `coop_store.py` + `team_data.py` + `admin_ui.py` + `admin_cup_ui.py` + `http_admin.py` + route-table `http_server.py` + helper-factored `tcp_server.py` + [docs/ARCHITECTURE.md](ARCHITECTURE.md)
+- [x] Public Web User Portal (`/` & `/downloads`) with `hosts` setup, LiveUpdate status, and optional license patch downloads (1 MB chunked `/dlc/` streaming) + Web Admin Panel (`/admin`) for session logout, new account creation, account switching, Custom Cup Editor (CRUD + timer reset), LiveUpdate management, and custom PNG Banner/Logo uploads
+- [x] Unit & end-to-end protocol test suite (`tests/` — 17 modular files, **56/56 passing**, including **213-route** smoke check, FIPS-197 / cross-platform AES parity tests, Web User Portal & chunked HTTP streaming tests, `CMD_GET_SERVER_ENV` schema/override tests, Online Competition & Playoff bracket tests, PES LEAGUE 1v1 end-to-end & persistence tests, CRIWARE CPK / LiveUpdate / `install_patch` tests, GameRelay Lltcp protocol tests & memory hygiene tests)
+- [x] Modular server architecture (Phase 1 & 2): `pes18_server/handlers/` package (gate, player, lobby, room, match, quickmatch, divisions, competition, competition_playoff, pesleague, pesleague_stats, coop_rooms, coop_matching, results, session) + `models.py` + `room_store.py` + `match_store.py` + `division_store.py` + `competition_store/` package + `pesleague_store/` package + `coop_store.py` + `team_data.py` + `aes_pure.py` + `aes_win32.py` + `portal_ui.py` + `http_portal.py` + `admin_ui.py` + `admin_cup_ui.py` + `http_admin.py` + route-table `http_server.py` + helper-factored `tcp_server.py` + [docs/ARCHITECTURE.md](ARCHITECTURE.md)
 
 ---
 
@@ -100,10 +100,8 @@ The following PES 2018 modes and server subsystems are queued for future reverse
 ### 7. Server Environment & Timeout Configuration (`[FIXED-22]`, was `[OPEN-03]`) — DONE
 - Reverse-engineered all 23 fields of `CMD_GET_SERVER_ENV` (`sub_141B0F0E0`, `sub_140FAD630`, `sub_141C6CDE0`, `sub_141DB1B60`) and added configurable `server_env` match timeout settings (`match_client_timeout_load_timeout=300s`, etc.) in `config.json` & `pes18_server/config.py`.
 
-### 8. Cross-Platform Crypto Backend (Linux / macOS / CI)
-- Add a pure-Python or optional `cryptography` AES-256-CBC fallback in `pes18_server/crypto.py` alongside Windows CNG `bcrypt.dll` so the server and full test suite run natively on Linux VPS hosts and GitHub Actions CI.
+### 8. Cross-Platform Crypto Backend (Linux / macOS / CI) — DONE
+- Split AES-256-CBC in `pes18_server/crypto.py` into `pes18_server/aes_win32.py` (Windows CNG `bcrypt.dll` fast path) and `pes18_server/aes_pure.py` (pure-Python FIPS-197 AES-128/192/256 CBC with optional `cryptography` acceleration). Verified against NIST FIPS-197 Appendix C.3 vectors and bit-for-bit parity with Windows CNG in `tests/test_crypto_codec.py`, removing `crypto.py::_run_cbc` from `tools/size_baseline.json` (now 9 legacy entries).
 
-### 9. Web User Portal & Optional License Patch Download Page (`[OPEN-07]`, Planned)
-- Build a public player-facing web portal (e.g., `GET /` or `GET /downloads`, separate from `/admin`) where connecting players can:
-  - View server status, active online players, `hosts` setup snippet, and active LiveUpdate version (`LIVE00000000`).
-  - Access an **Additional License Patch Download** section hosting optional full-license CPK packs (database, club/league names, emblems, kits) served from the host's local gitignored `dlc/` directory via `patch_manifest.json` + chunked HTTP streaming (for large CPKs) alongside one-click `tools/install_patch.py --from-server` sync instructions and `DpFileList.bin` backup/restore guidance.
+### 9. Web User Portal & Optional License Patch Download Page (`[FIXED-25]`, was `[OPEN-07]`) — DONE
+- Implemented public player-facing web portal (`pes18_server/portal_ui.py`, `pes18_server/http_portal.py`) at `GET /` and `GET /downloads` showing live server status, online player count, copyable `hosts` snippet, active LiveUpdate (`LIVE00000000`) version/MD5, and an **Optional Full-License Patch Downloads** table reading `dlc/patch_manifest.json` with one-command `tools/install_patch.py --from-server` sync instructions and 1 MB chunked HTTP streaming for `GET/HEAD /dlc/<file>`. Verified in `tests/test_portal.py`.

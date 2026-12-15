@@ -217,3 +217,20 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
   - Must be **delta** overlays within `LiveDataSetFlow` (`sub_141D21BB0` lines 391–431) fixed `v123` array caps (record sizes from `sub_141D1E130`):
     - `PlayerWeekly.bin` (`12 B`, max `19200`), `Tactics.bin` (`12 B`, max `1200`), `TacticsFormation.bin` (`12 B`, max `39600`), `PlayerAssignment.bin` (`16 B`, max `19200`), `Player.bin` (`192 B`, max `9600`), `PlayerAppearance.bin` (`72 B`, max `9600`), `PlayerAppearanceSpike.bin` (`8 B`), `PlayerDeleteList.bin` (`4 B`, max `9600`), `CoachAssignment.bin` (`12 B`, max `600`), `Coach.bin` (`108 B`, max `600`), `CoachDeleteList.bin` (`4 B`, max `600`), `TeamWeekly.bin` (`8 B`, max `600`), `TeamWeeklyDiffList.bin` (`4 B`, max `600`), `PlayerLoan.bin` (`12 B`, max `9600`) — plus `common/etc/version/version_wu.bin`.
   - Copying full 16,000+ record base tables into `Player.bin` / `PlayerAppearance.bin` overflows `v123` and hangs `Apply Live Update`.
+
+---
+
+## 9. Additional IDA-Verified Menu, Profile & Lobby Commands (`PES2018.exe`)
+
+- **`CMD_GET_POSITION_RATING`** (string `0x14254d4b8`, resp ctor `sub_1418D3060` 13 position slots, decoder `sub_1418D3BD0`):
+  - `pos_rating_list` (list of `packb({"position": str, "rating": int, "game_count": int})`), `total_position_rating` (`int`), `total_position_match_num` (`int`).
+- **`CMD_GET_DMM_NOTIFICATION`** (string `0x14255e2a8`, resp ctor `sub_14192C100`, decoder `sub_14192D490`):
+  - `info_list` (`list`), `info_list_num` (`int`).
+- **`CMD_GET_DMM_ONLINE_NEWS`** (string `0x1425673a8`, resp ctor `sub_141959BD0`, decoder `sub_14195A9B0`):
+  - `news_info` (`list`).
+- **`CMD_GET_MANNER_WARN`** (string `0x14258cc78`, resp ctor `sub_141A20AD0`, decoder `sub_141A212C0`):
+  - `warn_kind` (`str`, `"NONE"`).
+- **`CMD_GET_MATCH_ANALYZE_ENV`** (string `0x1425549c8`, resp ctor `sub_1418F8870`, decoder `sub_1418F91D0`):
+  - `posession`, `passtype`, `deffence`, `match_up`, `favorite_play` (each 3-int array), `favorite_play_rate` (`int`).
+- **`CMD_REQWATCHL_BLOCK_MATCH_LIST`** (string `0x142592e80`, resp ctor `sub_141A3C830`, decoder `sub_141A3DA50`):
+  - `list_type` (`"ADD"`), `list_num` (`int`), `list_key_name` (`"room_id"`), `list_data` (`list`).
