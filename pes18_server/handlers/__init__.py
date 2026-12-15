@@ -117,7 +117,7 @@ class CommandDispatcher(
             "CMD_JOIN_BLOCK": self._cmd_join_block,
             "CMD_LEAVE_BLOCK": self._cmd_leave_block,
             "CMD_REQWATCH_BLOCK": self._cmd_noop_ok,
-            "CMD_REQWATCHL_BLOCK_MATCH_LIST": self._cmd_noop_ok,
+            "CMD_REQWATCHL_BLOCK_MATCH_LIST": self._cmd_reqwatchl_block_match_list,
             "CMD_CHECK_CHEAT": self._cmd_noop_ok,
             "CMD_REQWATCHL_ROOMLIST": self._cmd_reqwatchl_roomlist,
             "CMD_CREATEJOIN_ROOM": self._cmd_createjoin_room,
@@ -266,12 +266,12 @@ class CommandDispatcher(
             "CMD_SET_GAMERELAY_ERROR": self._cmd_noop_ok,
             "CMD_SET_GAMERELAY_QUALITY": self._cmd_noop_ok,
             "CMD_SET_GAMERELAY_MATCH_QUALITY": self._cmd_noop_ok,
-            "CMD_GET_MATCH_ANALYZE_ENV": self._cmd_noop_ok,
+            "CMD_GET_MATCH_ANALYZE_ENV": self._cmd_get_match_analyze_env,
             "CMD_GET_MATCH_ANALYZE": self._cmd_get_match_analyze,
             "CMD_SEND_MATCH_ANALYZE": self._cmd_send_match_analyze,
-            "CMD_GET_MANNER_WARN": self._cmd_noop_ok,
-            "CMD_GET_DMM_NOTIFICATION": self._cmd_noop_ok,
-            "CMD_GET_DMM_ONLINE_NEWS": self._cmd_noop_ok,
+            "CMD_GET_MANNER_WARN": self._cmd_get_manner_warn,
+            "CMD_GET_DMM_NOTIFICATION": self._cmd_get_dmm_notification,
+            "CMD_GET_DMM_ONLINE_NEWS": self._cmd_get_dmm_online_news,
             "CMD_SET_GAMEPLAYER_PLAYTIME": self._cmd_noop_ok,
             "CMD_GET_STORE_PRODUCT_LIST": self._cmd_get_store_product_list,
             "CMD_GET_STORE_TRANSACTION_STATE": self._cmd_get_store_transaction_state,
@@ -281,6 +281,7 @@ class CommandDispatcher(
 
     def _extra_routes(self) -> dict[str, Any]:
         return {
+            "CMD_GET_POSITION_RATING": self._cmd_get_position_rating,
             "CMD_WATCH_COMPLG_ABORT": self._cmd_noop_ok,
             "CMD_WATCH_COMPLG_END": self._cmd_noop_ok,
             "CMD_WATCH_COMPLG_END_MATCH": self._cmd_noop_ok,

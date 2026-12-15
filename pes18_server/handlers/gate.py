@@ -351,6 +351,29 @@ class GateHandlersMixin:
             )
         return {}
 
+    def _cmd_get_dmm_notification(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_14192D490 (ctor sub_14192C100)
+        return {"info_list": [], "info_list_num": 0}
+
+    def _cmd_get_dmm_online_news(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_14195A9B0 (ctor sub_141959BD0)
+        return {"news_info": []}
+
+    def _cmd_get_manner_warn(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_141A212C0 (ctor sub_141A20AD0)
+        return {"warn_kind": "NONE"}
+
+    def _cmd_get_match_analyze_env(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_1418F91D0 (ctor sub_1418F8870)
+        return {
+            "posession": [40, 50, 60],
+            "passtype": [40, 50, 60],
+            "deffence": [40, 50, 60],
+            "match_up": [40, 50, 60],
+            "favorite_play": [30, 50, 70],
+            "favorite_play_rate": 10,
+        }
+
     def _cmd_noop_ok(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         return {}
 
