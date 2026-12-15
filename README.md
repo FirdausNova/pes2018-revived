@@ -31,7 +31,11 @@ See [docs/MILESTONES.md](docs/MILESTONES.md) for per-mode details and the revers
 python -u run_server.py --tcp-port 10000 --http-port 80 --stun-port 3478 --gamerelay-port 15000
 ```
 
-> Note: Binding port `80` on Windows requires an Administrator terminal (or pass `--http-port 8080`). The Web Admin Panel & Custom Cup Editor is available at `http://127.0.0.1/admin`.
+> Note: Binding port `80` on Windows requires an Administrator terminal (or pass `--http-port 8080`). The Web Admin Panel, Custom Cup Editor, and LiveUpdate CPK uploader are available at `http://127.0.0.1/admin`.
+
+### LiveUpdate & Optional License Patch Tooling
+- **In-game LiveUpdate (`CMD_GET_DLC_FILELIST`)**: Build delta LiveUpdate CPKs (`LIVE00000000.cpk`) with `tools/build_liveupdate_cpk.py` and manage them via `/admin` (no `.exe` patch required; verified with MD5/SHA-256).
+- **Client License Patch Sync (`download/` + `DpFileList.bin`)**: Sync optional full-license CPK packs across clients (with automatic `DpFileList.bin.orig_dp4` backup and one-command uninstall) using `tools/install_patch.py`. A public **Web User Portal** with an optional license patch download section is planned in [docs/MILESTONES.md](docs/MILESTONES.md).
 
 ### Verification
 

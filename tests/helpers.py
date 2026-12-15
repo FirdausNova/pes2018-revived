@@ -31,6 +31,7 @@ class ServerTestCase(unittest.IsolatedAsyncioTestCase):
             http_port=0,
             stun_udp_port=0,
             db_path=os.path.join(self._tmp.name, "test_pes18.db"),
+            dlc_dir=os.path.join(self._tmp.name, "dlc"),
             lobbies=[LobbyConfig(lobby_id=1, name="Test Lobby", lobby_type="FREE")],
         )
         self.db = Database(self.cfg.db_path)
