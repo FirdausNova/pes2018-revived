@@ -151,3 +151,45 @@ Verified target binary: **`PES2018.exe` (PC x64, Patch 1.05.00, Data Pack 4.00, 
   - `ch=1`: sub-channel `SYN|ACK` (`sub_141CD4F30`) with merged per-channel Middle Packet chunks (`sub_141CD4AB5`).
   - `ch=5`: CS member roster broadcast & client ACK (`sub_141C796B0` / `sub_141C85CE0`), opening `ch=14` & `ch=15` and reaching `CMD_SET_GAMERELAY_CHECK_RES error_code=NOERR`.
   - Post-`NOERR` match start probe (`ch=14`/`ch=15`) is tracked in `[OPEN-06]`.
+
+---
+
+## 7. PES LEAGUE Protocol (`PES2018.exe` Verified)
+
+PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from `COMPLG`) plus HTTP banner downloads via `PES_LEAGUE_BANNER` (`GET /pes18/banner?fname=pesLeagueMainBannerDL` / `pesLeagueMyCulbMainBannerDL`).
+
+### Menu & Listing Commands (Commit 1)
+- **`CMD_JOIN_PESLEAGUE_COMPE_MODE`** (req `sub_141952320` -> `pid`, `compe_mode`; resp `sub_141952CA0` -> standard `msgid`, `rqid`, `result`).
+- **`CMD_LEAVE_PESLEAGUE_COMPE_MODE`** (req `sub_14195E090` -> `pid`; resp `sub_14195E8E0` -> standard `msgid`, `rqid`, `result`).
+- **`CMD_GET_PESLEAGUE_MAINMENU_INFO`** (req `sub_1418FFE20` -> `pid`, `mode`; resp `sub_1419003C0`):
+  - `division` (str, constructor default `"NONE"`).
+  - `new_result` (str, constructor default `"NO"` @ `0x142556094`).
+- **`CMD_GET_PESLEAGUE_COMPE_LIST`** (req `sub_14190C140` -> `pid`, `mode`, `start_index`, `is_end`, `is_join_only`; resp `sub_14190D7B0` + item ctor `sub_14190C640`):
+  - Top-level: `mode` (str), `compe_list` (list of `packb(...)` items), `list_num` (int), `list_max` (int).
+  - Each `compe_list` item (`packb` dict): `compe_id` (int), `round_id` (int), `compe_name` (str), `type` (str), `start_date` (int), `end_date` (int), `entry_limit_division` (str), `entry_limit_division_min` (str), `entry_limit_division_max` (str), `is_end` (str), `banner_file_name` (str), `is_entry` (str), `compe_license` (str).
+- **Default Main Banner (`UtilDlImg`)**: `GET /pes18/banner?fname=pesLeagueMainBannerDL` (and `pesLeagueMyCulbMainBannerDL`) serves a lightweight generated valid PNG (`<= 256 KB`) from `pesleague_store.py` unless overridden by an uploaded asset in `comp_assets`.
+
+### Catalog, Details & Entry Commands (Commit 2)
+- **Verified Enums**:
+  - `compe_type` / `type` (`sub_1402BCAE0`, `sub_1418C8190`): `MATCHING` (0), `ON_COMPE` (1).
+  - `match_type` (`sub_1402BCB50`, `sub_1418C81A0`): `PES_LEAGUE_MATCH_1VS1` (0), `PES_LEAGUE_MATCH_1VS1_RANDOM` (1), `PES_LEAGUE_MATCH_3VS3` (2), `PES_LEAGUE_MATCH_3VS3_RANDOM` (3).
+  - `condition` (`sub_1402B5190`, `sub_1418C7D70`): `LIVEUPDATE` (0), `NORMAL` (1).
+  - `entry_limit_division_min`/`max` (`sub_1402B7470`, `sub_1418C7EE0`): `NONE`, `D12`..`D1`.
+- **`CMD_GET_PESLEAGUE_COMPE_INFO`** (req `sub_1419040E0` -> `pid`, `compe_id`, `round_id`; resp `sub_1419057B0`, consumer `sub_140E73B80`):
+  - `compe_data` (`packb`, ctor `sub_1419042F0`), `entry_compe` (`YES`/`NO`), `team_id` (int), `clan_info` (`packb`, ctor `sub_141903FB0`), `compe_regulation` (`packb`, ctor `sub_141904640` — `match_time`, `condition`, `ranking_match_num`, `trade_num`, `extra_time`, `pk`, `guest`, `is_equalization`, `is_3member_coop`), `eula_url` (str).
+- **`CMD_GET_PESLEAGUE_COMPE_OVERVIEW_INFO`** (req `sub_141915410`; resp `sub_141915DC0`): `overview_info` (str).
+- **`CMD_GET_PESLEAGUE_COMPE_PARTICIPATION_RIGHT`** (req `sub_14191D1B0`; resp `sub_14191DD70`, ctor `sub_14191D320`): `participation_right` (`packb` with `compe_id`, `round_id`, `compe_name`, `banner_file_name`, `compe_type`, `start_date`, `end_date`, `need_match_num`, `need_point`, `player_point`, `clan_name`, `clan_owner_pid`, `clan_owner_name`, `is_get`).
+- **`CMD_GET_PESLEAGUE_COMPE_TEAM_LIST`** (req `sub_141912030`; resp `sub_1419129D0`): `team_list` (int list, up to 800, populated from `team_data.GAME_TEAMS`), `team_list_num` (int).
+- **`CMD_JOIN_PESLEAGUE_COMPE`** (req `sub_14194A740` -> `pid`, `compe_id`, `round_id`, `team_id`; resp `sub_14194B0D0` -> `{}`).
+- **`CMD_LEAVE_PESLEAGUE_COMPE`** (req `sub_141957E50` -> `pid`; resp `sub_1419586A0` -> `{}`).
+
+### 1v1 Main Menu, Rankings, Results, Rewards & Ad File (Commit 3)
+- **Verified Enums & Schedule Math**:
+  - `rank_type` (`sub_1402BCC00`, `sub_1418C81B0`): `POINT` (0), `RATING` (1).
+  - Matching window check (`sub_140DF4BB0`): returns `4` (competition ended) if `compe_end_time <= now`, `3` if `match_end_date <= now`, or `1` (active matching window) when `(now - matching_first_date) % (matching_time + matching_interval) <= matching_time`.
+- **`CMD_GET_PESLEAGUE_1VS1_MAINMENU_INFO`** (req `sub_141946390`; resp `sub_141946DF0`, consumer `sub_140E86BC0`): `matching_first_date`, `matching_time`, `matching_interval`, `compe_end_time`, `team_id`, `team_name`, `point`, `win_count`, `lose_count`, `draw_count`, `match_num`, `regulation_match_num`, `rank_type`.
+- **`CMD_GET_PESLEAGUE_COMPE_RANKING`** (`sub_1419320E0`, `sub_140E7FD70`) & **`CMD_GET_PESLEAGUE_COMPE_RANKING_BYID`** (`sub_14193F350`, `sub_140E84930`): `rank_list` (`packb` items with `pid`, `entry_name`, `team_id`, `clan_owner_name` `packb`, `point`, `rank`, `win_count`, `draw_count`, `lose_count`, `match_num`, `get_score`, `lose_score`, `diff_score`, `recode_date`, `continuous_win`, `is_get_participation_right`, `is_mydata`), `rank_type`, `list_num`, `list_max`, `update_date`.
+- **`CMD_GET_PESLEAGUE_COMPE_RESULT_LIST`** (`sub_141928730`, `sub_140E7C710`): `result_list` (`packb` items), `result_list_num`.
+- **`CMD_GET_PESLEAGUE_COMPE_REWARD_INFO`** (`sub_141917A70`): `reward_info` (str).
+- **`CMD_GET_PESLEAGUE_COMPE_REWARD_LIST`** (`sub_141923E80`): `reward_list` (list of `packb`), `reward_list_num`.
+- **`CMD_GET_ONLINE_AD_FILE`** (`sub_141AB78B0`): `ad_banner_file_name`, `ad_signage_file_name`.

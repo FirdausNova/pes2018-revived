@@ -331,6 +331,8 @@ class Pes18HttpServer(AdminHttpHandlersMixin):
         fname = params.get("fname", "")
         raw = self.db.get_competition_asset_by_filename(fname)
         if raw is None:
+            raw = self.db.get_pesleague_default_banner(fname)
+        if raw is None:
             log.info("HTTP comp asset fname=%r -> 404 Not Found", fname)
             return 404, "text/plain", b"Banner Not Found"
         log.info("HTTP comp asset fname=%r -> 200 image/png (%d bytes)", fname, len(raw))

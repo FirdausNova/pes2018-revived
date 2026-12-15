@@ -259,9 +259,7 @@ class QuickMatchHandlersMixin:
             self.db.quickmatch_relay_checks.pop(old_rm.room_id, None)
             self.db.leave_room(pid)
 
-        is_compe_match = matching_type in ("COMPE", "MYCLUB_COMPE", "PES_LEAGUE")
-        compe_id = self.db.get_player_competition_id(pid) if (is_compe_match and pid > 0) else 0
-        queue_key = f"{matching_type}:{compe_id}" if compe_id > 0 else matching_type
+        compe_id, queue_key = self._resolve_matching_queue_key(matching_type, pid)
         queue = self.db.matching_queues.setdefault(queue_key, [])
         # Drop any queued entries whose session is no longer connected
         active_pids = {s.current_pid for s in self._active_sessions.values() if s.current_pid is not None}

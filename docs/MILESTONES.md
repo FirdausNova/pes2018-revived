@@ -10,8 +10,8 @@ Last updated: **2026-12-15**.
 - [x] Async TCP Gate/Account/Menu/Lobby server (`10000`), HTTP GateInfo/AuthSteam/Avatar/Rankings/Assets/Flow server (`80`), UDP STUN server (`3478`), and UDP GameRelay server (`15000`)
 - [x] Full login flow, dual same-PC `ACCOUNT -> MENU` FIFO handoff, player profile creation, SQLite persistence (`pes18_revived.db`), HTTP Avatars, News, LiveUpdate check, and SQLite Game Plan persistence (`CMD_SET_GAMEPLAN` / `CMD_GET_GAMEPLAN`)
 - [x] Web Admin Panel (`/admin`) for session logout, new account creation, account switching, Custom Cup Editor (CRUD + timer reset), and custom PNG Banner/Logo uploads
-- [x] Unit & end-to-end protocol test suite (`tests/` — 14 modular files, **41/41 passing**, including **195-route** smoke check, `CMD_GET_SERVER_ENV` schema/override tests, Online Competition & Playoff bracket tests, GameRelay Lltcp protocol tests & memory hygiene tests)
-- [x] Modular server architecture (Phase 1 & 2): `pes18_server/handlers/` package (gate, player, lobby, room, match, quickmatch, divisions, competition, competition_playoff, coop_rooms, coop_matching, results, session) + `models.py` + `room_store.py` + `match_store.py` + `division_store.py` + `competition_store/` package + `coop_store.py` + `team_data.py` + `admin_ui.py` + `admin_cup_ui.py` + `http_admin.py` + route-table `http_server.py` + helper-factored `tcp_server.py` + [docs/ARCHITECTURE.md](ARCHITECTURE.md)
+- [x] Unit & end-to-end protocol test suite (`tests/` — 15 modular files, **45/45 passing**, including **212-route** smoke check, `CMD_GET_SERVER_ENV` schema/override tests, Online Competition & Playoff bracket tests, PES LEAGUE 1v1 end-to-end & persistence tests, GameRelay Lltcp protocol tests & memory hygiene tests)
+- [x] Modular server architecture (Phase 1 & 2): `pes18_server/handlers/` package (gate, player, lobby, room, match, quickmatch, divisions, competition, competition_playoff, pesleague, pesleague_stats, coop_rooms, coop_matching, results, session) + `models.py` + `room_store.py` + `match_store.py` + `division_store.py` + `competition_store/` package + `pesleague_store/` package + `coop_store.py` + `team_data.py` + `admin_ui.py` + `admin_cup_ui.py` + `http_admin.py` + route-table `http_server.py` + helper-factored `tcp_server.py` + [docs/ARCHITECTURE.md](ARCHITECTURE.md)
 
 ---
 
@@ -56,12 +56,19 @@ Last updated: **2026-12-15**.
 
 ---
 
+## Milestone 6: PES LEAGUE Mode (`compe_mode = "PESLEAGUE"`) — DONE (Verified Live)
+- [x] All 16 IDA-verified `CMD_*_PESLEAGUE_*` commands + `CMD_GET_ONLINE_AD_FILE` split cleanly into `handlers/pesleague.py` & `handlers/pesleague_stats.py`
+- [x] Persistent SQLite `pesleague_store/` package (`schema.py`, `catalog.py`, `standings.py`) with seeded 1v1 competitions (`compe_id=101` Weekly Finals 1v1 & `compe_id=102` Season 1 Championship), dynamic PNG banner serving (`pesLeagueMainBannerDL` / `pesLeagueMyCulbMainBannerDL`), and all 478 official Data Pack 4.00 teams imported from `team_data.py`
+- [x] IDA-verified `1VS1_MAINMENU_INFO` matching schedule (`sub_140DF4BB0`), per-`(compe_id, round_id)` matchmaking queue isolation (`PES_LEAGUE`), Balanced Stats (`is_equalization='YES'`), and automatic Full Time verdict persistence (`points`, `W/D/L`, `match_num`, `goals_for/against`, `continuous_win`, live `RANKING` / `RANKING_BYID`) — **Verified Live** (full 2-player 90' match `1-0 NORMAL_END` -> `pts=3, 1/5` & `pts=0, 1/5` -> zero unhandled commands)
+
+---
+
 ## Upcoming Modes & Features Planned for Reverse Engineering (Roadmap)
 
 The following PES 2018 modes and server subsystems are queued for future reverse engineering in `PES2018.exe` (IDA Pro / REA):
 
-### 1. PES LEAGUE Mode (`compe_mode = "PESLEAGUE"`)
-- Reverse-engineer `PES LEAGUE` menu entry, seasonal competition listing, weekly/monthly finals qualification flow, `PES_LEAGUE_BANNER` asset loading, and PES League leaderboard commands.
+### 1. PES LEAGUE Mode (`compe_mode = "PESLEAGUE"`) — DONE (Verified Live)
+- Implemented full 1v1 PES LEAGUE flow (`pesleague_store/`, `handlers/pesleague.py`, `handlers/pesleague_stats.py`) with 16 `CMD_*_PESLEAGUE_*` commands + `CMD_GET_ONLINE_AD_FILE`, default PNG banner serving, per-competition matchmaking queue isolation, and persistent SQLite standings/rankings. Verified end-to-end in a live 2-player 90' match (`1-0 NORMAL_END`).
 
 ### 2. myClub Mode (Full Emulation)
 - **Onboarding & Economy**: First-time myClub setup, starter squad grant, GP & myClub Coins balances, daily login bonuses, inbox/present box (`CMD_*_MYCLUB_*`), and store/achievement rewards.

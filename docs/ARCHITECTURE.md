@@ -16,7 +16,7 @@ tcp_server.py ──► mio.py + crypto.py         http_server.py ──► admi
 msgpack_codec.py  (bytes ⇄ dict)
    │
    ▼
-handlers/__init__.py  CommandDispatcher.dispatch()   (msgid → handler via _routes, 195 routes)
+handlers/__init__.py  CommandDispatcher.dispatch()   (msgid → handler via _routes, 212 routes)
    │
    ▼
 handlers/<domain>.py  _cmd_*()  ──►  database.py / *_store.py (SQLite & in-memory stores)
@@ -65,20 +65,22 @@ Key ideas:
 
 | File | Mixin | Owns |
 |---|---|---|
-| `__init__.py` | `CommandDispatcher` | Composes all mixins, owns the `_routes` table (195 routes), `dispatch()`, `cleanup_session()` |
+| `__init__.py` | `CommandDispatcher` | Composes all mixins, owns the `_routes` table (212 routes), `dispatch()`, `cleanup_session()` |
 | `session.py` | — | `ClientSession` dataclass (per-connection state, bounded push queue) |
 | `gate.py` | `GateHandlersMixin` | Server list/version/time/env, URL list (`BANNER`, `LOGO`, `ADFILE`, rankings, etc.), challenge code, login + FIFO `ACCOUNT -> MENU` handoff, maintenance, news, DLC, store, heartbeat, log, disconnect, `_cmd_noop_ok` |
 | `player.py` | `PlayerHandlersMixin` | Player list/create/select, profile, avatar, language, GP achievements, match reject list, SQLite game plan save/load (`CMD_SET_GAMEPLAN` / `CMD_GET_GAMEPLAN`) |
 | `lobby.py` | `LobbyHandlersMixin` | Lobby list/info/join/leave, block list/join/leave |
 | `room.py` | `RoomHandlersMixin` | Room create/join/leave, WatchList serialization, room options (`CMD_SET_ROOM_OPTION`), text chat relay, push/broadcast helpers |
 | `match.py` | `MatchHandlersMixin` | Entry game, game members/team/phase, P2P notices, NTL endpoint exchange, `CMD_GET_GAME_TEAM_LIST`, player parameters |
-| `quickmatch.py` | `QuickMatchHandlersMixin` | Quick Match / `OC_RANK` / `COMPE` matching queues (`CMD_START_MATCHING`, `CMD_CANCEL_MATCHING`, `CMD_GET_GAMERELAY`) |
+| `quickmatch.py` | `QuickMatchHandlersMixin` | Quick Match / `OC_RANK` / `COMPE` / `PES_LEAGUE` matching queues (`CMD_START_MATCHING`, `CMD_CANCEL_MATCHING`, `CMD_GET_GAMERELAY`) |
 | `divisions.py` | `DivisionsHandlersMixin` | Online Divisions season info, point tables, season finish (`CMD_GET_DIVISION_*`, `CMD_FINISH_SEASON`) |
 | `competition.py` | `CompetitionHandlersMixin` | Online Competitions (`COMPLG` catalog, detail, join/leave, team registration, live player/matchlist watches, qualifier/team/goal/assist rankings) |
 | `competition_playoff.py` | `CompetitionPlayoffHandlersMixin` | Online Competition Knockout / Playoff bracket queries (`CMD_GET_COMPLG_TOURNAMENT`, `PLAYOFF_RESULTS`, `PLAYOFF_MATCH_NTL`, `PLAYOFF_PLAY_OK`, `COMMENDATION_DATA`) and `CMD_WATCH_COMPLG_*` server pushes |
+| `pesleague.py` | `PesLeagueHandlersMixin` | PES LEAGUE mode entry/exit, main menu info, competition catalog/details, overview, participation right, team list, join/leave |
+| `pesleague_stats.py` | `PesLeagueStatsHandlersMixin` | PES LEAGUE 1v1 menu state, rankings (`RANKING` / `RANKING_BYID`), results, rewards, ad file, queue-key resolution & verdict recording |
 | `coop_rooms.py` | `CoopRoomsHandlersMixin` | Online Co-op profiles, clan CRUD, and Co-op room lobby management |
 | `coop_matching.py` | `CoopMatchingHandlersMixin` | Online Co-op Casual Match group matching (`CMD_START_COOP_GROUP_MATCHING`), VS COM opponent assignment, and GameRelay check result handling |
-| `results.py` | `ResultsHandlersMixin` | Score/foul tracking, post-match verdict builder (`CMD_WATCH_GAMEADDPOINT`), Elo/Division/Competition standings updates, match history (`CMD_GET_GAMERESULTS`), analytics & abnormal-end telemetry |
+| `results.py` | `ResultsHandlersMixin` | Score/foul tracking, post-match verdict builder (`CMD_WATCH_GAMEADDPOINT`), Elo/Division/Competition/PES LEAGUE standings updates, match history (`CMD_GET_GAMERESULTS`), analytics & abnormal-end telemetry |
 
 ### Data layer
 
@@ -89,6 +91,7 @@ Key ideas:
 | `pes18_server/match_store.py` | `MatchStoreMixin`. `matches` table, Elo (`compute_elo`), atomic match recording & history queries |
 | `pes18_server/division_store.py` | `DivisionStoreMixin`. `division_seasons` table, promotion/relegation rules, and HTTP leaderboard queries |
 | `pes18_server/competition_store/` | `CompetitionStoreMixin` package (`constants.py`, `schema.py`, `catalog.py`, `assets.py`, `standings.py`, `playoff.py`). `competitions`, `comp_entries`, `comp_matches`, `comp_assets`, `comp_playoffs` tables; rolling `< 99:59` windows; Top-16 knockout bracket engine with BYE cascade; custom cup CRUD; extensionless asset filename migration; `NO_LICENSE` override for custom logos |
+| `pes18_server/pesleague_store/` | `PesLeagueStoreMixin` package (`schema.py`, `catalog.py`, `standings.py`). `pesleague_competitions`, `pesleague_entries`, `pesleague_profiles` tables; seeded 1v1 events; dynamic default PNG banner generation; points/W-D-L/goal-diff rankings |
 | `pes18_server/coop_store.py` | `CoopStoreMixin`. SQLite `coop_profiles` / `coop_clans` + in-memory Co-op rooms & Casual Match groups |
 | `pes18_server/room_store.py` | `RoomStoreMixin`. **In-memory** lobby membership, active rooms, NTL endpoints |
 
@@ -100,6 +103,7 @@ Key ideas:
 | Match history, Elo, streaks | SQLite (`match_store.py`) | Yes |
 | Online Division seasons & points | SQLite (`division_store.py`) | Yes |
 | Competition catalog, entries, match results, playoff brackets & custom PNG banners/logos | SQLite (`competition_store/`) | Yes |
+| PES LEAGUE competitions, entries, points, W/D/L & profiles | SQLite (`pesleague_store/`) | Yes |
 | Co-op player profiles & clans | SQLite (`coop_store.py`) | Yes |
 | Lobby membership, rooms, NTL endpoints, matchmaking queues, competition countdown windows, GameRelay peers | Memory (`room_store.py`, `competition_store/`, `coop_store.py`, `gamerelay_server.py`) | No |
 | Per-connection session | `ClientSession` | No |
@@ -194,9 +198,9 @@ docs: ...             documentation only        chore: ...        tooling, ignor
 | Level | What it covers | Where |
 |---|---|---|
 | Unit | Crypto, MessagePack, MIO framing, GameRelay Lltcp | `tests/test_crypto_codec.py`, `tests/test_gamerelay.py` |
-| Route smoke | Every registered route is callable, route count unchanged (195) | `tests/test_routes.py` |
+| Route smoke | Every registered route is callable, route count unchanged (212) | `tests/test_routes.py` |
 | Memory hygiene | Bounded MIO/push buffers, stalled HTTP connection reaping, CNG handle safety | `tests/test_memory_hygiene.py` |
-| Integration (in-process) | Real TCP/HTTP/UDP servers on temp ports and a temp database (37 tests total) | `tests/test_servers.py`, `tests/test_accounts.py`, `tests/test_lobby_room.py`, `tests/test_match.py`, `tests/test_quickmatch.py`, `tests/test_divisions.py`, `tests/test_competition.py`, `tests/test_coop.py` |
+| Integration (in-process) | Real TCP/HTTP/UDP servers on temp ports and a temp database (45 tests total) | `tests/test_servers.py`, `tests/test_accounts.py`, `tests/test_lobby_room.py`, `tests/test_match.py`, `tests/test_quickmatch.py`, `tests/test_divisions.py`, `tests/test_competition.py`, `tests/test_pesleague.py`, `tests/test_coop.py` |
 | Bot | Two simulated clients through a full lobby → room → entry flow | `tools/bot_opponent.py simulate` |
 | Live | Real `PES2018.exe` clients, full match / mode walkthrough | Manual, before tagging a release |
 

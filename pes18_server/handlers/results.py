@@ -42,10 +42,11 @@ class ResultsHandlersMixin:
             match_id = str(100000 + rm.room_id * 100 + rm.game_no)
             matching_type = str(getattr(rm, "matching_type", "") or "")
             is_division_match = bool(rm.is_quick_match and matching_type == "OC_RANK")
-            is_compe_match = bool(rm.is_quick_match and matching_type in ("COMPE", "MYCLUB_COMPE", "PES_LEAGUE"))
+            is_compe_match = bool(rm.is_quick_match and matching_type in ("COMPE", "MYCLUB_COMPE"))
+            is_pesleague_match = bool(rm.is_quick_match and matching_type == "PES_LEAGUE")
             match_category = (
                 "RANK_MATCH"
-                if (is_division_match or is_compe_match)
+                if (is_division_match or is_compe_match or is_pesleague_match)
                 else ("QUICK_MATCH" if rm.is_quick_match else "FREE_MATCH_1VS1")
             )
             home_team_id = int(rm.teams.get(home_pid, 0))
@@ -76,6 +77,10 @@ class ResultsHandlersMixin:
                     winner_side=winner_side,
                     home_team_id=home_team_id,
                     away_team_id=away_team_id,
+                )
+            if is_pesleague_match:
+                self._record_pesleague_outcome(
+                    home_pid=home_pid, away_pid=away_pid, home_goals=home_goals, away_goals=away_goals
                 )
             if is_division_match:
                 self._record_division_outcome(

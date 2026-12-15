@@ -15,7 +15,7 @@ from pes18_server.handlers import ClientSession
 class TestRoutes(ServerTestCase):
     async def test_dispatcher_routes_smoke(self) -> None:
         routes = self.dispatcher._routes
-        self.assertEqual(len(routes), 195)
+        self.assertEqual(len(routes), 212)
         for msgid, handler in routes.items():
             self.assertTrue(msgid.startswith("CMD_"), f"Unexpected route key: {msgid}")
             self.assertTrue(callable(handler), f"Handler for {msgid} is not callable")
@@ -66,6 +66,23 @@ class TestRoutes(ServerTestCase):
             "CMD_GET_COMPLG_MYRESULTS",
             "CMD_GET_COMPLG_TOURNAMENT",
             "CMD_GET_COMPLG_TEAMRANKING",
+            "CMD_JOIN_PESLEAGUE_COMPE_MODE",
+            "CMD_LEAVE_PESLEAGUE_COMPE_MODE",
+            "CMD_GET_PESLEAGUE_MAINMENU_INFO",
+            "CMD_GET_PESLEAGUE_COMPE_LIST",
+            "CMD_GET_PESLEAGUE_COMPE_INFO",
+            "CMD_GET_PESLEAGUE_COMPE_OVERVIEW_INFO",
+            "CMD_GET_PESLEAGUE_COMPE_PARTICIPATION_RIGHT",
+            "CMD_GET_PESLEAGUE_COMPE_TEAM_LIST",
+            "CMD_JOIN_PESLEAGUE_COMPE",
+            "CMD_LEAVE_PESLEAGUE_COMPE",
+            "CMD_GET_PESLEAGUE_1VS1_MAINMENU_INFO",
+            "CMD_GET_PESLEAGUE_COMPE_RANKING",
+            "CMD_GET_PESLEAGUE_COMPE_RANKING_BYID",
+            "CMD_GET_PESLEAGUE_COMPE_RESULT_LIST",
+            "CMD_GET_PESLEAGUE_COMPE_REWARD_INFO",
+            "CMD_GET_PESLEAGUE_COMPE_REWARD_LIST",
+            "CMD_GET_ONLINE_AD_FILE",
             "CMD_GET_COOP_MAINMENU_INFO",
             "CMD_GET_COOP_ROOMLIST",
             "CMD_CREATEJOIN_COOP_ROOM",

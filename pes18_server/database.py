@@ -12,6 +12,7 @@ from .coop_store import CoopStoreMixin
 from .division_store import DivisionStoreMixin
 from .match_store import MatchStoreMixin
 from .models import AccountRecord, MatchRecord, PlayerRecord, RoomRecord
+from .pesleague_store import PesLeagueStoreMixin
 from .room_store import RoomStoreMixin
 
 __all__ = ["AccountRecord", "MatchRecord", "PlayerRecord", "RoomRecord", "Database"]
@@ -35,12 +36,9 @@ class Database(
     DivisionStoreMixin,
     CoopStoreMixin,
     CompetitionStoreMixin,
+    PesLeagueStoreMixin,
 ):
-    """SQLite persistence for accounts & players (plus Room/Match/Division/Coop/Competition stores).
-
-    Note: When adding future domains (MyClub, competitions),
-    split SQLite repositories into dedicated modules (e.g. accounts.py, players.py).
-    """
+    """SQLite persistence for accounts, players, and mode domain stores."""
 
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
@@ -51,6 +49,7 @@ class Database(
         self._init_division_schema()
         self._init_coop_schema()
         self._init_competition_schema()
+        self._init_pesleague_schema()
         self._init_room_store()
 
     def _ensure_columns(self, table: str, columns: dict[str, str]) -> None:
