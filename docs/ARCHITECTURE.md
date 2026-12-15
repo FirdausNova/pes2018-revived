@@ -1,6 +1,6 @@
 # Architecture Guide — PES 2018 Revived
 
-A map of the codebase: what each module is for, how a request flows through the server, where new code should go, and the conventions that keep the project maintainable. Pair it with [docs/PROTOCOL.md](PROTOCOL.md) (wire protocol and `PES2018.exe` RE notes).
+A map of the codebase: what each module is for, how a request flows through the server, where new code should go, and the conventions that keep the project maintainable. Pair it with [docs/PROTOCOL.md](PROTOCOL.md) (wire protocol and `PES2018.exe` RE notes), [docs/CONTRIBUTING.md](CONTRIBUTING.md) (workflow, verification, releases), and [docs/MAINTAINABILITY.md](MAINTAINABILITY.md) (size thresholds, refactoring recipes, and automated size guard).
 
 ---
 
@@ -42,6 +42,7 @@ Key ideas:
 | `run_server.py` | Launcher. Builds `Database`, `CommandDispatcher`, and the TCP/HTTP/STUN/GameRelay servers, handles Ctrl+C |
 | `config.json` | Host, ports, version strings, lobby definitions |
 | `tools/bot_opponent.py` | Test client (`simulate` and `host` modes) for lobby/room verification without a second PC |
+| `tools/check_sizes.py` | Automated size audit ratchet against `tools/size_baseline.json` (`--strict`, `--update-baseline`) |
 
 ### Transport, protocol & web UI (no game rules)
 
@@ -140,7 +141,7 @@ run_server.py
 2. Add `def _cmd_xxx(self, session, req) -> dict` to the right mixin.
 3. Register it in `_routes` in `handlers/__init__.py`: `"CMD_XXX": self._cmd_xxx`.
 4. Add or extend a test (and update the baseline route count in `tests/test_routes.py`).
-5. Run `python -m compileall -q pes18_server run_server.py tests` and `python -m unittest discover -s tests -v`, then verify live if it touches room/match/competition UI flow.
+5. Run `python -m compileall -q pes18_server run_server.py tests tools`, `python -m unittest discover -s tests -v`, and `python tools\check_sizes.py --strict`, then verify live if it touches room/match/competition UI flow.
 6. Update `docs/PROTOCOL.md`, `docs/MILESTONES.md`, and `docs/ISSUES.md`.
 7. Commit with a focused message (`feat(<area>): ...` / `fix(<area>): ...`).
 
@@ -157,10 +158,10 @@ Never leave a command as an unregistered stub in production. Either implement it
 | Function | ≤ 50 lines | ~80 | Extract helpers (route/schema tables are exceptions) |
 | Mixin | One domain | — | If its docstring needs "and" twice, split it |
 
-Audit command:
+Audit command (see [docs/MAINTAINABILITY.md](MAINTAINABILITY.md) for full thresholds and refactor recipes):
 
 ```powershell
-Get-ChildItem pes18_server\*.py, pes18_server\handlers\*.py, tests\*.py | ForEach-Object { "{0,5} lines  {1}" -f (Get-Content $_.FullName).Count, $_.Name } | Sort-Object -Descending
+python tools\check_sizes.py --strict
 ```
 
 ---
@@ -199,8 +200,9 @@ docs: ...             documentation only        chore: ...        tooling, ignor
 Run:
 
 ```powershell
-python -m compileall -q pes18_server run_server.py tests
+python -m compileall -q pes18_server run_server.py tests tools
 python -m unittest discover -s tests -v
+python tools\check_sizes.py --strict
 python tools\bot_opponent.py simulate
 ```
 
