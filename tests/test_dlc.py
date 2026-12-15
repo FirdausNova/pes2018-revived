@@ -27,7 +27,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from tools.build_liveupdate_cpk import LIVEUPDATE_14_FILES, build_liveupdate_files
+from tools.build_liveupdate_cpk import (
+    LIVEUPDATE_14_FILES,
+    build_liveupdate_files,
+    validate_delta_payload,
+)
 
 
 class CpkAndDpFileListTests(unittest.TestCase):
@@ -71,22 +75,27 @@ class CpkAndDpFileListTests(unittest.TestCase):
     def test_liveupdate_builder_packages_14_root_files_and_version(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             src_cpk = Path(tmp) / "src_db.cpk"
+            ddir = Path(tmp) / "deltas"
+            ddir.mkdir()
+            (ddir / "Player.bin").write_bytes(b"P" * 192)
             write_cpk(
                 src_cpk,
                 {
-                    "common/etc/pesdb/Player.Bin": b"\x04\x10\x81WESYS_PLAYER",
                     "common/etc/pesdb/Team.bin": b"\x04\x10\x81WESYS_TEAM",
-                    "common/etc/pesdb/Tactics.bin": b"\x04\x10\x81WESYS_TACTICS",
                 },
             )
-            out_files = build_liveupdate_files(src_cpk, version_int=105, include_pesdb=True)
+            out_files = build_liveupdate_files(
+                src_cpk, version_int=105, delta_dir=ddir, include_pesdb=True
+            )
             self.assertEqual(out_files["common/etc/version/version_wu.bin"][:4], b"105\x00")
             self.assertEqual(len(out_files["common/etc/version/version_wu.bin"]), 30)
             for req_name in LIVEUPDATE_14_FILES:
                 self.assertIn(req_name, out_files)
                 self.assertGreater(len(out_files[req_name]), 0)
-            self.assertEqual(out_files["Player.bin"], b"\x04\x10\x81WESYS_PLAYER")
+            self.assertEqual(out_files["Player.bin"], b"P" * 192)
             self.assertEqual(out_files["common/etc/pesdb/Team.bin"], b"\x04\x10\x81WESYS_TEAM")
+            ok_big, _ = validate_delta_payload("Player.bin", b"X" * (192 * 9601))
+            self.assertFalse(ok_big)
 
 
 class DlcStoreAndHttpFlowTests(unittest.TestCase):

@@ -21,22 +21,27 @@ from pes18_server.cpk import build_dpfilelist, extract_cpk_files, read_cpk, writ
 from pes18_server.dlc_store import DlcStore
 
 # Exact 14 LiveUpdate root .bin files opened by LiveDataSetFlow (sub_141D1E290 @ 0x14264A0D0)
-LIVEUPDATE_14_FILES: tuple[str, ...] = (
-    "PlayerWeekly.bin",
-    "Tactics.bin",
-    "TacticsFormation.bin",
-    "PlayerAssignment.bin",
-    "Player.bin",
-    "PlayerAppearance.bin",
-    "PlayerAppearanceSpike.bin",
-    "PlayerDeleteList.bin",
-    "CoachAssignment.bin",
-    "Coach.bin",
-    "CoachDeleteList.bin",
-    "TeamWeekly.bin",
-    "TeamWeeklyDiffList.bin",
-    "PlayerLoan.bin",
+# Tuple: (filename, record_size from sub_141D1E130, max_records in v123 sub_141D21BB0:L391-431)
+LIVEUPDATE_14_SPECS: tuple[tuple[str, int, int], ...] = (
+    ("PlayerWeekly.bin", 12, 19200),
+    ("Tactics.bin", 12, 1200),
+    ("TacticsFormation.bin", 12, 39600),
+    ("PlayerAssignment.bin", 16, 19200),
+    ("Player.bin", 192, 9600),
+    ("PlayerAppearance.bin", 72, 9600),
+    ("PlayerAppearanceSpike.bin", 8, 9600),
+    ("PlayerDeleteList.bin", 4, 9600),
+    ("CoachAssignment.bin", 12, 600),
+    ("Coach.bin", 108, 600),
+    ("CoachDeleteList.bin", 4, 600),
+    ("TeamWeekly.bin", 8, 600),
+    ("TeamWeeklyDiffList.bin", 4, 600),
+    ("PlayerLoan.bin", 12, 9600),
 )
+LIVEUPDATE_14_FILES: tuple[str, ...] = tuple(spec[0] for spec in LIVEUPDATE_14_SPECS)
+LIVEUPDATE_LIMITS: dict[str, tuple[int, int]] = {
+    name: (rec_sz, max_rec) for name, rec_sz, max_rec in LIVEUPDATE_14_SPECS
+}
 
 # Source paths inside a standard PES 2018 / SmokePatch DB CPK (lowercase lookup)
 _SOURCE_MAPPING: dict[str, tuple[str, ...]] = {
@@ -67,38 +72,80 @@ def make_version_wu_bin(version_int: int) -> bytes:
     return raw.ljust(30, b"\x00")
 
 
+def _uncompressed_len(raw: bytes) -> int:
+    if len(raw) >= 16 and raw[3:8] == b"WESYS":
+        return int(struct.unpack_from("<I", raw, 12)[0])
+    return len(raw)
+
+
+def validate_delta_payload(fname: str, raw: bytes) -> tuple[bool, str]:
+    """Validate that a LiveUpdate root .bin fits PES 2018 v123 fixed array limits."""
+    rec_sz, max_rec = LIVEUPDATE_LIMITS[fname]
+    raw_len = _uncompressed_len(raw)
+    if raw_len == 0:
+        return True, "0 records"
+    if raw_len % rec_sz != 0:
+        return False, f"{fname}: raw size {raw_len} is not a multiple of record size {rec_sz}"
+    recs = raw_len // rec_sz
+    if recs > max_rec:
+        return (
+            False,
+            f"{fname}: {recs} records exceeds PES 2018 v123 cap of {max_rec} "
+            f"(LiveUpdate files must be deltas, not full pesdb tables)",
+        )
+    return True, f"{recs}/{max_rec} records"
+
+
 def build_liveupdate_files(
-    source_cpk: Path,
+    source_cpk: Path | None,
     version_int: int,
+    delta_dir: Path | None = None,
     include_pesdb: bool = False,
 ) -> dict[str, bytes]:
-    all_entries = read_cpk(source_cpk)
-    by_lower = {e.full_path.lower(): e.full_path for e in all_entries}
-
-    want: set[str] = set()
-    for candidates in _SOURCE_MAPPING.values():
-        for cand in candidates:
-            if cand in by_lower:
-                want.add(cand)
-                break
-    if include_pesdb:
-        for lp in by_lower:
-            if lp.startswith("common/etc/pesdb/") and "/bkp/" not in lp:
-                want.add(lp)
-
-    extracted = extract_cpk_files(source_cpk, want_lower=want)
-    ext_lower = {k.lower(): v for k, v in extracted.items()}
-
     out: dict[str, bytes] = {
         "common/etc/version/version_wu.bin": make_version_wu_bin(version_int),
     }
     empty_wesys = make_empty_wesys()
+
+    delta_map: dict[str, bytes] = {}
+    if delta_dir is not None and delta_dir.is_dir():
+        for p in delta_dir.iterdir():
+            if p.is_file():
+                delta_map[p.name.lower()] = p.read_bytes()
+
+    ext_lower: dict[str, bytes] = {}
+    extracted: dict[str, bytes] = {}
+    if source_cpk is not None:
+        all_entries = read_cpk(source_cpk)
+        by_lower = {e.full_path.lower(): e.full_path for e in all_entries}
+        want: set[str] = set()
+        if include_pesdb:
+            for lp in by_lower:
+                if lp.startswith("common/etc/pesdb/") and "/bkp/" not in lp:
+                    want.add(lp)
+        for candidates in _SOURCE_MAPPING.values():
+            for cand in candidates:
+                if cand in by_lower:
+                    want.add(cand)
+                    break
+        extracted = extract_cpk_files(source_cpk, want_lower=want)
+        ext_lower = {k.lower(): v for k, v in extracted.items()}
+
     for fname in LIVEUPDATE_14_FILES:
-        payload = None
-        for cand in _SOURCE_MAPPING.get(fname, (fname.lower(),)):
-            if cand in ext_lower and len(ext_lower[cand]) > 0:
-                payload = ext_lower[cand]
-                break
+        payload: bytes | None = delta_map.get(fname.lower())
+        if payload is not None:
+            ok, reason = validate_delta_payload(fname, payload)
+            if not ok:
+                raise ValueError(reason)
+        elif source_cpk is not None and not include_pesdb:
+            # Only pull from source CPK when it actually fits PES 2018 v123 delta limits
+            for cand in _SOURCE_MAPPING.get(fname, (fname.lower(),)):
+                cand_raw = ext_lower.get(cand)
+                if cand_raw:
+                    ok, _ = validate_delta_payload(fname, cand_raw)
+                    if ok:
+                        payload = cand_raw
+                    break
         out[fname] = payload if payload is not None else empty_wesys
 
     if include_pesdb:
@@ -109,9 +156,15 @@ def build_liveupdate_files(
 
 
 def _cmd_liveupdate(args: argparse.Namespace) -> int:
-    src = Path(args.source)
+    src = Path(args.source) if args.source else None
+    ddir = Path(args.delta_dir) if args.delta_dir else None
     out_path = Path(args.out)
-    files = build_liveupdate_files(src, args.version, include_pesdb=args.include_pesdb)
+    files = build_liveupdate_files(
+        src,
+        args.version,
+        delta_dir=ddir,
+        include_pesdb=args.include_pesdb,
+    )
     size = write_cpk(out_path, files)
     verified = read_cpk(out_path)
     print(f"Built LiveUpdate CPK: {out_path} ({size:,} bytes, {len(verified)} files, v{args.version})")
@@ -158,11 +211,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="PES 2018 LiveUpdate CPK & DpFileList.bin builder")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_lu = sub.add_parser("liveupdate", help="Build a LiveUpdate CPK (LIVE00000000) from a DB CPK")
-    p_lu.add_argument("--source", required=True, help="Source PES/SmokePatch DB CPK (e.g. smkdb_sy.cpk)")
+    p_lu = sub.add_parser("liveupdate", help="Build a LiveUpdate CPK (LIVE00000000) within v123 delta caps")
+    p_lu.add_argument("--source", default="", help="Optional source DB CPK (only used with --include-pesdb or small deltas)")
+    p_lu.add_argument("--delta-dir", default="", help="Optional folder containing LiveUpdate delta .bin files")
     p_lu.add_argument("--out", required=True, help="Output LiveUpdate CPK path")
     p_lu.add_argument("--version", type=int, default=100, help="Integer LiveUpdate version (e.g. 100)")
-    p_lu.add_argument("--include-pesdb", action="store_true", help="Also bundle common/etc/pesdb/*")
+    p_lu.add_argument("--include-pesdb", action="store_true", help="Also bundle common/etc/pesdb/* from --source")
     p_lu.add_argument("--register-dir", default="", help="Register built CPK in server dlc/ directory")
     p_lu.set_defaults(func=_cmd_liveupdate)
 
