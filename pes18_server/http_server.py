@@ -20,6 +20,7 @@ from .config import RESULT_OK, ServerConfig
 from .database import Database
 from .dlc_store import DlcStore, MAX_LIVEUPDATE_BYTES
 from .http_admin import AdminHttpHandlersMixin
+from .http_portal import PortalHttpHandlersMixin
 
 log = logging.getLogger("pes18.http")
 
@@ -28,7 +29,7 @@ MAX_HTTP_BODY = 256 * 1024
 HTTP_READ_TIMEOUT = 15.0
 
 
-class Pes18HttpServer(AdminHttpHandlersMixin):
+class Pes18HttpServer(AdminHttpHandlersMixin, PortalHttpHandlersMixin):
     def __init__(
         self,
         cfg: ServerConfig,
@@ -51,6 +52,8 @@ class Pes18HttpServer(AdminHttpHandlersMixin):
             "CMD_GET_RANKING_BYID_CLIENT": self._handle_ranking,
         }
         self._exact_routes = {
+            ("GET", "/"): self._handle_portal_page,
+            ("GET", "/downloads"): self._handle_portal_page,
             ("GET", "/admin"): self._handle_admin_page,
             ("GET", "/admin/"): self._handle_admin_page,
             ("POST", "/admin/logout"): self._handle_admin_logout,
@@ -139,6 +142,10 @@ class Pes18HttpServer(AdminHttpHandlersMixin):
                 await self._send_response(writer, 413, "text/plain", b"Payload too large")
                 return
 
+            if content_len == 0:
+                parsed_path = urllib.parse.urlsplit(target).path
+                if await self._try_stream_dlc(writer, method, parsed_path):
+                    return
             body = (
                 await asyncio.wait_for(reader.readexactly(content_len), timeout=HTTP_READ_TIMEOUT)
                 if content_len > 0
