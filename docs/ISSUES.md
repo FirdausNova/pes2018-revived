@@ -100,4 +100,4 @@ Active and resolved issues tracked during reverse engineering and live testing.
 
 ### [FIXED-21] `Rating: 0 or lower` in Competition Details & baked-in UCL emblem overlapping custom logo
 - **Cause**: `sub_140C45860` displays `"OFF"` only when `entry_limit_rating_min == 0` and `entry_limit_rating_max >= 9999` (`0x270F`); `sub_140DE44C0` + `sub_140C36EA0` load the UCL menu scene (`sub_140D11860`) with a static `UEFA CHAMPIONS LEAGUE` logo baked behind the custom logo slot whenever `compe_license == UEFA_CHAMPIONS_LEAGUE` or `compe_kind == UEFA_Champions_League`.
-- **Fix**: Set `entry_limit_rating_max = 9999`, automatically served `NO_LICENSE` + non-UCL `compe_kind` when a custom logo is uploaded, and updated `/admin` banner size guide to the measured `1000×100 px` (`10:1`) ratio. **Verified via Unit Tests (pending live retest).**
+- **Fix**: Set `entry_limit_rating_max = 9999`, automatically served `NO_LICENSE` + non-UCL `compe_kind` when a custom logo is uploaded, and updated `/admin` banner size guide to the measured `1000×100 px` (`10:1`) ratio. **Verified Live.**
