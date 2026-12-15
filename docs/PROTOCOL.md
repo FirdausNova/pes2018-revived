@@ -151,3 +151,20 @@ Verified target binary: **`PES2018.exe` (PC x64, Patch 1.05.00, Data Pack 4.00, 
   - `ch=1`: sub-channel `SYN|ACK` (`sub_141CD4F30`) with merged per-channel Middle Packet chunks (`sub_141CD4AB5`).
   - `ch=5`: CS member roster broadcast & client ACK (`sub_141C796B0` / `sub_141C85CE0`), opening `ch=14` & `ch=15` and reaching `CMD_SET_GAMERELAY_CHECK_RES error_code=NOERR`.
   - Post-`NOERR` match start probe (`ch=14`/`ch=15`) is tracked in `[OPEN-06]`.
+
+---
+
+## 7. PES LEAGUE Protocol (`PES2018.exe` Verified)
+
+PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from `COMPLG`) plus HTTP banner downloads via `PES_LEAGUE_BANNER` (`GET /pes18/banner?fname=pesLeagueMainBannerDL` / `pesLeagueMyCulbMainBannerDL`).
+
+### Menu & Listing Commands (Commit 1)
+- **`CMD_JOIN_PESLEAGUE_COMPE_MODE`** (req `sub_141952320` -> `pid`, `compe_mode`; resp `sub_141952CA0` -> standard `msgid`, `rqid`, `result`).
+- **`CMD_LEAVE_PESLEAGUE_COMPE_MODE`** (req `sub_14195E090` -> `pid`; resp `sub_14195E8E0` -> standard `msgid`, `rqid`, `result`).
+- **`CMD_GET_PESLEAGUE_MAINMENU_INFO`** (req `sub_1418FFE20` -> `pid`, `mode`; resp `sub_1419003C0`):
+  - `division` (str, constructor default `"NONE"`).
+  - `new_result` (str, constructor default `"NO"` @ `0x142556094`).
+- **`CMD_GET_PESLEAGUE_COMPE_LIST`** (req `sub_14190C140` -> `pid`, `mode`, `start_index`, `is_end`, `is_join_only`; resp `sub_14190D7B0` + item ctor `sub_14190C640`):
+  - Top-level: `mode` (str), `compe_list` (list of `packb(...)` items), `list_num` (int), `list_max` (int).
+  - Each `compe_list` item (`packb` dict): `compe_id` (int), `round_id` (int), `compe_name` (str), `type` (str), `start_date` (int), `end_date` (int), `entry_limit_division` (str), `entry_limit_division_min` (str), `entry_limit_division_max` (str), `is_end` (str), `banner_file_name` (str), `is_entry` (str), `compe_license` (str).
+- **Default Main Banner (`UtilDlImg`)**: `GET /pes18/banner?fname=pesLeagueMainBannerDL` (and `pesLeagueMyCulbMainBannerDL`) serves a lightweight generated valid PNG (`<= 256 KB`) from `pesleague_store.py` unless overridden by an uploaded asset in `comp_assets`.

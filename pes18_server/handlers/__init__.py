@@ -44,6 +44,7 @@ from .divisions import DivisionHandlersMixin
 from .gate import GateHandlersMixin
 from .lobby import LobbyHandlersMixin
 from .match import MatchHandlersMixin
+from .pesleague import PesLeagueHandlersMixin
 from .player import PlayerHandlersMixin
 from .quickmatch import QuickMatchHandlersMixin
 from .results import ResultsHandlersMixin
@@ -67,6 +68,7 @@ class CommandDispatcher(
     CoopMatchingHandlersMixin,
     CompetitionHandlersMixin,
     CompetitionPlayoffHandlersMixin,
+    PesLeagueHandlersMixin,
     ResultsHandlersMixin,
 ):
     def __init__(self, cfg: ServerConfig, db: Database) -> None:
@@ -192,12 +194,7 @@ class CommandDispatcher(
             "CMD_GET_COMPLG_PLAYOFF_MATCH_NTL": self._cmd_get_complg_playoff_match_ntl,
             "CMD_GET_COMPLG_PLAYOFF_PLAY_OK": self._cmd_get_complg_playoff_play_ok,
             "CMD_ABSTAIN_COMPLG": self._cmd_abstain_complg,
-            "CMD_WATCH_COMPLG_ABORT": self._cmd_noop_ok,
-            "CMD_WATCH_COMPLG_END": self._cmd_noop_ok,
-            "CMD_WATCH_COMPLG_END_MATCH": self._cmd_noop_ok,
-            "CMD_WATCH_COMPLG_END_PRE": self._cmd_noop_ok,
-            "CMD_WATCH_COMPLG_MATCH_START": self._cmd_noop_ok,
-            "CMD_WATCH_COMPLG_MATCH_START_TIME": self._cmd_noop_ok,
+            **self._extra_routes(),
             "CMD_GET_COOP_MAINMENU_INFO": self._cmd_get_coop_mainmenu_info,
             "CMD_GET_COOP_PROFILE": self._cmd_get_coop_profile,
             "CMD_GET_COOP_REJECT_LIST": self._cmd_get_coop_reject_list,
@@ -271,6 +268,17 @@ class CommandDispatcher(
             "CMD_GET_STORE_TRANSACTION_STATE": self._cmd_get_store_transaction_state,
             "CMD_GET_GAMERELAY_QUALITYCHECKLIST": self._cmd_get_gamerelay_qualitychecklist,
             "CMD_DISCONNECT": self._cmd_disconnect,
+        }
+
+    def _extra_routes(self) -> dict[str, Any]:
+        return {
+            "CMD_WATCH_COMPLG_ABORT": self._cmd_noop_ok,
+            "CMD_WATCH_COMPLG_END": self._cmd_noop_ok,
+            "CMD_WATCH_COMPLG_END_MATCH": self._cmd_noop_ok,
+            "CMD_WATCH_COMPLG_END_PRE": self._cmd_noop_ok,
+            "CMD_WATCH_COMPLG_MATCH_START": self._cmd_noop_ok,
+            "CMD_WATCH_COMPLG_MATCH_START_TIME": self._cmd_noop_ok,
+            **self._pesleague_routes(),
         }
 
     def dispatch(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
