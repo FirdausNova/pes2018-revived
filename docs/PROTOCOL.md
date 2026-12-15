@@ -193,3 +193,27 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
 - **`CMD_GET_PESLEAGUE_COMPE_REWARD_INFO`** (`sub_141917A70`): `reward_info` (str).
 - **`CMD_GET_PESLEAGUE_COMPE_REWARD_LIST`** (`sub_141923E80`): `reward_list` (list of `packb`), `reward_list_num`.
 - **`CMD_GET_ONLINE_AD_FILE`** (`sub_141AB78B0`): `ad_banner_file_name`, `ad_signage_file_name`.
+
+---
+
+## 8. LiveUpdate & CRIWARE CPK / `DpFileList.bin` Protocol (`PES2018.exe` Verified)
+
+- **HTTP Flow (`CMD_GET_DLC_FILELIST` -> `/flow`)**:
+  - Request builder `sub_141A1A220`, JSON response parser `sub_141A1B1C0`:
+    - `msgid`, `rqid`, `result`, `dlcfile_list_count`, `dlcfile_list[]` (`name`, `size`, `url`, `hash`, `dlc_version`, `required_program_version`).
+  - `file_type` enum (`sub_1402C2450`): `LIVEDATA`, `TORRENT`, `CPK` — on PC only `LIVEDATA` is queried by `LiveDataSetFlow.cpp` (`sub_141D21BB0`).
+- **Integrity Verification (`LiveDataSetFlow.cpp` `sub_141D21BB0` case 5)**:
+  - **No RSA / asymmetric signature check**. If `len(hash) == 32`, client verifies lowercase hex **MD5**; otherwise lowercase hex **SHA-256** (`sub_141E288E0` / `sub_1411EF270` / `sub_141E288D0`).
+  - Version comparison (`case 3`): compares `atoi(dlc_version)` against local `common/etc/version/version_wu.bin` parsed by `sub_141257890` + `sub_141257600` (dot-free integer string e.g. `"100"` yields `100` in both `atoi` and `sub_141257600`).
+  - Payload downloaded via `TaskLivedataDownload` (`sub_141E22F90`) is a **raw unencrypted CRIWARE CPK**; the game itself encrypts and saves it to SaveData slot `26` (`C:\ProgramData\KONAMI\PRO EVOLUTION SOCCER 2018\save\LIVE00000000` on Windows PC) via `sub_1411AEC00` case 6.
+  - **Auto-login vs Mode Entry Behavior (`sub_141D21BB0`)**: on startup auto-login (`a1+160 == 1`, line 360), `LiveDataSetFlow` downloads/saves `LIVE00000000` silently in the background without showing the apply dialog; when entering Online modes or **Extras → Apply Live Update**, it checks `/flow` (0 download when `local >= server`) and shows `LiveDataSetDialog` (`"Live Update in progress"`, minimum `1000 ms` at line 474) while loading cached deltas into memory.
+  - **Architectural Split (RAM vs Disk)**: because `LIVE00000000` is loaded entirely into RAM (`sub_1411AF440` + `sub_14000584C`) and encrypted per save, only small delta CPKs (≤ 32 MB) belong in LiveUpdate; large visual/license packs (emblems, minifaces, kits, faces, stadiums) are streamed from disk via `download/` + `DpFileList.bin` (syncable with `tools/install_patch.py`).
+- **Global CRIWARE Binder Priority Hierarchy (`*(qword_142EFB0C0 + 384)` via `sub_1401DBE20`)**:
+  - `data/dt*.cpk` (`sub_141255020`) → priority `0` / `2` (`criFsBinder_SetPriority` `sub_140002BBC`).
+  - `download/DpFileList.bin` (`sub_141254AA0`, `3080` bytes = 8-byte header `<II` version/count + 64 × 48-byte slots `<II 36s I`) → priority **`4`**.
+  - `LIVE00000000` (`sub_1411AEC00` case 12–13, loaded into RAM via `sub_1411AF440` + `sub_14000584C` and bound via `sub_140001868`) → priority **`100`** (highest), auto-mounted on boot (`case 0 -> 8 -> 12 -> 13`).
+  - **CRIWARE `Sorted=1` TOC binary search order** (verified on official `dt80_400E_x64.cpk`): entries MUST be sorted by **uppercase full path** (`full_path.upper()`, e.g. `Coach.bin < common/etc/version/version_wu.bin < Player.bin`), otherwise `criFsBinder_Find` (`sub_140001BC0`) misses `version_wu.bin` and forces repeated LiveUpdate re-downloads.
+- **14 Hot-Reloaded LiveUpdate Root Files (`sub_141D1E290` @ `0x14264A0D0`, `cpk_dat/` stripped by `sub_1412541A0`)**:
+  - Must be **delta** overlays within `LiveDataSetFlow` (`sub_141D21BB0` lines 391–431) fixed `v123` array caps (record sizes from `sub_141D1E130`):
+    - `PlayerWeekly.bin` (`12 B`, max `19200`), `Tactics.bin` (`12 B`, max `1200`), `TacticsFormation.bin` (`12 B`, max `39600`), `PlayerAssignment.bin` (`16 B`, max `19200`), `Player.bin` (`192 B`, max `9600`), `PlayerAppearance.bin` (`72 B`, max `9600`), `PlayerAppearanceSpike.bin` (`8 B`), `PlayerDeleteList.bin` (`4 B`, max `9600`), `CoachAssignment.bin` (`12 B`, max `600`), `Coach.bin` (`108 B`, max `600`), `CoachDeleteList.bin` (`4 B`, max `600`), `TeamWeekly.bin` (`8 B`, max `600`), `TeamWeeklyDiffList.bin` (`4 B`, max `600`), `PlayerLoan.bin` (`12 B`, max `9600`) — plus `common/etc/version/version_wu.bin`.
+  - Copying full 16,000+ record base tables into `Player.bin` / `PlayerAppearance.bin` overflows `v123` and hangs `Apply Live Update`.

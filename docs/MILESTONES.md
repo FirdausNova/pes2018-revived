@@ -1,6 +1,6 @@
 # PES 2018 Revived — Milestones & Roadmap
 
-Last updated: **2026-12-15**.
+Last updated: **2026-12-16**.
 
 ---
 
@@ -10,7 +10,7 @@ Last updated: **2026-12-15**.
 - [x] Async TCP Gate/Account/Menu/Lobby server (`10000`), HTTP GateInfo/AuthSteam/Avatar/Rankings/Assets/Flow server (`80`), UDP STUN server (`3478`), and UDP GameRelay server (`15000`)
 - [x] Full login flow, dual same-PC `ACCOUNT -> MENU` FIFO handoff, player profile creation, SQLite persistence (`pes18_revived.db`), HTTP Avatars, News, LiveUpdate check, and SQLite Game Plan persistence (`CMD_SET_GAMEPLAN` / `CMD_GET_GAMEPLAN`)
 - [x] Web Admin Panel (`/admin`) for session logout, new account creation, account switching, Custom Cup Editor (CRUD + timer reset), and custom PNG Banner/Logo uploads
-- [x] Unit & end-to-end protocol test suite (`tests/` — 15 modular files, **45/45 passing**, including **212-route** smoke check, `CMD_GET_SERVER_ENV` schema/override tests, Online Competition & Playoff bracket tests, PES LEAGUE 1v1 end-to-end & persistence tests, GameRelay Lltcp protocol tests & memory hygiene tests)
+- [x] Unit & end-to-end protocol test suite (`tests/` — 16 modular files, **51/51 passing**, including **212-route** smoke check, `CMD_GET_SERVER_ENV` schema/override tests, Online Competition & Playoff bracket tests, PES LEAGUE 1v1 end-to-end & persistence tests, CRIWARE CPK / LiveUpdate / `install_patch` tests, GameRelay Lltcp protocol tests & memory hygiene tests)
 - [x] Modular server architecture (Phase 1 & 2): `pes18_server/handlers/` package (gate, player, lobby, room, match, quickmatch, divisions, competition, competition_playoff, pesleague, pesleague_stats, coop_rooms, coop_matching, results, session) + `models.py` + `room_store.py` + `match_store.py` + `division_store.py` + `competition_store/` package + `pesleague_store/` package + `coop_store.py` + `team_data.py` + `admin_ui.py` + `admin_cup_ui.py` + `http_admin.py` + route-table `http_server.py` + helper-factored `tcp_server.py` + [docs/ARCHITECTURE.md](ARCHITECTURE.md)
 
 ---
@@ -63,6 +63,15 @@ Last updated: **2026-12-15**.
 
 ---
 
+## Milestone 7: LiveUpdate CPK Hosting, CRIWARE CPK Codec & License Patch Tooling — DONE (Verified Live)
+- [x] IDA Pro reverse engineering of `CMD_GET_DLC_FILELIST` (`sub_141A1B1C0`), `LiveDataSetFlow.cpp` (`sub_141D21BB0`, MD5/SHA-256 verification with **no RSA signature**), SaveData slot `26` (`C:\ProgramData\KONAMI\PRO EVOLUTION SOCCER 2018\save\LIVE00000000` via `sub_1411AEC00`), global CRIWARE binder priority hierarchy (`dt*.cpk` = `0/2`, `DpFileList.bin` = `4`, `LIVE00000000` = `100`), `version_wu.bin` parser (`sub_141257890` / `sub_141257600`), `v123` 14-array delta record caps (`sub_141D1E130`), and CRIWARE `Sorted=1` TOC binary search order (`full_path.upper()`, verified against `dt80_400E_x64.cpk`)
+- [x] Pure-Python CRIWARE CPK v7.14 reader/writer and `3,080`-byte `DpFileList.bin` codec (`pes18_server/cpk.py`)
+- [x] Server-side LiveUpdate hosting (`pes18_server/dlc_store.py`, `/pes18/flow`, `GET/HEAD /dlc/<file>`, dynamic `livedata_version` in `CMD_GET_SVRVERSION`, and `/admin` upload/toggle/delete panel)
+- [x] CLI LiveUpdate builder (`tools/build_liveupdate_cpk.py`, enforcing all 14 `v123` delta limits) & universal license/DLC patch installer and HTTP sync tool (`tools/install_patch.py`: `install --from-dir/--from-server/--hardlink`, `make-manifest`, `uninstall`)
+- [x] **Verified Live**: `LIVE00000000.cpk` (`v102`) downloaded once on startup, verified & saved to `LIVE00000000`, applied cleanly on Online Lobby entry with zero re-downloads across logins/menus, alongside synced full-license `download/` + `DpFileList.bin` packs on P1 & P2 without modifying `PES2018.exe`
+
+---
+
 ## Upcoming Modes & Features Planned for Reverse Engineering (Roadmap)
 
 The following PES 2018 modes and server subsystems are queued for future reverse engineering in `PES2018.exe` (IDA Pro / REA):
@@ -85,11 +94,16 @@ The following PES 2018 modes and server subsystems are queued for future reverse
 ### 5. Online Competition Knockout / Playoff Bracket Engine — DONE (Verified Live)
 - Implemented full SQLite-backed Top-16 knockout bracket engine (`comp_playoffs`), IDA-verified `CMD_GET_COMPLG_TOURNAMENT` / `PLAYOFF_MATCH_NTL` / `PLAYOFF_PLAY_OK` / `PLAYOFF_RESULTS` / `COMMENDATION_DATA` + `CMD_WATCH_COMPLG_*` pushes, Champion/Runner-Up GP rewards, and `[Test Only]` `/admin/cup/playoff` trigger/reset controls. Verified end-to-end in live 2-player Playoff Final (`0-2 NORMAL_END` -> `COMMENDATION_DATA`).
 
-### 6. LiveUpdate & DLC File Hosting (`/flow` `CMD_GET_DLC_FILELIST`)
-- Reverse-engineer `CMD_GET_DLC_FILELIST` manifest fields (`sub_141A1B1C0`) and client CPK download/verification flow so the server can host custom LiveUpdate squad files synced across all players.
+### 6. LiveUpdate & DLC File Hosting (`/flow` `CMD_GET_DLC_FILELIST`) — DONE (Verified Live)
+- Reverse-engineered `CMD_GET_DLC_FILELIST` (`sub_141A1B1C0`), `LiveDataSetFlow.cpp` (`sub_141D21BB0`), global CRIWARE binder priority `100` (`sub_1411AEC00`), `v123` delta limits, and `Sorted=1` `full_path.upper()` TOC order. Implemented `dlc_store.py`, `cpk.py`, `/admin` LiveUpdate controls, `tools/build_liveupdate_cpk.py`, and `tools/install_patch.py` — **Verified Live (`v102`)**.
 
 ### 7. Server Environment & Timeout Configuration (`[FIXED-22]`, was `[OPEN-03]`) — DONE
 - Reverse-engineered all 23 fields of `CMD_GET_SERVER_ENV` (`sub_141B0F0E0`, `sub_140FAD630`, `sub_141C6CDE0`, `sub_141DB1B60`) and added configurable `server_env` match timeout settings (`match_client_timeout_load_timeout=300s`, etc.) in `config.json` & `pes18_server/config.py`.
 
 ### 8. Cross-Platform Crypto Backend (Linux / macOS / CI)
 - Add a pure-Python or optional `cryptography` AES-256-CBC fallback in `pes18_server/crypto.py` alongside Windows CNG `bcrypt.dll` so the server and full test suite run natively on Linux VPS hosts and GitHub Actions CI.
+
+### 9. Web User Portal & Optional License Patch Download Page (`[OPEN-07]`, Planned)
+- Build a public player-facing web portal (e.g., `GET /` or `GET /downloads`, separate from `/admin`) where connecting players can:
+  - View server status, active online players, `hosts` setup snippet, and active LiveUpdate version (`LIVE00000000`).
+  - Access an **Additional License Patch Download** section hosting optional full-license CPK packs (database, club/league names, emblems, kits) served from the host's local gitignored `dlc/` directory via `patch_manifest.json` + chunked HTTP streaming (for large CPKs) alongside one-click `tools/install_patch.py --from-server` sync instructions and `DpFileList.bin` backup/restore guidance.

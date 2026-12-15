@@ -18,6 +18,7 @@ from typing import Any
 
 from .config import RESULT_OK, ServerConfig
 from .database import Database
+from .dlc_store import DlcStore, MAX_LIVEUPDATE_BYTES
 from .http_admin import AdminHttpHandlersMixin
 
 log = logging.getLogger("pes18.http")
@@ -28,10 +29,17 @@ HTTP_READ_TIMEOUT = 15.0
 
 
 class Pes18HttpServer(AdminHttpHandlersMixin):
-    def __init__(self, cfg: ServerConfig, db: Database, tcp_server: Any | None = None) -> None:
+    def __init__(
+        self,
+        cfg: ServerConfig,
+        db: Database,
+        tcp_server: Any | None = None,
+        dlc_store: DlcStore | None = None,
+    ) -> None:
         self.cfg = cfg
         self.db = db
         self.tcp_server = tcp_server
+        self.dlc_store = dlc_store or DlcStore(cfg.dlc_dir)
         self._server: asyncio.AbstractServer | None = None
         self._msgid_routes = {
             "CMD_AUTH_STEAM": self._handle_auth_steam,
@@ -54,6 +62,8 @@ class Pes18HttpServer(AdminHttpHandlersMixin):
             ("POST", "/admin/cup/delete"): self._handle_admin_cup_delete,
             ("POST", "/admin/cup/reset_timer"): self._handle_admin_cup_reset_timer,
             ("POST", "/admin/cup/playoff"): self._handle_admin_cup_playoff,
+            ("POST", "/admin/dlc/toggle"): self._handle_admin_dlc_toggle,
+            ("POST", "/admin/dlc/delete"): self._handle_admin_dlc_delete,
             ("GET", "/health"): self._handle_health,
         }
         self._suffix_routes = (
@@ -124,7 +134,8 @@ class Pes18HttpServer(AdminHttpHandlersMixin):
                     headers[k.strip().lower()] = v.strip()
 
             content_len = int(headers.get("content-length", "0") or "0")
-            if content_len < 0 or content_len > MAX_HTTP_BODY:
+            max_body = MAX_LIVEUPDATE_BYTES if target.startswith("/admin/dlc/upload") else MAX_HTTP_BODY
+            if content_len < 0 or content_len > max_body:
                 await self._send_response(writer, 413, "text/plain", b"Payload too large")
                 return
 
@@ -158,6 +169,11 @@ class Pes18HttpServer(AdminHttpHandlersMixin):
         if method == "POST" and path == "/admin/upload_banner":
             log.info("HTTP POST /admin/upload_banner params=%s bytes=%d", params, len(body))
             return self._handle_admin_upload_banner(params, body)
+        if method == "POST" and path == "/admin/dlc/upload":
+            log.info("HTTP POST /admin/dlc/upload params=%s bytes=%d", params, len(body))
+            return self._handle_admin_dlc_upload(params, body)
+        if method in ("GET", "HEAD") and path.startswith("/dlc/"):
+            return self._handle_dlc_download(path[len("/dlc/") :], head_only=(method == "HEAD"))
 
         if body:
             try:
@@ -227,16 +243,25 @@ class Pes18HttpServer(AdminHttpHandlersMixin):
         return 200, "application/json", json.dumps(resp).encode("utf-8")
 
     def _handle_flow(self, params: dict[str, str]) -> tuple[int, str, bytes]:
-        # Verified in sub_141A1B1C0: HTTP POST /flow -> JSON
+        # Verified in sub_141A1B1C0 + sub_141D21BB0: HTTP POST /flow -> JSON
         rqid = int(params.get("rqid", "0") or "0")
-        resp = {
-            "msgid": "CMD_GET_DLC_FILELIST",
-            "rqid": rqid,
-            "result": RESULT_OK,
-            "dlcfile_list_count": 0,
-            "dlcfile_list": [],
-        }
+        file_type = params.get("file_type", "LIVEDATA")
+        base_url = f"http://{self.cfg.public_host}:{self.cfg.http_port}"
+        resp = self.dlc_store.build_filelist_response(rqid, base_url, file_type=file_type)
+        log.info(
+            "HTTP /flow CMD_GET_DLC_FILELIST type=%s count=%d",
+            file_type,
+            resp["dlcfile_list_count"],
+        )
         return 200, "application/json", json.dumps(resp).encode("utf-8")
+
+    def _handle_dlc_download(self, filename: str, head_only: bool = False) -> tuple[int, str, bytes]:
+        data = self.dlc_store.read_dlc_file(filename)
+        if data is None:
+            log.info("HTTP /dlc/%s -> 404 Not Found", filename)
+            return 404, "text/plain", b"DLC File Not Found"
+        log.info("HTTP /dlc/%s -> 200 (%d bytes)", filename, len(data))
+        return 200, "application/octet-stream", (b"" if head_only else data)
 
     @staticmethod
     def _format_ranking_entry(rank_no: int, p: Any, is_division: bool) -> dict[str, Any]:

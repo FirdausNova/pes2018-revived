@@ -11,6 +11,7 @@ from pathlib import Path
 
 from pes18_server.config import BUILD_ID, ServerConfig
 from pes18_server.database import Database
+from pes18_server.dlc_store import DlcStore
 from pes18_server.gamerelay_server import Pes18GameRelayServer
 from pes18_server.handlers import CommandDispatcher
 from pes18_server.http_server import Pes18HttpServer
@@ -20,9 +21,10 @@ from pes18_server.tcp_server import Pes18TcpServer
 
 async def serve(cfg: ServerConfig) -> None:
     db = Database(cfg.db_path)
-    dispatcher = CommandDispatcher(cfg, db)
+    dlc_store = DlcStore(cfg.dlc_dir)
+    dispatcher = CommandDispatcher(cfg, db, dlc_store=dlc_store)
     tcp_srv = Pes18TcpServer(cfg, dispatcher)
-    http_srv = Pes18HttpServer(cfg, db, tcp_server=tcp_srv)
+    http_srv = Pes18HttpServer(cfg, db, tcp_server=tcp_srv, dlc_store=dlc_store)
     stun_srv = Pes18StunServer(cfg)
     relay_srv = Pes18GameRelayServer(cfg)
 

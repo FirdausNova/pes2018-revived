@@ -5,12 +5,14 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 
-# Local runtime state & databases
+# Local runtime state, databases, and DLC/CPK assets
 *.db
 *.db-journal
 *.db-wal
 *.db-shm
 *.log
+*.cpk
+dlc/
 
 # External reference clones
 _ref/

@@ -42,6 +42,8 @@ Key ideas:
 | `run_server.py` | Launcher. Builds `Database`, `CommandDispatcher`, and the TCP/HTTP/STUN/GameRelay servers, handles Ctrl+C |
 | `config.json` | Host, ports, version strings, lobby definitions |
 | `tools/bot_opponent.py` | Test client (`simulate` and `host` modes) for lobby/room verification without a second PC |
+| `tools/build_liveupdate_cpk.py` | CLI builder for PES 2018 LiveUpdate CPKs (`LIVE00000000`, 14 root `.bin` + `version_wu.bin`) and 3,080-byte `DpFileList.bin` |
+| `tools/install_patch.py` | Universal license/DLC CPK installer & HTTP sync tool (`install`, `make-manifest`, `uninstall`) with automatic `DpFileList.bin` backup |
 | `tools/check_sizes.py` | Automated size audit ratchet against `tools/size_baseline.json` (`--strict`, `--update-baseline`) |
 
 ### Transport, protocol & web UI (no game rules)
@@ -49,8 +51,10 @@ Key ideas:
 | File | Responsibility |
 |---|---|
 | `pes18_server/tcp_server.py` | Asyncio TCP gate server (port 10000). Connection loop, frame assembly, dispatch, push delivery |
-| `pes18_server/http_server.py` | Asyncio HTTP server: `GateInfo.php`, `CMD_AUTH_STEAM`, `/avatar`, `/flow`, `/division_rank*`, `/rank*`, `/banner`, `/logo`, `/adfile`, `/info/`, `/health` |
-| `pes18_server/http_admin.py` | `AdminHttpHandlersMixin`: `/admin` routes for session management, custom cup CRUD, banner/logo upload, and `[Test Only]` Playoff start/reset |
+| `pes18_server/http_server.py` | Asyncio HTTP server: `GateInfo.php`, `CMD_AUTH_STEAM`, `/avatar`, `/flow` (`CMD_GET_DLC_FILELIST`), `/dlc/<file>`, `/division_rank*`, `/rank*`, `/banner`, `/logo`, `/adfile`, `/info/`, `/health` |
+| `pes18_server/dlc_store.py` | LiveUpdate CPK hosting store (`dlc/liveupdate.json`, MD5/SHA-256 verification, version advertising) |
+| `pes18_server/cpk.py` | Pure-Python CRIWARE CPK v7.14 reader/writer (`@UTF`, `TOC `, `ETOC`) and 3,080-byte `DpFileList.bin` codec |
+| `pes18_server/http_admin.py` | `AdminHttpHandlersMixin`: `/admin` routes for session management, LiveUpdate CPK upload/toggle/delete, custom cup CRUD, banner/logo upload, and `[Test Only]` Playoff start/reset |
 | `pes18_server/admin_ui.py` | HTML page layout, styles, Custom Cup Editor form & JS for `/admin` |
 | `pes18_server/admin_cup_ui.py` | Row renderers for `/admin` accounts, cup table, PNG asset uploaders, and `[Test Only]` Playoff controls |
 | `pes18_server/stun_server.py` | RFC 5389 UDP STUN binding responses (port 3478) |

@@ -15,6 +15,12 @@ Active and resolved issues tracked during reverse engineering and live testing.
   - Reverse-engineer why clients remain on `"Checking Connection Status."` after opening `ch=14` & `ch=15` (check whether `PES2018.exe` expects an initial `Msp` / RTT / peer-ready probe on `ch=14`/`ch=15` or server-side `CMD_WATCH_GAMERELAY_CHECK_RES` trigger for 2vCOM / 3vCOM / 3v3).
   - End-to-end gameplay testing across 2–6 clients (paused for now due to lack of multi-client testers).
 
+### [OPEN-07] Web User Portal & Optional License Patch Download Page (Planned)
+- **Status**: Planned Enhancement.
+- **Goal**: Add a dedicated player-facing web portal (`GET /` or `GET /downloads`, separate from `/admin`) featuring:
+  - Server status, quick-connect `hosts` configuration, and currently active LiveUpdate (`LIVE00000000`) version/MD5.
+  - **Additional License Patch Download** panel listing optional full-license CPK packs from the server admin's local `dlc/patch_manifest.json` (gitignored, never bundled in the repository), with direct download links, chunked HTTP streaming (`GET /dlc/<file>`) so multi-GB CPKs never load fully into server RAM, and copy-paste `python tools/install_patch.py install --target "<pes18_dir>" --from-server http://<server>/dlc` one-command setup instructions.
+
 ---
 
 ## Resolved Issues
@@ -101,3 +107,11 @@ Active and resolved issues tracked during reverse engineering and live testing.
 ### [FIXED-22] `CMD_GET_SERVER_ENV` returned `{"str": ""}` instead of client timeout/env table (was `OPEN-03`)
 - **Cause**: `CMD_GET_SERVER_ENV` was returning a placeholder `{"str": ""}`, leaving `PES2018.exe` with hardcoded fallback timeouts (`180s` load / `120s` out-of-play / `240s` init) and uninitialized `matchrejectpid_max=0` / `proto_opt="NotImplement"`.
 - **Fix**: Reverse-engineered all 23 fields in `sub_141B0F0E0` (`CmdGetServerEnvResult`) + `sub_140FAD630` (`OnResponse`) + `sub_141C6CDE0` (`GameModeMatchListenerMatch.cpp:1387`, seconds × FPS) + `sub_141DB1B60` (`MatchOnline.cpp:984`, seconds × 1000 ms). Added `ServerEnvConfig` in `pes18_server/config.py` with `"server_env"` overrides in `config.json` (defaulting `load_timeout=300s`, `init_not_end=300s`, `long_outofplay=180s`, `cmd_lack=180s`). **Verified Live (online menu & Friendly Match in-game).**
+
+### [FIXED-23] `Apply Live Update` spun indefinitely after downloading custom LiveUpdate CPK
+- **Cause**: IDA Pro inspection of `LiveDataSetFlow.cpp` (`sub_141D21BB0` lines 391–431) and `sub_141D1E130` proved the 14 LiveUpdate root `.bin` files load into fixed-size delta arrays (`v123`: e.g., `Player.bin` max `9,600` records × `192 B`, `PlayerAppearance.bin` max `9,600` records × `72 B`). Packing full `16,441`-player `pesdb` tables into those delta slots overflowed `v123`.
+- **Fix**: Added strict `v123` record-cap validation (`validate_delta_payload`) and `--delta-dir` support in `tools/build_liveupdate_cpk.py`, keeping large base/license assets in `download/` + `DpFileList.bin` and only small delta payloads in `LIVE00000000.cpk`. **Verified Live.**
+
+### [FIXED-24] `"Downloading Live Update"` repeated on every login and menu transition
+- **Cause**: Official `dt80_400E_x64.cpk` verification proved CRIWARE's `Sorted=1` TOC binary search (`criFsBinder_Find` `sub_140001BC0`) sorts entries by **uppercase full path** (`full_path.upper()`). Sorting by `(dir_name, file_name)` placed `common/etc/version/version_wu.bin` at index `[14]` instead of `[3]` (between `CoachDeleteList.bin` and `Player.bin`), so binary search missed `version_wu.bin`, left local LiveUpdate version at `0`, and re-downloaded on every `/flow` check.
+- **Fix**: Updated `pes18_server/cpk.py` (`write_cpk`) to sort TOC entries by `full_path.upper()` and added regression tests in `tests/test_dlc.py`. **Verified Live (`v102` downloaded once on boot, 0 re-downloads across subsequent `/flow` checks and lobby entry).**
