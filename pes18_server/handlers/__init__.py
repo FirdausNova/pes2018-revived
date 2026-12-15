@@ -51,6 +51,7 @@ from .player import PlayerHandlersMixin
 from .quickmatch import QuickMatchHandlersMixin
 from .results import ResultsHandlersMixin
 from .room import RoomHandlersMixin
+from .room_push import RoomPushMixin
 from .session import ClientSession
 
 log = logging.getLogger("pes18.handlers")
@@ -62,6 +63,7 @@ class CommandDispatcher(
     GateHandlersMixin,
     PlayerHandlersMixin,
     LobbyHandlersMixin,
+    RoomPushMixin,
     RoomHandlersMixin,
     MatchHandlersMixin,
     QuickMatchHandlersMixin,
