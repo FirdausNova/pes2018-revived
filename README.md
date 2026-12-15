@@ -10,7 +10,7 @@ Private server emulator for **Pro Evolution Soccer 2018 (PC x64, Patch 1.05.00, 
 |---|---|
 | Friendly match | Live |
 | Quick Match / Online Divisions | Live |
-| Online Competition | Live |
+| Online Competition (Qualifier & Playoff) | Live |
 | Online Co-op | Partial (`OPEN-06`) |
 | myClub, PES League, Team Play | Planned |
 

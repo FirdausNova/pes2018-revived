@@ -95,6 +95,17 @@ class CompetitionCatalogMixin:
         item["match_start_time"] = start_ts
         item["match_end_time"] = end_ts
         item["compe_end_time"] = end_ts
+        playoff = self.get_playoff_state(compe_id)
+        item["playoff_phase"] = playoff["phase"]
+        item["playoff_round"] = int(playoff["current_round"])
+        if playoff["phase"] == "PLAYOFF":
+            item["status"] = "MATCH_CLOSED"
+            item["match_end_time"] = start_ts
+            item["compe_end_time"] = max(ts + 300, int(playoff["round_start_time"]) + 900)
+        elif playoff["phase"] == "FINISHED":
+            item["status"] = "FINISHED"
+            item["match_end_time"] = start_ts
+            item["compe_end_time"] = start_ts
         item["player_num"] = player_num
         item["banner_file_name"] = assets.get("banner", "")
         item["logo_file_name"] = assets.get("logo", "")
@@ -238,6 +249,7 @@ class CompetitionCatalogMixin:
                 return False
             self._conn.execute("DELETE FROM comp_assets WHERE compe_id = ?", (cid,))
             self._conn.execute("DELETE FROM comp_entries WHERE compe_id = ?", (cid,))
+            self._conn.execute("DELETE FROM comp_playoffs WHERE compe_id = ?", (cid,))
         self.comp_windows.pop(cid, None)
         self.comp_watchers.pop(cid, None)
         self.comp_active_matches.pop(cid, None)

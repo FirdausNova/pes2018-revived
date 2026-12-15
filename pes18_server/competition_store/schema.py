@@ -77,6 +77,15 @@ CREATE TABLE IF NOT EXISTS comp_assets (
     PRIMARY KEY (compe_id, kind)
 );
 
+CREATE TABLE IF NOT EXISTS comp_playoffs (
+    compe_id INTEGER PRIMARY KEY,
+    phase TEXT NOT NULL DEFAULT 'QUALIFIER',
+    current_round INTEGER NOT NULL DEFAULT 0,
+    round_start_time INTEGER NOT NULL DEFAULT 0,
+    bracket_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE INDEX IF NOT EXISTS idx_comp_entries_pid
     ON comp_entries(pid);
 CREATE INDEX IF NOT EXISTS idx_comp_matches_compe
@@ -98,11 +107,13 @@ class CompetitionSchemaMixin:
     comp_watchers: dict[int, set[int]]
     comp_active_matches: dict[int, dict[int, dict[str, Any]]]
     comp_windows: dict[int, tuple[int, int]]
+    comp_playoff_ready: dict[tuple[int, int], set[int]]
 
     def _init_competition_schema(self) -> None:
         self.comp_watchers = {}
         self.comp_active_matches = {}
         self.comp_windows = {}
+        self.comp_playoff_ready = {}
         self._conn.executescript(_COMPETITION_SCHEMA_SQL)
         self._seed_default_competitions()
         self._migrate_asset_filenames()
@@ -157,3 +168,5 @@ class CompetitionSchemaMixin:
             self.comp_active_matches.clear()
         if hasattr(self, "comp_windows"):
             self.comp_windows.clear()
+        if hasattr(self, "comp_playoff_ready"):
+            self.comp_playoff_ready.clear()

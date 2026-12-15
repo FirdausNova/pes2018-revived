@@ -137,6 +137,8 @@ class CompetitionAssetsMixin:
                     **tpl,
                     "player_num": int(mat["player_num"]),
                     "remaining_seconds": rem,
+                    "playoff_phase": str(mat.get("playoff_phase", "QUALIFIER")),
+                    "playoff_round": int(mat.get("playoff_round", 0)),
                     "banner": assets.get("banner"),
                     "logo": assets.get("logo"),
                     "adfile": assets.get("adfile"),

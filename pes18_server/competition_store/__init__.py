@@ -24,6 +24,13 @@ from .constants import (
     VALID_CONDITIONS,
     VALID_GAMETIMES,
 )
+from .playoff import (
+    CHAMPION_REWARD_GP,
+    PLAYOFF_BRACKET_SEED_ORDER,
+    ROUND_NAMES,
+    RUNNER_UP_REWARD_GP,
+    CompetitionPlayoffMixin,
+)
 from .schema import CompetitionSchemaMixin
 from .standings import CompetitionStandingsMixin
 
@@ -33,6 +40,7 @@ class CompetitionStoreMixin(
     CompetitionCatalogMixin,
     CompetitionAssetsMixin,
     CompetitionStandingsMixin,
+    CompetitionPlayoffMixin,
 ):
     """Composed SQLite + in-memory store mixin for Online Competitions (COMPLG).
 
@@ -43,13 +51,17 @@ class CompetitionStoreMixin(
 
 
 __all__ = [
+    "CHAMPION_REWARD_GP",
     "COMPETITION_CYCLE_SECONDS",
     "COMPETITION_MIN_REMAIN_IDLE_SECONDS",
     "COMPETITION_TEMPLATES",
     "MAX_COMP_ASSET_BYTES",
     "MAX_DURATION_MINUTES",
     "MIN_DURATION_MINUTES",
+    "PLAYOFF_BRACKET_SEED_ORDER",
     "PNG_MAGIC",
+    "ROUND_NAMES",
+    "RUNNER_UP_REWARD_GP",
     "VALID_ASSET_KINDS",
     "VALID_COMPE_KINDS",
     "VALID_COMPE_LICENSES",

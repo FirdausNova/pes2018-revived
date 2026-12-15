@@ -37,6 +37,7 @@ from typing import Any
 from ..config import RESULT_OK, ServerConfig
 from ..database import Database
 from .competition import CompetitionHandlersMixin
+from .competition_playoff import CompetitionPlayoffHandlersMixin
 from .coop_matching import CoopMatchingHandlersMixin
 from .coop_rooms import CoopRoomsHandlersMixin
 from .divisions import DivisionHandlersMixin
@@ -65,6 +66,7 @@ class CommandDispatcher(
     CoopRoomsHandlersMixin,
     CoopMatchingHandlersMixin,
     CompetitionHandlersMixin,
+    CompetitionPlayoffHandlersMixin,
     ResultsHandlersMixin,
 ):
     def __init__(self, cfg: ServerConfig, db: Database) -> None:
@@ -188,7 +190,7 @@ class CommandDispatcher(
             "CMD_GET_COMPLG_ASSISTRANKING": self._cmd_get_complg_assistranking,
             "CMD_GET_COMPLG_COMMENDATION_DATA": self._cmd_get_complg_commendation_data,
             "CMD_GET_COMPLG_PLAYOFF_MATCH_NTL": self._cmd_get_complg_playoff_match_ntl,
-            "CMD_GET_COMPLG_PLAYOFF_PLAY_OK": self._cmd_noop_ok,
+            "CMD_GET_COMPLG_PLAYOFF_PLAY_OK": self._cmd_get_complg_playoff_play_ok,
             "CMD_ABSTAIN_COMPLG": self._cmd_abstain_complg,
             "CMD_WATCH_COMPLG_ABORT": self._cmd_noop_ok,
             "CMD_WATCH_COMPLG_END": self._cmd_noop_ok,

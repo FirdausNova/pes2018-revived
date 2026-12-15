@@ -49,8 +49,10 @@ Key ideas:
 | File | Responsibility |
 |---|---|
 | `pes18_server/tcp_server.py` | Asyncio TCP gate server (port 10000). Connection loop, frame assembly, dispatch, push delivery |
-| `pes18_server/http_server.py` | Asyncio HTTP server: `GateInfo.php`, `CMD_AUTH_STEAM`, `/avatar`, `/flow`, `/division_rank*`, `/rank*`, `/banner`, `/logo`, `/adfile`, `/info/`, `/health`, and `/admin` routes |
-| `pes18_server/admin_ui.py` | HTML renderer for `/admin`: session management, Custom Cup Editor (CRUD + timer reset), and custom PNG Banner/Logo uploader with size specs |
+| `pes18_server/http_server.py` | Asyncio HTTP server: `GateInfo.php`, `CMD_AUTH_STEAM`, `/avatar`, `/flow`, `/division_rank*`, `/rank*`, `/banner`, `/logo`, `/adfile`, `/info/`, `/health` |
+| `pes18_server/http_admin.py` | `AdminHttpHandlersMixin`: `/admin` routes for session management, custom cup CRUD, banner/logo upload, and `[Test Only]` Playoff start/reset |
+| `pes18_server/admin_ui.py` | HTML page layout, styles, Custom Cup Editor form & JS for `/admin` |
+| `pes18_server/admin_cup_ui.py` | Row renderers for `/admin` accounts, cup table, PNG asset uploaders, and `[Test Only]` Playoff controls |
 | `pes18_server/stun_server.py` | RFC 5389 UDP STUN binding responses (port 3478) |
 | `pes18_server/gamerelay_server.py` | Asyncio UDP GameRelay (`SC` / `Lltcp` `MODE_CS`) server (port 15000): 256-byte outer/session key handshake, `ch=0` control, `ch=1` sub-channel control, `ch=5` CS roster, and `ch=6..15` envelope routing |
 | `pes18_server/mio.py` | `NclMio` / `NclEnhancedMio` framing, bounded reassembly, capped zlib decompression |
@@ -72,7 +74,8 @@ Key ideas:
 | `match.py` | `MatchHandlersMixin` | Entry game, game members/team/phase, P2P notices, NTL endpoint exchange, `CMD_GET_GAME_TEAM_LIST`, player parameters |
 | `quickmatch.py` | `QuickMatchHandlersMixin` | Quick Match / `OC_RANK` / `COMPE` matching queues (`CMD_START_MATCHING`, `CMD_CANCEL_MATCHING`, `CMD_GET_GAMERELAY`) |
 | `divisions.py` | `DivisionsHandlersMixin` | Online Divisions season info, point tables, season finish (`CMD_GET_DIVISION_*`, `CMD_FINISH_SEASON`) |
-| `competition.py` | `CompetitionHandlersMixin` | Online Competitions (`COMPLG` — all 28 IDA-verified commands: catalog, detail, join/leave, team registration, live player/matchlist watches, qualifier/playoff/tournament/team/goal/assist rankings) |
+| `competition.py` | `CompetitionHandlersMixin` | Online Competitions (`COMPLG` catalog, detail, join/leave, team registration, live player/matchlist watches, qualifier/team/goal/assist rankings) |
+| `competition_playoff.py` | `CompetitionPlayoffHandlersMixin` | Online Competition Knockout / Playoff bracket queries (`CMD_GET_COMPLG_TOURNAMENT`, `PLAYOFF_RESULTS`, `PLAYOFF_MATCH_NTL`, `PLAYOFF_PLAY_OK`, `COMMENDATION_DATA`) and `CMD_WATCH_COMPLG_*` server pushes |
 | `coop_rooms.py` | `CoopRoomsHandlersMixin` | Online Co-op profiles, clan CRUD, and Co-op room lobby management |
 | `coop_matching.py` | `CoopMatchingHandlersMixin` | Online Co-op Casual Match group matching (`CMD_START_COOP_GROUP_MATCHING`), VS COM opponent assignment, and GameRelay check result handling |
 | `results.py` | `ResultsHandlersMixin` | Score/foul tracking, post-match verdict builder (`CMD_WATCH_GAMEADDPOINT`), Elo/Division/Competition standings updates, match history (`CMD_GET_GAMERESULTS`), analytics & abnormal-end telemetry |
@@ -85,7 +88,7 @@ Key ideas:
 | `pes18_server/database.py` | `Database` class composing store mixins. SQLite schema for accounts, players, bindings, and `game_plans` |
 | `pes18_server/match_store.py` | `MatchStoreMixin`. `matches` table, Elo (`compute_elo`), atomic match recording & history queries |
 | `pes18_server/division_store.py` | `DivisionStoreMixin`. `division_seasons` table, promotion/relegation rules, and HTTP leaderboard queries |
-| `pes18_server/competition_store/` | `CompetitionStoreMixin` package (`constants.py`, `schema.py`, `catalog.py`, `assets.py`, `standings.py`). `competitions`, `comp_entries`, `comp_matches`, `comp_assets` tables; rolling `< 99:59` windows; custom cup CRUD; extensionless asset filename migration; `NO_LICENSE` override for custom logos |
+| `pes18_server/competition_store/` | `CompetitionStoreMixin` package (`constants.py`, `schema.py`, `catalog.py`, `assets.py`, `standings.py`, `playoff.py`). `competitions`, `comp_entries`, `comp_matches`, `comp_assets`, `comp_playoffs` tables; rolling `< 99:59` windows; Top-16 knockout bracket engine with BYE cascade; custom cup CRUD; extensionless asset filename migration; `NO_LICENSE` override for custom logos |
 | `pes18_server/coop_store.py` | `CoopStoreMixin`. SQLite `coop_profiles` / `coop_clans` + in-memory Co-op rooms & Casual Match groups |
 | `pes18_server/room_store.py` | `RoomStoreMixin`. **In-memory** lobby membership, active rooms, NTL endpoints |
 
@@ -96,7 +99,7 @@ Key ideas:
 | Accounts, players, bindings, saved game plans | SQLite (`database.py`) | Yes |
 | Match history, Elo, streaks | SQLite (`match_store.py`) | Yes |
 | Online Division seasons & points | SQLite (`division_store.py`) | Yes |
-| Competition catalog, entries, match results & custom PNG banners/logos | SQLite (`competition_store.py`) | Yes |
+| Competition catalog, entries, match results, playoff brackets & custom PNG banners/logos | SQLite (`competition_store/`) | Yes |
 | Co-op player profiles & clans | SQLite (`coop_store.py`) | Yes |
 | Lobby membership, rooms, NTL endpoints, matchmaking queues, competition countdown windows, GameRelay peers | Memory (`room_store.py`, `competition_store/`, `coop_store.py`, `gamerelay_server.py`) | No |
 | Per-connection session | `ClientSession` | No |

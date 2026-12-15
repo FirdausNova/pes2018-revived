@@ -123,6 +123,23 @@ Verified target binary: **`PES2018.exe` (PC x64, Patch 1.05.00, Data Pack 4.00, 
   - `sub_140DB0080` stretches `width` and `height` independently to fit the slot (`Competition List` ~`11.67:1`, `Competition Details` ~`9.63:1`), so **`1000×100 px` (10:1)** is recommended for `BANNER` and **`256×256 px` (1:1)** for `LOGO`.
   - `sub_140DE44C0` + `sub_140C36EA0` + `sub_140C360A0` load `sub_140D11860` (with a static baked-in `UEFA CHAMPIONS LEAGUE` emblem behind the logo slot) whenever `compe_license == UEFA_CHAMPIONS_LEAGUE` or `compe_kind == UEFA_Champions_League`. Serving `NO_LICENSE` + non-UCL `compe_kind` when a custom logo is present switches to `sub_140D15E80` so the custom logo displays cleanly with no overlap.
 
+### Knockout / Playoff Bracket Protocol (`sub_1402B6B60`, `sub_140EC3680`, `sub_140EC3960`, `sub_1419FDB90`)
+- **Competition `status` enum (`sub_1402B6B60`)**: `NOCREATE`, `CREATED`, `PERMITSTART`, `ENTRY`, `STARTED` (Qualifying Round), `ENTRY_CLOSED`, `MATCH_CLOSED` (Knockout / Playoff), `FINISHED` (Champion crowned), `CANSELED`, `END`, `CLEARED`, `DELETED`.
+- **`match_count` enum (`sub_1418C7E30`, consumed by `sub_140EC3680`)**: `MATCH_1` (Round of 16, 8 games in `game_result_1`), `MATCH_2` (Quarter-Finals, 4 games in `game_result_2`), `MATCH_3` (Semi-Finals, 2 games in `game_result_3`), `MATCH_4` (Final, 1 game in `game_result_4`).
+- **`CMD_GET_COMPLG_TOURNAMENT` (`sub_141A0E4C0` / `sub_140EC3680` / `sub_140EC3960`)**:
+  - `player_list` (up to 16 qualified players): `last_result` is a MessagePack **integer** (not `"NON"`). `sub_140EC3960` looks up players in `player_list` by `pid` (`sub_140EC34B0`).
+  - `game_result_1..4` items: `is_end` must be `"TRUE"` or `"FALSE"` (`sub_140EC3960` literally `memcmp`s against `"TRUE"`), `home_score`/`away_score` are nested `packb({"score_1st", "score_2nd", "score_ex1st", "score_ex2nd", "score_pk"})` blobs, alongside `home_pid`, `away_pid`, `win_pid`.
+- **`CMD_GET_COMPLG_PLAYOFF_MATCH_NTL` (`sub_1419FDB90` / `sub_140EC0AA0`) & `CMD_GET_COMPLG_PLAYOFF_PLAY_OK` (`sub_141A00BF0`)**:
+  - `match_table` items wrap `packb({"home": packb({...}), "away": packb({...})})` with NTL addresses (`host_addr`, `reflexive_addr`, `relayed_addr`, `ntl_nat_type`), team info, `has_guestplayer="NO"`, `ml_team_type="NONE"`.
+  - When both paired players send `CMD_GET_COMPLG_PLAYOFF_PLAY_OK`, the server creates a `COMPE` P2P match room and pushes `CMD_WATCH_COMPLG_MATCH_START` + `CMD_WATCH_MATCHING` (`FINISH`).
+- **`CMD_GET_COMPLG_PLAYOFF_RESULTS` (`sub_141A02EA0`)**: adds `my_result` (`sub_1402B5320`: `NON`, `SECOND_ROUND_EXIT`, `FINAL_ADVANCEMENT`, `BEST_8`, `BEST_4`, `SECOND_PLACE`, `VICTORY`), `my_pre_rank`, `my_team_id`, `team_name`.
+- **Playoff Server Pushes (`rqid=0`, processed by `OnlineModeTaskCompeWatching.cpp` `sub_140F1BA70` + `sub_140F1C2C0`)**:
+  - `CMD_WATCH_COMPLG_MATCH_START_TIME` (`sub_1480B1450`): `{"is_waiting_time": "TRUE", "match_start_time": int}` (must arrive before `FINAL_ADVANCEMENT` for immediate transition to `Online/Compe/Sub/ProcGoPlayoff`)
+  - `CMD_WATCH_COMPLG_END_PRE` (`sub_1480A4B20`): `{"is_pre_end": "YES"}` (3 bytes `"YES"`, NOT `"TRUE"`)
+  - `CMD_WATCH_COMPLG_END` (`sub_140EDA810`, `sub_1402B5200`, `sub_1402B5320`): `{"end_kind": "SECOND_ROUND_EXIT"|"FINAL_ADVANCEMENT"|"END_PLAYOFF", "is_disqualified": "NO", "my_last_result": str}`
+  - `CMD_WATCH_COMPLG_MATCH_START` (`sub_1480AB830`): `{"is_match_start": "YES", "time_limit": int}` (triggers `Online/Compe/Main/Menu` round launch; `time_limit` in seconds is enforced by `OnlineModeTaskCompeWatching.cpp:493` `ILXL493_0x0` `COMPE_TIMELIMIT` across the entire match, so server sends `1800`s)
+  - `CMD_WATCH_COMPLG_END_MATCH` (`sub_140EDAC30`, `sub_1402B6D10`): `{"win_pid": int, "end_kind": "NORMAL_END", "is_pk": "YES"|"NO", "is_draw": "NO", "is_degradeNum": "NO"}`
+
 ---
 
 ## 6. Online Co-op & UDP GameRelay (`MODE_CS` / `Lltcp`)

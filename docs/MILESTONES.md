@@ -10,8 +10,8 @@ Last updated: **2026-12-15**.
 - [x] Async TCP Gate/Account/Menu/Lobby server (`10000`), HTTP GateInfo/AuthSteam/Avatar/Rankings/Assets/Flow server (`80`), UDP STUN server (`3478`), and UDP GameRelay server (`15000`)
 - [x] Full login flow, dual same-PC `ACCOUNT -> MENU` FIFO handoff, player profile creation, SQLite persistence (`pes18_revived.db`), HTTP Avatars, News, LiveUpdate check, and SQLite Game Plan persistence (`CMD_SET_GAMEPLAN` / `CMD_GET_GAMEPLAN`)
 - [x] Web Admin Panel (`/admin`) for session logout, new account creation, account switching, Custom Cup Editor (CRUD + timer reset), and custom PNG Banner/Logo uploads
-- [x] Unit & end-to-end protocol test suite (`tests/` — 13 modular files, **38/38 passing**, including **195-route** smoke check, `CMD_GET_SERVER_ENV` schema/override tests, Online Competition tests, GameRelay Lltcp protocol tests & memory hygiene tests)
-- [x] Modular server architecture (Phase 1 & 2): `pes18_server/handlers/` package (gate, player, lobby, room, match, quickmatch, divisions, competition, coop_rooms, coop_matching, results, session) + `models.py` + `room_store.py` + `match_store.py` + `division_store.py` + `competition_store.py` + `coop_store.py` + `team_data.py` + `admin_ui.py` + route-table `http_server.py` + helper-factored `tcp_server.py` + [docs/ARCHITECTURE.md](ARCHITECTURE.md)
+- [x] Unit & end-to-end protocol test suite (`tests/` — 14 modular files, **41/41 passing**, including **195-route** smoke check, `CMD_GET_SERVER_ENV` schema/override tests, Online Competition & Playoff bracket tests, GameRelay Lltcp protocol tests & memory hygiene tests)
+- [x] Modular server architecture (Phase 1 & 2): `pes18_server/handlers/` package (gate, player, lobby, room, match, quickmatch, divisions, competition, competition_playoff, coop_rooms, coop_matching, results, session) + `models.py` + `room_store.py` + `match_store.py` + `division_store.py` + `competition_store/` package + `coop_store.py` + `team_data.py` + `admin_ui.py` + `admin_cup_ui.py` + `http_admin.py` + route-table `http_server.py` + helper-factored `tcp_server.py` + [docs/ARCHITECTURE.md](ARCHITECTURE.md)
 
 ---
 
@@ -46,13 +46,13 @@ Last updated: **2026-12-15**.
 
 ---
 
-## Milestone 5: Online Competitions (`COMPLG`) & Custom Cup Editor — DONE (UI & Assets Verified Live)
+## Milestone 5: Online Competitions (`COMPLG`), Playoff & Custom Cup Editor — DONE (Verified Live)
 - [x] All 28 IDA-verified `COMPLG` commands (`CMD_GET_COMPLG_LIST`, `CMD_GET_COMPLG_INFO`, `CMD_JOIN_COMPLG`, `CMD_SET_COMPLG_TEAM`, `CMD_GET_COMPLG_PRE_RESULTS`, `CMD_GET_COMPLG_MYRESULTS`, `CMD_GET_COMPLG_TEAMRANKING`, `CMD_GET_COMPLG_GOALRANKING`, `CMD_GET_COMPLG_ASSISTRANKING`, `CMD_GET_COMPLG_TOURNAMENT`, `CMD_GET_COMPLG_PLAYOFF_*`, `CMD_REQWATCH_COMPLG_*`, etc.)
 - [x] Persistent SQLite `competitions` catalog + **Custom Cup Editor** in `/admin` (create, edit, delete, toggle enabled, reset countdown timer) — **Verified Live** (`Unimma Cup`)
 - [x] Live ticking `Time Left` countdown (`< 99:59` window verified via `sub_140C36A50`) & `Rating: OFF` (`entry_limit_rating_max = 9999` verified via `sub_140C45860`) — **Verified Live** (`Time left: 58:07`)
 - [x] SQLite Game Plan persistence (`CMD_SET_GAMEPLAN` / `CMD_GET_GAMEPLAN`, fixing scrambled formations on entry) — **Verified Live**
 - [x] Custom PNG **Banner** (`1000×100 px`, 10:1) & **Logo** (`256×256 px`, 1:1) upload + HTTP serving via `UtilDlImg` (`sub_140F3D4C0`), extensionless AFP filename fix (`sub_1400C83E0`), and clean `NO_LICENSE` menu theme override to prevent UCL emblem overlap (`sub_140DE44C0`) — **Verified Live**
-- [ ] Live 2-player `COMPE` match test & automated Knockout / Playoff stage progression (`Round of 16` -> `Quarter-Finals` -> `Semi-Finals` -> `Final` + commendation rewards)
+- [x] Knockout / Playoff Bracket Engine (`competition_store/playoff.py` + `handlers/competition_playoff.py`): Top-16 seeding, automatic BYE cascading for 2–16 players (`MATCH_1` -> `MATCH_2` -> `MATCH_3` -> `MATCH_4`), IDA-verified `OnlineModeTaskCompeWatching` push state machine (`CMD_WATCH_COMPLG_MATCH_START_TIME` -> `END_PRE (YES)` -> `END (FINAL_ADVANCEMENT)` -> `MenuMode=3` sync -> `MATCH_START (time_limit=1800)` -> `END_MATCH (NORMAL_END)` -> `END (END_PLAYOFF)`), `CMD_GET_COMPLG_TOURNAMENT` / `PLAYOFF_MATCH_NTL` / `PLAYOFF_PLAY_OK` / `PLAYOFF_RESULTS` / `COMMENDATION_DATA`, Champion/Runner-Up GP rewards, and `[Test Only]` Start Playoff / Reset Qualifier triggers in `/admin` — **Verified Live** (full 2-player Final `0-2 NORMAL_END` -> `CMD_WATCH_COMPLG_END_MATCH` / `END_PLAYOFF` -> `CMD_GET_COMPLG_COMMENDATION_DATA` -> clean exit)
 
 ---
 
@@ -75,8 +75,8 @@ The following PES 2018 modes and server subsystems are queued for future reverse
 ### 4. Online Co-op Match Entry Completion (`[OPEN-06]`, `MODE_CS` / GameRelay)
 - Reverse-engineer the post-`CMD_SET_GAMERELAY_CHECK_RES (NOERR)` protocol on `Lltcp` `ch=14`/`ch=15` (`Msp`/RTT probe or `CMD_WATCH_GAMERELAY_CHECK_RES` trigger) to transition past `"Checking Connection Status."` into live 2vCOM / 3vCOM / 3v3 Co-op kickoff, plus post-match Co-op Level, rating, and Clan point persistence.
 
-### 5. Online Competition Knockout / Playoff Bracket Engine
-- Reverse-engineer exact `CMD_GET_COMPLG_TOURNAMENT`, `CMD_GET_COMPLG_PLAYOFF_MATCH_NTL`, `CMD_GET_COMPLG_PLAYOFF_PLAY_OK`, and `CMD_GET_COMPLG_PLAYOFF_RESULTS` state transitions so Top-16 qualifiers automatically advance from Qualifying Round into live Knockout rounds and award trophies/GP.
+### 5. Online Competition Knockout / Playoff Bracket Engine — DONE (Verified Live)
+- Implemented full SQLite-backed Top-16 knockout bracket engine (`comp_playoffs`), IDA-verified `CMD_GET_COMPLG_TOURNAMENT` / `PLAYOFF_MATCH_NTL` / `PLAYOFF_PLAY_OK` / `PLAYOFF_RESULTS` / `COMMENDATION_DATA` + `CMD_WATCH_COMPLG_*` pushes, Champion/Runner-Up GP rewards, and `[Test Only]` `/admin/cup/playoff` trigger/reset controls. Verified end-to-end in live 2-player Playoff Final (`0-2 NORMAL_END` -> `COMMENDATION_DATA`).
 
 ### 6. LiveUpdate & DLC File Hosting (`/flow` `CMD_GET_DLC_FILELIST`)
 - Reverse-engineer `CMD_GET_DLC_FILELIST` manifest fields (`sub_141A1B1C0`) and client CPK download/verification flow so the server can host custom LiveUpdate squad files synced across all players.
