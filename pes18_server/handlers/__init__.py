@@ -81,9 +81,8 @@ class CommandDispatcher(
     PesLeagueStatsHandlersMixin,
     ResultsHandlersMixin,
 ):
-    def __init__(self, cfg: ServerConfig, db: Database) -> None:
-        self.cfg = cfg
-        self.db = db
+    def __init__(self, cfg: ServerConfig, db: Database, dlc_store: Any | None = None) -> None:
+        self.cfg, self.db, self.dlc_store = cfg, db, dlc_store
         self._active_sessions: dict[str, ClientSession] = {}
         self._ip_slots: OrderedDict[tuple[str, str], int] = OrderedDict()
         self._pending_menu_leases: dict[tuple[str, str], list[tuple[int, int, str, float]]] = {}

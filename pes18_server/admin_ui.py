@@ -115,6 +115,18 @@ async function uploadAsset(compeId, kind) {
     alert('Upload failed: ' + (data.message || res.status));
   }
 }
+async function uploadLiveUpdate() {
+  const input = document.getElementById('f_dlc_cpk');
+  const ver = document.getElementById('f_dlc_ver').value || '100';
+  if (!input || !input.files || !input.files[0]) { alert('Choose a .cpk file first.'); return; }
+  const file = input.files[0];
+  if (file.size > 33554432) { alert('LiveUpdate CPK must be <= 32 MB (RAM limit).'); return; }
+  const url = '/admin/dlc/upload?filename=' + encodeURIComponent(file.name) + '&version=' + encodeURIComponent(ver);
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+  const data = await res.json();
+  if (data.ok) { location.href = '/admin?msg=' + encodeURIComponent(data.message); }
+  else { alert('Upload failed: ' + (data.message || res.status)); }
+}
 </script>"""
 
 
@@ -206,6 +218,46 @@ def _render_competitions_panel(cups: list[dict[str, Any]]) -> str:
 </table>"""
 
 
+def _render_dlc_panel(dlc_meta: dict[str, Any] | None) -> str:
+    if dlc_meta:
+        badge = (
+            "<span class='badge green'>ENABLED</span>"
+            if dlc_meta["enabled"]
+            else "<span class='badge gray'>DISABLED</span>"
+        )
+        next_en = "0" if dlc_meta["enabled"] else "1"
+        toggle_label = "Disable LiveUpdate" if dlc_meta["enabled"] else "Enable LiveUpdate"
+        next_ver = int(dlc_meta["dlc_version"]) + 1
+        status_html = (
+            f"<p style='margin:0 0 10px'><b>Active CPK:</b> <code>{html.escape(dlc_meta['filename'])}</code> "
+            f"{badge} &middot; <b>Version:</b> <code>{dlc_meta['dlc_version']}</code> "
+            f"&middot; <b>Size:</b> {dlc_meta['size']:,} bytes "
+            f"&middot; <b>MD5:</b> <code>{html.escape(dlc_meta['md5'])}</code></p>"
+            f"<div class='actions' style='margin-bottom:12px'>"
+            f"<form method='POST' action='/admin/dlc/toggle'>"
+            f"<input type='hidden' name='enabled' value='{next_en}'>"
+            f"<button class='sm' type='submit'>{toggle_label}</button></form>"
+            f"<form method='POST' action='/admin/dlc/delete' onsubmit=\"return confirm('Delete LiveUpdate CPK?')\">"
+            f"<button class='sm danger' type='submit'>Delete CPK</button></form></div>"
+        )
+    else:
+        next_ver = 100
+        status_html = "<p style='margin:0 0 10px;color:#555'>No LiveUpdate CPK hosted yet (<code>CMD_GET_DLC_FILELIST</code> returns empty list).</p>"
+    return (
+        "<div class='card'>\n"
+        "  <h2 style='margin-top:0'>LiveUpdate CPK Hosting (<code>CMD_GET_DLC_FILELIST</code> / <code>LIVE00000000</code>)</h2>\n"
+        f"  {status_html}\n"
+        "  <div style='display:flex;gap:10px;flex-wrap:wrap;align-items:center'>\n"
+        "    <input type='file' id='f_dlc_cpk' accept='.cpk'>\n"
+        f"    <label style='font-size:13px'>Version: <input type='number' id='f_dlc_ver' value='{next_ver}' min='1' max='999999' style='width:90px;padding:4px 6px'></label>\n"
+        "    <button type='button' class='primary sm' onclick='uploadLiveUpdate()'>Upload LiveUpdate CPK (&le; 32 MB)</button>\n"
+        "  </div>\n"
+        "  <p style='margin:8px 0 0;font-size:12px;color:#555'>Build a valid LiveUpdate CPK with <code>python tools/build_liveupdate_cpk.py liveupdate ...</code>. "
+        "PES 2018 loads <code>LIVE00000000</code> into RAM at priority 100 (MD5 verified, no RSA signature).</p>\n"
+        "</div>"
+    )
+
+
 def _render_sessions_panel(sessions: list[dict[str, Any]]) -> str:
     sess_rows = "".join(
         f"<tr><td>{html.escape(str(s['peer']))}</td><td>{html.escape(str(s['username']))}</td>"
@@ -231,6 +283,7 @@ def render_admin_page(
     sessions: list[dict[str, Any]],
     notice: str = "",
     error: str = "",
+    dlc_meta: dict[str, Any] | None = None,
 ) -> str:
     accounts = db.list_accounts_summary()
     cups = db.list_competition_assets_summary()
@@ -249,6 +302,7 @@ def render_admin_page(
         '  <form method="POST" action="/admin/logout"><button class="danger" type="submit">Logout Active Session</button></form>\n'
         '  <form method="POST" action="/admin/new_account"><button class="primary" type="submit">Logout &amp; Create New Account</button></form>\n'
         "</div>\n\n"
+        f"{_render_dlc_panel(dlc_meta)}\n\n"
         f"{_render_cup_editor_panel()}\n\n"
         f"{_render_competitions_panel(cups)}\n\n"
         f"{_render_sessions_panel(sessions)}\n\n"

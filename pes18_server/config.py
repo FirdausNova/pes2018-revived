@@ -186,6 +186,7 @@ class ServerConfig:
     stun_udp_port: int = 3478
     gamerelay_udp_port: int = 15000
     db_path: str = "pes18_revived.db"
+    dlc_dir: str = "dlc"
     log_level: str = "INFO"
 
     version: str = "1.05.00"
@@ -215,6 +216,7 @@ class ServerConfig:
             stun_udp_port=int(srv.get("stun_udp_port", 3478)),
             gamerelay_udp_port=int(srv.get("gamerelay_udp_port", 15000)),
             db_path=srv.get("db_path", "pes18_revived.db"),
+            dlc_dir=srv.get("dlc_dir", "dlc"),
             log_level=srv.get("log_level", "INFO"),
             version=str(game.get("version", "1.05.00")),
             patch_version=str(game.get("patch_version", "1.05.00")),

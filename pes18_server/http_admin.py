@@ -24,11 +24,13 @@ class AdminHttpHandlersMixin:
 
     def _handle_admin_page(self, params: dict[str, str]) -> tuple[int, str, bytes]:
         sessions = self.tcp_server.list_active_sessions() if self.tcp_server else []
+        dlc_meta = self.dlc_store.get_liveupdate_meta() if hasattr(self, "dlc_store") else None
         page = render_admin_page(
             self.db,
             sessions,
             notice=params.get("msg", ""),
             error=params.get("err", ""),
+            dlc_meta=dlc_meta,
         )
         return 200, "text/html; charset=utf-8", page.encode("utf-8")
 
@@ -148,4 +150,27 @@ class AdminHttpHandlersMixin:
         kind = params.get("kind", "banner")
         removed = self.db.delete_competition_asset(compe_id, kind)
         msg = f"Reset+{kind}+for+competition+{compe_id}+to+default" if removed else "No+custom+asset+to+reset"
+        return self._redirect(f"/admin?msg={msg}")
+
+    def _handle_admin_dlc_upload(
+        self, params: dict[str, str], body: bytes
+    ) -> tuple[int, str, bytes]:
+        fname = params.get("filename", "LIVE00000000.cpk")
+        try:
+            ver = int(params.get("version", "100") or "100")
+        except ValueError:
+            ver = 0
+        ok, info = self.dlc_store.save_liveupdate(fname, body, dlc_version=ver, enabled=True)
+        status = 200 if ok else 400
+        return status, "application/json", json.dumps({"ok": ok, "message": info}).encode("utf-8")
+
+    def _handle_admin_dlc_toggle(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        enabled = params.get("enabled", "1") == "1"
+        ok, info = self.dlc_store.set_enabled(enabled)
+        key = "msg" if ok else "err"
+        return self._redirect(f"/admin?{key}={urllib.parse.quote_plus(info)}")
+
+    def _handle_admin_dlc_delete(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        removed = self.dlc_store.delete_liveupdate()
+        msg = "Deleted+LiveUpdate+CPK" if removed else "No+LiveUpdate+CPK+to+delete"
         return self._redirect(f"/admin?msg={msg}")

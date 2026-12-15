@@ -96,13 +96,21 @@ class GateHandlersMixin:
 
     def _cmd_get_svrversion(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified in sub_141A2C7D0: all 6 version fields are strings ("0.00" skips EULA fetch)
+        dlc_store = getattr(self, "dlc_store", None)
+        livedata_ver = (
+            dlc_store.active_livedata_version_str()
+            if dlc_store is not None
+            else self.cfg.livedata_version
+        )
+        if livedata_ver == "0.00" and self.cfg.livedata_version != "0.00":
+            livedata_ver = self.cfg.livedata_version
         return {
             "version": self.cfg.version,
             "patch_version": self.cfg.patch_version,
             "dlc_version": self.cfg.dlc_version,
             "eula_version": "0.00",
             "eula_myclub_version": "0.00",
-            "livedata_version": self.cfg.livedata_version,
+            "livedata_version": livedata_ver,
         }
 
     def _cmd_get_svrtime(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
