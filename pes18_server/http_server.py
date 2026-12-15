@@ -10,13 +10,13 @@ Verified endpoints from PES2018.exe:
 from __future__ import annotations
 
 import asyncio
-import html
 import json
 import logging
 import time
 import urllib.parse
 from typing import Any
 
+from .admin_ui import render_admin_page
 from .config import RESULT_OK, ServerConfig
 from .database import Database
 
@@ -49,6 +49,10 @@ class Pes18HttpServer:
             ("POST", "/admin/new_account"): self._handle_admin_new_account,
             ("POST", "/admin/switch"): self._handle_admin_switch,
             ("POST", "/admin/delete_banner"): self._handle_admin_delete_banner,
+            ("POST", "/admin/cup/create"): self._handle_admin_cup_create,
+            ("POST", "/admin/cup/update"): self._handle_admin_cup_update,
+            ("POST", "/admin/cup/delete"): self._handle_admin_cup_delete,
+            ("POST", "/admin/cup/reset_timer"): self._handle_admin_cup_reset_timer,
             ("GET", "/health"): self._handle_health,
         }
         self._suffix_routes = (
@@ -321,7 +325,68 @@ class Pes18HttpServer:
         return 200, "application/json", json.dumps(resp).encode("utf-8")
 
     def _handle_admin_page(self, params: dict[str, str]) -> tuple[int, str, bytes]:
-        return 200, "text/html; charset=utf-8", self._render_admin_page(params.get("msg", "")).encode("utf-8")
+        sessions = self.tcp_server.list_active_sessions() if self.tcp_server else []
+        page = render_admin_page(
+            self.db,
+            sessions,
+            notice=params.get("msg", ""),
+            error=params.get("err", ""),
+        )
+        return 200, "text/html; charset=utf-8", page.encode("utf-8")
+
+    def _parse_cup_form(self, params: dict[str, str]) -> dict[str, Any]:
+        is_browser_form = params.get("_form_submit") == "1"
+        data: dict[str, Any] = dict(params)
+        if is_browser_form:
+            for yn_key in (
+                "use_club",
+                "use_national",
+                "is_equalization",
+                "is_e_sports",
+                "is_coach_mode",
+                "is_random_selection",
+            ):
+                data[yn_key] = params.get(yn_key, "NO")
+            data["enabled"] = params.get("enabled", "0")
+        return data
+
+    def _handle_admin_cup_create(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        ok, res = self.db.create_competition(self._parse_cup_form(params))
+        if ok:
+            msg = urllib.parse.quote_plus(f"Created custom cup #{res}")
+            return self._redirect(f"/admin?msg={msg}")
+        err = urllib.parse.quote_plus(str(res))
+        return self._redirect(f"/admin?err={err}")
+
+    def _handle_admin_cup_update(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        try:
+            cid = int(params.get("compe_id", "0") or "0")
+        except ValueError:
+            cid = 0
+        ok, msg_text = self.db.update_competition(cid, self._parse_cup_form(params))
+        if ok:
+            return self._redirect(f"/admin?msg={urllib.parse.quote_plus(msg_text)}")
+        return self._redirect(f"/admin?err={urllib.parse.quote_plus(msg_text)}")
+
+    def _handle_admin_cup_delete(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        try:
+            cid = int(params.get("compe_id", "0") or "0")
+        except ValueError:
+            cid = 0
+        removed = self.db.delete_competition(cid)
+        if removed:
+            return self._redirect(f"/admin?msg={urllib.parse.quote_plus(f'Deleted cup #{cid}')}")
+        return self._redirect("/admin?err=Competition+not+found")
+
+    def _handle_admin_cup_reset_timer(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        try:
+            cid = int(params.get("compe_id", "0") or "0")
+        except ValueError:
+            cid = 0
+        ok = self.db.reset_competition_timer(cid)
+        if ok:
+            return self._redirect(f"/admin?msg={urllib.parse.quote_plus(f'Reset countdown timer for cup #{cid}')}")
+        return self._redirect("/admin?err=Competition+not+found")
 
     def _handle_admin_logout(self, params: dict[str, str]) -> tuple[int, str, bytes]:
         kicked = self.tcp_server.kick_all_sessions() if self.tcp_server else 0
@@ -382,110 +447,6 @@ class Pes18HttpServer:
 
     def _redirect(self, location: str) -> tuple[int, str, bytes]:
         return 303, f"text/plain\r\nLocation: {location}", b"Redirecting"
-
-    def _render_admin_page(self, notice: str = "") -> str:
-        sessions = self.tcp_server.list_active_sessions() if self.tcp_server else []
-        accounts = self.db.list_accounts_summary()
-        sess_rows = "".join(
-            f"<tr><td>{html.escape(str(s['peer']))}</td><td>{html.escape(str(s['username']))}</td>"
-            f"<td>{html.escape(str(s['account_id']))}</td><td>{html.escape(str(s['current_pid']))}</td></tr>"
-            for s in sessions
-        ) or "<tr><td colspan='4'>No active online session</td></tr>"
-
-        acc_rows = ""
-        for a in accounts:
-            badge = "<b>[ACTIVE]</b>" if a["is_active"] else ""
-            av = f"Yes ({a['avatar_data_size']}B)" if a["avatar_data_size"] else "None"
-            acc_rows += (
-                f"<tr><td>{a['account_id']} {badge}</td>"
-                f"<td>{html.escape(str(a['username']))}</td>"
-                f"<td>{html.escape(str(a['player_name'] or '(no player yet)'))}</td>"
-                f"<td>{a['gp'] if a['gp'] is not None else '-'}</td>"
-                f"<td>{av}</td>"
-                f"<td><form method='POST' action='/admin/switch' style='margin:0'>"
-                f"<input type='hidden' name='account_id' value='{a['account_id']}'>"
-                f"<button type='submit'>Use This Account</button></form></td></tr>"
-            )
-        if not acc_rows:
-            acc_rows = "<tr><td colspan='6'>No accounts yet</td></tr>"
-
-        comp_rows = ""
-        for c in self.db.list_competition_assets_summary():
-            cid = int(c["compe_id"])
-            cells = []
-            for kind, endpoint in (("banner", "/pes18/banner"), ("logo", "/pes18/logo")):
-                meta = c.get(kind)
-                if meta:
-                    fn = html.escape(str(meta["filename"]))
-                    kb = meta["size"] / 1024.0
-                    preview = (
-                        f"<div><img src='{endpoint}?fname={urllib.parse.quote(str(meta['filename']))}' "
-                        f"style='max-width:180px;max-height:64px;border:1px solid #ccc;display:block;margin-bottom:4px'>"
-                        f"<small>{fn} ({kb:.1f} KB)</small></div>"
-                        f"<form method='POST' action='/admin/delete_banner' style='display:inline;margin-right:6px'>"
-                        f"<input type='hidden' name='compe_id' value='{cid}'>"
-                        f"<input type='hidden' name='kind' value='{kind}'>"
-                        f"<button type='submit'>Reset</button></form>"
-                    )
-                else:
-                    preview = "<div style='color:#666;margin-bottom:4px'>Default PES 2018</div>"
-                uploader = (
-                    f"<input type='file' accept='image/png' id='f_{cid}_{kind}' style='max-width:170px'> "
-                    f"<button type='button' class='primary' onclick=\"uploadAsset({cid},'{kind}')\">Upload PNG</button>"
-                )
-                cells.append(f"<td>{preview}{uploader}</td>")
-            comp_rows += (
-                f"<tr><td>#{cid} <b>{html.escape(str(c['compe_name']))}</b><br>"
-                f"<small>{html.escape(str(c['compe_mode']))}</small></td>"
-                f"{''.join(cells)}</tr>"
-            )
-
-        banner = f"<p style='padding:10px;background:#e6f7ec;border:1px solid #2e8b57'>{html.escape(notice)}</p>" if notice else ""
-        return f"""<!doctype html>
-<html><head><meta charset="utf-8"><title>PES 2018 Revived - Admin Panel</title>
-<style>
-body {{ font-family: system-ui, sans-serif; max-width: 960px; margin: 24px auto; padding: 0 16px; background:#f7f8fa; color:#1c1e21; }}
-table {{ border-collapse: collapse; width: 100%; background:#fff; margin-bottom: 20px; }}
-th, td {{ border: 1px solid #d0d7de; padding: 8px 10px; text-align: left; vertical-align: top; }}
-th {{ background: #eef2f6; }}
-button {{ padding: 6px 12px; cursor: pointer; }}
-.actions {{ display: flex; gap: 12px; margin-bottom: 20px; }}
-.danger {{ background: #d93025; color: #fff; border: none; border-radius: 4px; }}
-.primary {{ background: #1a73e8; color: #fff; border: none; border-radius: 4px; }}
-</style></head><body>
-<h1>PES 2018 Revived — Admin Panel</h1>
-{banner}
-<div class="actions">
-  <form method="POST" action="/admin/logout"><button class="danger" type="submit">Logout Active Session</button></form>
-  <form method="POST" action="/admin/new_account"><button class="primary" type="submit">Logout &amp; Create New Account</button></form>
-</div>
-<h2>Online Competition Banners &amp; Logos</h2>
-<p style="color:#555;margin-top:-8px">Upload custom <b>PNG</b> images (max <b>256 KB</b> — verified PES 2018 <code>UtilDlImg</code> 0x40000 buffer &amp; libpng 1.6.28). Re-enter Online Competitions in-game to see changes immediately.</p>
-<table><tr><th>Competition</th><th>Banner (BANNER)</th><th>Logo (LOGO)</th></tr>{comp_rows}</table>
-<h2>Active Online Sessions</h2>
-<table><tr><th>Peer</th><th>Username</th><th>Account ID</th><th>Player PID</th></tr>{sess_rows}</table>
-<h2>Saved Accounts &amp; Players</h2>
-<table><tr><th>Account</th><th>Username</th><th>Player Name</th><th>GP</th><th>Avatar</th><th>Action</th></tr>{acc_rows}</table>
-<script>
-async function uploadAsset(compeId, kind) {{
-  const input = document.getElementById('f_' + compeId + '_' + kind);
-  if (!input || !input.files || !input.files[0]) {{ alert('Choose a PNG file first.'); return; }}
-  const file = input.files[0];
-  if (file.size > 262144) {{ alert('PNG must be 256 KB or smaller (PES 2018 limit). Current size: ' + file.size + ' bytes.'); return; }}
-  const res = await fetch('/admin/upload_banner?compe_id=' + compeId + '&kind=' + kind, {{
-    method: 'POST',
-    headers: {{ 'Content-Type': 'image/png' }},
-    body: file
-  }});
-  const data = await res.json();
-  if (data.ok) {{
-    location.href = '/admin?msg=' + encodeURIComponent('Uploaded ' + kind + ' (' + data.message + ')');
-  }} else {{
-    alert('Upload failed: ' + (data.message || res.status));
-  }}
-}}
-</script>
-</body></html>"""
 
     async def _send_response(
         self,

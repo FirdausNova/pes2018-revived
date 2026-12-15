@@ -430,6 +430,137 @@ class TestOnlineCompetition(ServerTestCase):
         self.assertGreater(c3["compe_end_time"], c1["compe_end_time"])
         self.assertLess(c3["compe_end_time"] - (c1["compe_end_time"] + 10), 6000)
 
+    async def test_custom_cup_editor_crud_validation_and_live_catalog(self) -> None:
+        s1, _ = self._login_player("10.0.5.40:51040", "cup_editor_u", "CupMaster")
+        try:
+            # 1. Validation rejects duration > 99 or both teams disabled
+            bad_dur = (
+                b"_form_submit=1&compe_name=TooLong&compe_mode=NORMAL&compe_kind=WEPES_CLUB_OPEN"
+                b"&compe_license=NO_LICENSE&gametime_pre=TIME_10&gametime_playoff=TIME_10&gametime_final=TIME_10"
+                b"&condition=NORMAL&duration_minutes=120&player_capacity=32&use_club=YES&enabled=1"
+            )
+            st_bad1, hdrs_bad1, _ = await self._http_raw(
+                "POST", "/admin/cup/create", bad_dur, "application/x-www-form-urlencoded"
+            )
+            self.assertEqual(st_bad1, 303)
+            self.assertIn("err=", hdrs_bad1.get("location", ""))
+
+            bad_teams = (
+                b"_form_submit=1&compe_name=NoTeams&compe_mode=NORMAL&compe_kind=WEPES_CLUB_OPEN"
+                b"&compe_license=NO_LICENSE&gametime_pre=TIME_10&gametime_playoff=TIME_10&gametime_final=TIME_10"
+                b"&condition=NORMAL&duration_minutes=45&player_capacity=32&enabled=1"
+            )
+            st_bad2, hdrs_bad2, _ = await self._http_raw(
+                "POST", "/admin/cup/create", bad_teams, "application/x-www-form-urlencoded"
+            )
+            self.assertEqual(st_bad2, 303)
+            self.assertIn("err=", hdrs_bad2.get("location", ""))
+
+            # 2. Create custom cup via /admin/cup/create
+            create_body = (
+                b"_form_submit=1&compe_name=Ritmada+Custom+Cup&compe_mode=NORMAL"
+                b"&compe_kind=UEFA_Champions_League&compe_license=UEFA_CHAMPIONS_LEAGUE"
+                b"&gametime_pre=TIME_5&gametime_playoff=TIME_10&gametime_final=TIME_15"
+                b"&condition=NORMAL&duration_minutes=45&player_capacity=32"
+                b"&use_club=YES&is_equalization=YES&enabled=1"
+            )
+            st_c, hdrs_c, _ = await self._http_raw(
+                "POST", "/admin/cup/create", create_body, "application/x-www-form-urlencoded"
+            )
+            self.assertEqual(st_c, 303)
+            self.assertIn("msg=Created+custom+cup", hdrs_c.get("location", ""))
+
+            # Verify it appears immediately in CMD_GET_COMPLG_LIST (now 4 NORMAL cups)
+            lst = self.dispatcher.dispatch(
+                s1,
+                {
+                    "msgid": "CMD_GET_COMPLG_LIST",
+                    "rqid": 4,
+                    "compe_list_kind": "NOW_PLAY",
+                    "compe_kind": "KONAMI_CHAMPIONSHIP",
+                    "compe_mode": "NORMAL",
+                },
+            )
+            self.assertEqual(lst["compe_num"], 4)
+            custom = [unpackb(b) for b in lst["compe_list"] if unpackb(b)["compe_name"] == "Ritmada Custom Cup"][0]
+            new_cid = int(custom["compe_id"])
+            self.assertEqual(custom["compe_kind"], "UEFA_Champions_League")
+            self.assertEqual(custom["compe_license"], "UEFA_CHAMPIONS_LEAGUE")
+            self.assertEqual(custom["player_capacity"], 32)
+            self.assertEqual(custom["compe_end_time"] - custom["entry_start_time"], 45 * 60)
+
+            detail = unpackb(
+                self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COMPLG_INFO", "rqid": 5, "compe_id": new_cid})[
+                    "compe_data"
+                ]
+            )
+            self.assertEqual(detail["gametime"], ["TIME_5", "TIME_10", "TIME_15"])
+            self.assertEqual(detail["use_club"], "YES")
+            self.assertEqual(detail["use_national"], "NO")
+            self.assertEqual(detail["is_equalization"], "YES")
+
+            # 3. Upload custom PNG banner to the newly created cup
+            st_up, _, up_body = await self._http_raw(
+                "POST", f"/admin/upload_banner?compe_id={new_cid}&kind=banner", SAMPLE_PNG, "image/png"
+            )
+            self.assertEqual(st_up, 200)
+            banner_fn = json.loads(up_body.decode("utf-8"))["message"]
+            st_png, _, png_bytes = await self._http_raw("GET", f"/pes18/banner?fname={banner_fn}")
+            self.assertEqual(st_png, 200)
+            self.assertEqual(png_bytes, SAMPLE_PNG)
+
+            # 4. Disable cup via /admin/cup/update -> hidden from in-game list
+            upd_body = (
+                f"_form_submit=1&compe_id={new_cid}&compe_name=Ritmada+Edited+Cup&compe_mode=NORMAL"
+                f"&compe_kind=International_Cup_Online&compe_license=NO_LICENSE"
+                f"&gametime_pre=TIME_10&gametime_playoff=TIME_10&gametime_final=TIME_15"
+                f"&condition=NORMAL&duration_minutes=30&player_capacity=16&use_national=YES"
+            ).encode("utf-8")
+            st_u, hdrs_u, _ = await self._http_raw(
+                "POST", "/admin/cup/update", upd_body, "application/x-www-form-urlencoded"
+            )
+            self.assertEqual(st_u, 303)
+            self.assertIn("msg=Updated+cup", hdrs_u.get("location", ""))
+
+            lst_after_disable = self.dispatcher.dispatch(
+                s1,
+                {
+                    "msgid": "CMD_GET_COMPLG_LIST",
+                    "rqid": 6,
+                    "compe_list_kind": "NOW_PLAY",
+                    "compe_kind": "KONAMI_CHAMPIONSHIP",
+                    "compe_mode": "NORMAL",
+                },
+            )
+            self.assertEqual(lst_after_disable["compe_num"], 3)
+
+            # 5. Reset timer & inspect /admin UI contains Cup Editor and edited cup
+            st_rt, _, _ = await self._http_raw(
+                "POST",
+                "/admin/cup/reset_timer",
+                f"compe_id={new_cid}".encode("utf-8"),
+                "application/x-www-form-urlencoded",
+            )
+            self.assertEqual(st_rt, 303)
+            st_adm, _, html_adm = await self._http_raw("GET", "/admin")
+            self.assertEqual(st_adm, 200)
+            self.assertIn(b"Create Custom Cup", html_adm)
+            self.assertIn(b"Ritmada Edited Cup", html_adm)
+
+            # 6. Delete custom cup -> cup and its uploaded banner are removed
+            st_del, _, _ = await self._http_raw(
+                "POST",
+                "/admin/cup/delete",
+                f"compe_id={new_cid}".encode("utf-8"),
+                "application/x-www-form-urlencoded",
+            )
+            self.assertEqual(st_del, 303)
+            self.assertIsNone(self.db.get_competition(new_cid))
+            st_404, _, _ = await self._http_raw("GET", f"/pes18/banner?fname={banner_fn}")
+            self.assertEqual(st_404, 404)
+        finally:
+            self.dispatcher.cleanup_session(s1)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

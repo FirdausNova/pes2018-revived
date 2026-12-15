@@ -200,8 +200,9 @@ class CompetitionHandlersMixin:
         compe_id = self._resolve_complg_id(session, req)
         comp = self.db.get_competition(compe_id)
         if comp is None:
-            comp = self.db.get_competition(1)
-        assert comp is not None
+            comp = self.db.get_first_competition()
+        if comp is None:
+            return {"compe_data": b""}
         log.info(
             "[%s] CMD_GET_COMPLG_INFO compe_id=%d (%s, players=%d)",
             session.peer,
@@ -240,7 +241,9 @@ class CompetitionHandlersMixin:
         compe_id = int(req.get("compe_id") or 1)
         is_entry = str(req.get("is_entry") or "YES").upper()
         if self.db.get_competition(compe_id) is None:
-            compe_id = 1
+            fallback = self.db.get_first_competition()
+            if fallback is not None:
+                compe_id = int(fallback["compe_id"])
         session.extra["compe_id"] = compe_id
         session.in_coop_mode = False
 
