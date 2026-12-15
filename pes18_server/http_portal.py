@@ -35,6 +35,35 @@ class PortalHttpHandlersMixin:
         page = render_portal_page(self.cfg, len(sessions), dlc_meta, manifest)
         return 200, "text/html; charset=utf-8", page.encode("utf-8")
 
+    def _handle_eula(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        # Verified in PES2018.exe ProcessOnlineInformationGetEura (0x1411315E0 -> sub_140DBA350):
+        # HTTP GET to EULA_PES / EULA_MYCLUB / EULA_PES_LEAGUE / EULA_KONAMIID returns plain UTF-8 text (<= 128 KB).
+        kind = str(params.get("type", "pes") or "pes").lower()
+        title_map = {
+            "myclub": "myClub Terms of Use",
+            "pes_league": "PES LEAGUE Regulations & User Agreement",
+            "store": "Store Terms",
+            "konamiid": "Account & Privacy Notice",
+        }
+        heading = title_map.get(kind, "PES 2018 Revived — User Agreement & Privacy Policy")
+        body = (
+            f"{heading}\n"
+            "==================================================\n\n"
+            "PES 2018 Revived is a community-hosted private server emulator for\n"
+            "Pro Evolution Soccer 2018 (PC x64, Patch 1.05.00 / Data Pack 4.00).\n"
+            "It is not affiliated with or endorsed by Konami Digital Entertainment.\n\n"
+            "1. Local Data & Privacy\n"
+            "- Only your in-game player profile, match records, division/competition\n"
+            "  standings, saved game plans, and custom avatar are stored locally in\n"
+            "  the host server's SQLite database (pes18_revived.db).\n"
+            "- No personal telemetry is sent to external third-party servers.\n\n"
+            "2. Fair Play\n"
+            "- Respect opponents during P2P and tournament matches.\n"
+            "- Do not intentionally disconnect or tamper with match results.\n\n"
+            f"Player Portal: http://{self.cfg.public_host}/\n"
+        )
+        return 200, "text/plain; charset=utf-8", body.encode("utf-8")
+
     async def _try_stream_dlc(
         self,
         writer: asyncio.StreamWriter,

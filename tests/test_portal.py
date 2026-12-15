@@ -12,7 +12,9 @@ from pes18_server.config import ServerConfig
 from pes18_server.cpk import write_cpk
 from pes18_server.database import Database
 from pes18_server.dlc_store import DlcStore
+from pes18_server.handlers import ClientSession, CommandDispatcher
 from pes18_server.http_server import Pes18HttpServer
+from pes18_server.msgpack_codec import unpackb
 
 
 async def _raw_http_request(host: str, port: int, method: str, path: str) -> tuple[int, dict[str, str], bytes]:
@@ -134,6 +136,43 @@ class PortalAndStreamingTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(st_trav, 404)
             finally:
                 await http_srv.stop()
+                db.close()
+
+    def test_online_info_announce_type_and_eula_privacy_endpoint(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = ServerConfig(
+                public_host="127.0.0.1",
+                http_port=8080,
+                db_path=str(Path(tmp) / "test.db"),
+                dlc_dir=str(Path(tmp) / "dlc"),
+            )
+            db = Database(cfg.db_path)
+            dispatcher = CommandDispatcher(cfg, db)
+            http_srv = Pes18HttpServer(cfg, db)
+            try:
+                sess = ClientSession(peer="127.0.0.1:9999")
+                urls = {unpackb(u)["type"]: unpackb(u)["url"] for u in dispatcher._cmd_get_urllist(sess, {})["ulist"]}
+                for key in ("EULA_PES", "EULA_MYCLUB", "EULA_PES_LEAGUE", "EULA_STORE", "EULA_KONAMIID", "TOPINFO"):
+                    self.assertIn(key, urls)
+                self.assertTrue(urls["EULA_PES"].endswith("/pes18/eula?type=pes"))
+
+                titles = dispatcher._cmd_get_globalinfotitlelist(sess, {})
+                self.assertEqual(titles["annnounce_info_list_num"], 1)
+                first = unpackb(titles["announce_info_list"][0])
+                self.assertEqual(first["announce_type"], "NO_BANNER_INFO")
+
+                body_resp = dispatcher._cmd_get_infobody(sess, {"announce_id": 1})
+                info = unpackb(body_resp["announce_info"])
+                basic = unpackb(info["announce_basic_info"])
+                self.assertEqual(basic["announce_type"], "NO_BANNER_INFO")
+                self.assertIsInstance(info["param_1"], int)
+                self.assertIsInstance(info["param_2"], int)
+
+                st, ct, raw = http_srv._route("GET", "/pes18/eula?type=pes", b"")
+                self.assertEqual(st, 200)
+                self.assertIn("text/plain", ct)
+                self.assertIn(b"Privacy Policy", raw)
+            finally:
                 db.close()
 
 

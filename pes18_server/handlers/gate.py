@@ -136,7 +136,17 @@ class GateHandlersMixin:
             packb({"type": "BANNER", "url": f"{base}/pes18/banner"}),
             packb({"type": "LOGO", "url": f"{base}/pes18/logo"}),
             packb({"type": "ADFILE", "url": f"{base}/pes18/adfile"}),
+            packb({"type": "ONLINE_AD", "url": f"{base}/pes18/adfile"}),
             packb({"type": "PES_LEAGUE_BANNER", "url": f"{base}/pes18/banner"}),
+            packb({"type": "TOPINFO", "url": f"{base}/pes18/banner"}),
+            packb({"type": "DMM_TOP", "url": f"{base}/pes18/banner"}),
+            packb({"type": "DMM_BODY", "url": f"{base}/pes18/banner"}),
+            # EULA / Privacy Policy URLs verified in PES2018.exe sub_1418C82F0 (UrlType 9/49/55/60/71)
+            packb({"type": "EULA_PES", "url": f"{base}/pes18/eula?type=pes"}),
+            packb({"type": "EULA_MYCLUB", "url": f"{base}/pes18/eula?type=myclub"}),
+            packb({"type": "EULA_STORE", "url": f"{base}/pes18/eula?type=store"}),
+            packb({"type": "EULA_PES_LEAGUE", "url": f"{base}/pes18/eula?type=pes_league"}),
+            packb({"type": "EULA_KONAMIID", "url": f"{base}/pes18/eula?type=konamiid"}),
         ]
         return {
             "url_num": len(ulist),
@@ -237,12 +247,13 @@ class GateHandlersMixin:
         }
 
     def _cmd_get_globalinfotitlelist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified in sub_1419B3DA0 & sub_1419C6060: announce_type is string, date is Unix timestamp uint
+        # Verified in sub_1419B3DA0, sub_140EAAAB0 & sub_1418C7CF0 (0x142FE3198):
+        # valid announce_type values are NO_BANNER_INFO, BANNER_INFO, COMPE_INFO, PERSONAL_INFO
         now_ts = int(time.time())
         items = [
             packb(
                 {
-                    "announce_type": "NORMAL",
+                    "announce_type": "NO_BANNER_INFO",
                     "title": "Welcome to PES 2018 Revived Private Server",
                     "announce_id": 1,
                     "date": now_ts,
@@ -262,16 +273,18 @@ class GateHandlersMixin:
         }
 
     def _cmd_get_infobody(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified in sub_1419C6060: double-nested packb (announce_info -> announce_basic_info + text_1/text_2)
+        # Verified in sub_1419C6060 + sub_140EB3870:
+        # double-nested packb (announce_info -> announce_basic_info + text_1/text_2 + int param_1/param_2)
         now_ts = int(time.time())
         announce_id = int(req.get("announce_id") or 1)
+        portal_url = f"http://{self.cfg.public_host}/"
         admin_url = f"http://{self.cfg.public_host}/admin"
         return {
             "announce_info": packb(
                 {
                     "announce_basic_info": packb(
                         {
-                            "announce_type": "NORMAL",
+                            "announce_type": "NO_BANNER_INFO",
                             "title": "Welcome to PES 2018 Revived Private Server",
                             "announce_id": announce_id,
                             "date": now_ts,
@@ -279,12 +292,14 @@ class GateHandlersMixin:
                     ),
                     "text_1": (
                         "Welcome to PES 2018 Revived Private Server!\n\n"
-                        "Account, Player Profile, GP, and Custom Avatar persistence are active.\n"
-                        f"Account Logout / Switcher: {admin_url}"
+                        "Friendly Match, Quick Match, Online Divisions, Online Competition "
+                        "(Qualifier & Playoff), PES LEAGUE, and LiveUpdate are active.\n\n"
+                        f"Player Portal & Downloads: {portal_url}\n"
+                        f"Host Admin Panel: {admin_url}"
                     ),
-                    "text_2": "Target: PES 2018 PC (Patch 1.05.00).",
-                    "param_1": "",
-                    "param_2": "",
+                    "text_2": "Target: PES 2018 PC (Patch 1.05.00 / Data Pack 4.00).",
+                    "param_1": 0,
+                    "param_2": 0,
                     "link_url": "",
                 }
             )

@@ -76,6 +76,7 @@ class Pes18HttpServer(AdminHttpHandlersMixin, PortalHttpHandlersMixin):
             ("/banner", self._handle_comp_asset),
             ("/logo", self._handle_comp_asset),
             ("/adfile", self._handle_comp_asset),
+            ("/eula", self._handle_eula),
             ("/flow", self._handle_flow),
             ("/division_rank_byid", self._handle_ranking),
             ("/division_rank", self._handle_ranking),

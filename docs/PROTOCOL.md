@@ -234,3 +234,7 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
   - `posession`, `passtype`, `deffence`, `match_up`, `favorite_play` (each 3-int array), `favorite_play_rate` (`int`).
 - **`CMD_REQWATCHL_BLOCK_MATCH_LIST`** (string `0x142592e80`, resp ctor `sub_141A3C830`, decoder `sub_141A3DA50`):
   - `list_type` (`"ADD"`), `list_num` (`int`), `list_key_name` (`"room_id"`), `list_data` (`list`).
+- **Online Information News & Privacy Policy / EULA (`PES2018.exe` Verified)**:
+  - `announce_type` enum (`sub_1418C7CF0`, table `0x142FE3198`, initialized `0x1402B49B4..0x1402B4A3E`): ONLY 4 valid strings — `[0] NO_BANNER_INFO`, `[1] BANNER_INFO`, `[2] COMPE_INFO`, `[3] PERSONAL_INFO`. Any other string leaves `announce_type = 6` (invalid), blocking `OnlineInformationNotice` (`0x140B1DA4D`) and `CmdGetInfobody::OnRequest` (`0x140EB3734`).
+  - `CMD_GET_INFOBODY` (`sub_1419C6060`, `sub_140EB3870`): `param_1` and `param_2` are msgpack positive integers (`int`), and `BANNER_INFO` fetches its banner PNG from `UrlType[38] = TOPINFO`.
+  - Privacy Policy / User Agreement (`ProcessOnlineInformationGetEura` `0x1411315E0` -> `sub_140E51B70` -> `sub_1418C82F0(9)`): looks up `UrlType[9] = EULA_PES` (and `49 = EULA_MYCLUB`, `55 = EULA_STORE`, `60 = EULA_PES_LEAGUE`, `71 = EULA_KONAMIID`) from `CMD_GET_URLLIST`, performs HTTP GET (`<= 128 KB`), and assigns the raw non-empty UTF-8 body directly via `sub_140DBA350` (`/pes18/eula`).
