@@ -52,7 +52,8 @@ Last updated: **2026-12-15**.
 - [x] Live ticking `Time Left` countdown (`< 99:59` window verified via `sub_140C36A50`) & `Rating: OFF` (`entry_limit_rating_max = 9999` verified via `sub_140C45860`) — **Verified Live** (`Time left: 58:07`)
 - [x] SQLite Game Plan persistence (`CMD_SET_GAMEPLAN` / `CMD_GET_GAMEPLAN`, fixing scrambled formations on entry) — **Verified Live**
 - [x] Custom PNG **Banner** (`1000×100 px`, 10:1) & **Logo** (`256×256 px`, 1:1) upload + HTTP serving via `UtilDlImg` (`sub_140F3D4C0`), extensionless AFP filename fix (`sub_1400C83E0`), and clean `NO_LICENSE` menu theme override to prevent UCL emblem overlap (`sub_140DE44C0`) — **Verified Live**
-- [ ] Live 2-player `COMPE` match test & automated Knockout / Playoff stage progression (`Round of 16` -> `Quarter-Finals` -> `Semi-Finals` -> `Final` + commendation rewards)
+- [x] Knockout / Playoff Bracket Engine (`competition_store/playoff.py` + `handlers/competition_playoff.py`): Top-16 seeding, automatic BYE cascading for 2–16 players (`MATCH_1` -> `MATCH_2` -> `MATCH_3` -> `MATCH_4`), `CMD_GET_COMPLG_TOURNAMENT` / `PLAYOFF_MATCH_NTL` / `PLAYOFF_PLAY_OK` / `PLAYOFF_RESULTS` / `COMMENDATION_DATA`, `CMD_WATCH_COMPLG_*` pushes, Champion/Runner-Up GP rewards, and `[Test Only]` Start Playoff / Reset Qualifier triggers in `/admin` — *Verified via Unit Tests (`tests/test_competition_playoff.py`)*
+- [ ] Live 2-player `COMPE` Qualifier + Playoff match verification in-game
 
 ---
 
@@ -75,8 +76,8 @@ The following PES 2018 modes and server subsystems are queued for future reverse
 ### 4. Online Co-op Match Entry Completion (`[OPEN-06]`, `MODE_CS` / GameRelay)
 - Reverse-engineer the post-`CMD_SET_GAMERELAY_CHECK_RES (NOERR)` protocol on `Lltcp` `ch=14`/`ch=15` (`Msp`/RTT probe or `CMD_WATCH_GAMERELAY_CHECK_RES` trigger) to transition past `"Checking Connection Status."` into live 2vCOM / 3vCOM / 3v3 Co-op kickoff, plus post-match Co-op Level, rating, and Clan point persistence.
 
-### 5. Online Competition Knockout / Playoff Bracket Engine
-- Reverse-engineer exact `CMD_GET_COMPLG_TOURNAMENT`, `CMD_GET_COMPLG_PLAYOFF_MATCH_NTL`, `CMD_GET_COMPLG_PLAYOFF_PLAY_OK`, and `CMD_GET_COMPLG_PLAYOFF_RESULTS` state transitions so Top-16 qualifiers automatically advance from Qualifying Round into live Knockout rounds and award trophies/GP.
+### 5. Online Competition Knockout / Playoff Bracket Engine — DONE (Pending Live Check)
+- Implemented full SQLite-backed Top-16 knockout bracket engine (`comp_playoffs`), IDA-verified `CMD_GET_COMPLG_TOURNAMENT` / `PLAYOFF_MATCH_NTL` / `PLAYOFF_PLAY_OK` / `PLAYOFF_RESULTS` / `COMMENDATION_DATA` + `CMD_WATCH_COMPLG_*` pushes, Champion/Runner-Up GP rewards, and `[Test Only]` `/admin/cup/playoff` trigger/reset controls. Verified by unit tests; pending live 2-player check.
 
 ### 6. LiveUpdate & DLC File Hosting (`/flow` `CMD_GET_DLC_FILELIST`)
 - Reverse-engineer `CMD_GET_DLC_FILELIST` manifest fields (`sub_141A1B1C0`) and client CPK download/verification flow so the server can host custom LiveUpdate squad files synced across all players.
