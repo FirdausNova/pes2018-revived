@@ -6,11 +6,11 @@ Verified PES 2018 protocol schemas (IDA Pro Hex-Rays):
   - CMD_GET_COMPLG_COMMENDATION_DATA : sub_1419F1CF0
   - CMD_GET_COMPLG_PLAYOFF_MATCH_NTL : sub_1419FDB90, OnResponse sub_140EC0AA0
   - CMD_GET_COMPLG_PLAYOFF_PLAY_OK   : sub_141A00BF0 / sub_141A013E0
-  - CMD_WATCH_COMPLG_END_PRE         : sub_141A66570  (is_pre_end="TRUE")
-  - CMD_WATCH_COMPLG_MATCH_START_TIME: sub_141A681F0  (is_waiting_time="TRUE", match_start_time)
-  - CMD_WATCH_COMPLG_MATCH_START     : sub_141A67340  (is_match_start="TRUE", time_limit)
-  - CMD_WATCH_COMPLG_END_MATCH       : win_pid, end_kind, is_pk, is_draw, is_degradeNum
-  - CMD_WATCH_COMPLG_END             : sub_141A64C40  (end_kind, is_disqualified, my_last_result)
+  - CMD_WATCH_COMPLG_END_PRE         : sub_1480A4B20  (is_pre_end="YES")
+  - CMD_WATCH_COMPLG_MATCH_START_TIME: sub_1480B1450  (is_waiting_time="TRUE", match_start_time)
+  - CMD_WATCH_COMPLG_MATCH_START     : sub_1480AB830  (is_match_start="YES", time_limit)
+  - CMD_WATCH_COMPLG_END_MATCH       : sub_140EDAC30  (win_pid, end_kind="NORMAL_END", is_pk, is_draw, is_degradeNum="NO")
+  - CMD_WATCH_COMPLG_END             : sub_140EDA810  (end_kind=SECOND_ROUND_EXIT|FINAL_ADVANCEMENT|END_PLAYOFF, is_disqualified, my_last_result)
 """
 
 from __future__ import annotations
@@ -180,7 +180,7 @@ class CompetitionPlayoffHandlersMixin:
             "game_result_2": t["game_result_2"],
             "game_result_3": t["game_result_3"],
             "game_result_4": t["game_result_4"],
-            "my_result": self.db.get_player_playoff_result(compe_id, pid) if pid > 0 else "NONE",
+            "my_result": self.db.get_player_playoff_result(compe_id, pid) if pid > 0 else "NON",
             "my_pre_rank": int(my_rank),
             "my_team_id": int(entry["team_id"]) if entry else 0,
             "team_name": str(entry["team_name"]) if entry else "",
@@ -261,7 +261,7 @@ class CompetitionPlayoffHandlersMixin:
             self._pack_matching_member(h_pid, matching_order=0, is_owner=True, side="HOME", compe_id=compe_id),
             self._pack_matching_member(a_pid, matching_order=1, is_owner=False, side="AWAY", compe_id=compe_id),
         ]
-        match_start = {"is_match_start": "TRUE", "time_limit": 60}
+        match_start = {"is_match_start": "YES", "time_limit": 120}
         finish_payload = self._build_watch_matching_payload("FINISH", members_packed)
         for mp in (h_pid, a_pid):
             self._push_to_pid(mp, "CMD_WATCH_COMPLG_MATCH_START", match_start)
@@ -273,17 +273,42 @@ class CompetitionPlayoffHandlersMixin:
         return {}
 
     def broadcast_playoff_started(self, compe_id: int) -> int:
-        """Push qualifier-end and round-start countdown to all entered/watching players."""
+        """Push match start time, qualifier end, and FINAL_ADVANCEMENT/exit to all players."""
         state = self.db.get_playoff_state(compe_id)
         if state["phase"] != "PLAYOFF":
             return 0
         pids = self._get_compe_audience_pids(compe_id)
+        qualified = set(state.get("bracket", {}).get("qualified_pids") or [])
         start_payload = {"is_waiting_time": "TRUE", "match_start_time": int(state["round_start_time"])}
         for pid in pids:
-            self._push_to_pid(pid, "CMD_WATCH_COMPLG_END_PRE", {"is_pre_end": "TRUE"})
+            # Order verified in OnlineModeTaskCompeWatching.cpp (sub_140F1BA70 + sub_140F1C2C0):
+            # MATCH_START_TIME sets *(v3+88) before END(FINAL_ADVANCEMENT) so transition to Playoff is immediate.
             self._push_to_pid(pid, "CMD_WATCH_COMPLG_MATCH_START_TIME", start_payload)
+            self._push_to_pid(pid, "CMD_WATCH_COMPLG_END_PRE", {"is_pre_end": "YES"})
+            end_kind = "FINAL_ADVANCEMENT" if pid in qualified else "SECOND_ROUND_EXIT"
+            self._push_to_pid(
+                pid,
+                "CMD_WATCH_COMPLG_END",
+                {"end_kind": end_kind, "is_disqualified": "NO", "my_last_result": end_kind},
+            )
         log.info("Playoff started for compe_id=%d round=%s notified=%d", compe_id, state["match_count"], len(pids))
         return len(pids)
+
+    def broadcast_playoff_match_start(self, compe_id: int, *, time_limit: int = 120) -> int:
+        """Push CMD_WATCH_COMPLG_MATCH_START to active players in the current playoff round."""
+        state = self.db.get_playoff_state(compe_id)
+        if state["phase"] != "PLAYOFF":
+            return 0
+        payload = {"is_match_start": "YES", "time_limit": int(time_limit)}
+        notified = 0
+        for m in self.db.get_active_playoff_matches(compe_id):
+            if m.get("is_end") == "TRUE":
+                continue
+            for mp in (int(m["home_pid"]), int(m["away_pid"])):
+                self._push_to_pid(mp, "CMD_WATCH_COMPLG_MATCH_START", payload)
+                notified += 1
+        log.info("Playoff round match start pushed compe_id=%d round=%s players=%d", compe_id, state["match_count"], notified)
+        return notified
 
     def on_playoff_match_completed(
         self,
@@ -313,10 +338,10 @@ class CompetitionPlayoffHandlersMixin:
         has_pk = home_pk > 0 or away_pk > 0
         end_match = {
             "win_pid": int(res["win_pid"]),
-            "end_kind": "FINISH",
+            "end_kind": "NORMAL_END",
             "is_pk": "YES" if has_pk else "NO",
             "is_draw": "NO",
-            "is_degradeNum": 0,
+            "is_degradeNum": "NO",
         }
         for mp in (home_pid, away_pid):
             self._push_to_pid(mp, "CMD_WATCH_COMPLG_END_MATCH", end_match)
@@ -337,7 +362,7 @@ class CompetitionPlayoffHandlersMixin:
                     pid,
                     "CMD_WATCH_COMPLG_END",
                     {
-                        "end_kind": "FINISH",
+                        "end_kind": "END_PLAYOFF",
                         "is_disqualified": "NO",
                         "my_last_result": self.db.get_player_playoff_result(compe_id, pid),
                     },

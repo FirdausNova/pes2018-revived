@@ -35,6 +35,7 @@ class Pes18TcpServer:
         self.aes = NclCryptAes(aes_key) if aes_key else None
         self._server: asyncio.AbstractServer | None = None
         self.active_sessions: dict[str, tuple[ClientSession, asyncio.StreamWriter]] = {}
+        self._bg_tasks: set[asyncio.Task[object]] = set()
 
     def list_active_sessions(self) -> list[dict[str, object]]:
         out: list[dict[str, object]] = []
@@ -72,6 +73,22 @@ class Pes18TcpServer:
             return
         loop.create_task(self._flush_other_pushes(""))
 
+    def schedule_playoff_match_start(self, compe_id: int, delay_sec: float = 15.0) -> None:
+        """After `delay_sec`, push CMD_WATCH_COMPLG_MATCH_START to active playoff players."""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+
+        async def _fire() -> None:
+            await asyncio.sleep(max(0.0, float(delay_sec)))
+            if self.dispatcher.broadcast_playoff_match_start(compe_id) > 0:
+                await self._flush_other_pushes("")
+
+        task = loop.create_task(_fire())
+        self._bg_tasks.add(task)
+        task.add_done_callback(self._bg_tasks.discard)
+
     async def start(self) -> None:
         self._server = await asyncio.start_server(
             self._handle_client,
@@ -88,6 +105,9 @@ class Pes18TcpServer:
         return int(self._server.sockets[0].getsockname()[1])
 
     async def stop(self) -> None:
+        for t in list(self._bg_tasks):
+            t.cancel()
+        self._bg_tasks.clear()
         self.kick_all_sessions()
         if self._server is not None:
             self._server.close()

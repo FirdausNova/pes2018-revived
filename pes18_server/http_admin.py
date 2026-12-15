@@ -107,6 +107,7 @@ class AdminHttpHandlersMixin:
         if self.tcp_server is not None:
             notified = self.tcp_server.dispatcher.broadcast_playoff_started(cid)
             self.tcp_server.flush_all_pushes()
+            self.tcp_server.schedule_playoff_match_start(cid, delay_sec=15.0)
         msg = urllib.parse.quote_plus(
             f"[Test Only] Started Playoff for cup #{cid} ({res['match_count']}, notified {notified} players)"
         )

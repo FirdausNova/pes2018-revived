@@ -132,13 +132,13 @@ Verified target binary: **`PES2018.exe` (PC x64, Patch 1.05.00, Data Pack 4.00, 
 - **`CMD_GET_COMPLG_PLAYOFF_MATCH_NTL` (`sub_1419FDB90` / `sub_140EC0AA0`) & `CMD_GET_COMPLG_PLAYOFF_PLAY_OK` (`sub_141A00BF0`)**:
   - `match_table` items wrap `packb({"home": packb({...}), "away": packb({...})})` with NTL addresses (`host_addr`, `reflexive_addr`, `relayed_addr`, `ntl_nat_type`), team info, `has_guestplayer="NO"`, `ml_team_type="NONE"`.
   - When both paired players send `CMD_GET_COMPLG_PLAYOFF_PLAY_OK`, the server creates a `COMPE` P2P match room and pushes `CMD_WATCH_COMPLG_MATCH_START` + `CMD_WATCH_MATCHING` (`FINISH`).
-- **`CMD_GET_COMPLG_PLAYOFF_RESULTS` (`sub_141A02EA0`)**: adds `my_result` (`NONE`, `PRE_ELIMINATE`, `BEST16`, `BEST8`, `BEST4`, `SECOND_PLACE`, `CHAMPION`), `my_pre_rank`, `my_team_id`, `team_name`.
-- **Playoff Server Pushes (`rqid=0`)**:
-  - `CMD_WATCH_COMPLG_END_PRE` (`sub_141A66570`): `{"is_pre_end": "TRUE"}`
-  - `CMD_WATCH_COMPLG_MATCH_START_TIME` (`sub_141A681F0`): `{"is_waiting_time": "TRUE", "match_start_time": int}`
-  - `CMD_WATCH_COMPLG_MATCH_START` (`sub_141A67340`): `{"is_match_start": "TRUE", "time_limit": int}`
-  - `CMD_WATCH_COMPLG_END_MATCH`: `{"win_pid": int, "end_kind": "FINISH", "is_pk": "YES"|"NO", "is_draw": "NO", "is_degradeNum": 0}`
-  - `CMD_WATCH_COMPLG_END` (`sub_141A64C40`): `{"end_kind": "FINISH", "is_disqualified": "NO", "my_last_result": str}`
+- **`CMD_GET_COMPLG_PLAYOFF_RESULTS` (`sub_141A02EA0`)**: adds `my_result` (`sub_1402B5320`: `NON`, `SECOND_ROUND_EXIT`, `FINAL_ADVANCEMENT`, `BEST_8`, `BEST_4`, `SECOND_PLACE`, `VICTORY`), `my_pre_rank`, `my_team_id`, `team_name`.
+- **Playoff Server Pushes (`rqid=0`, processed by `OnlineModeTaskCompeWatching.cpp` `sub_140F1BA70` + `sub_140F1C2C0`)**:
+  - `CMD_WATCH_COMPLG_MATCH_START_TIME` (`sub_1480B1450`): `{"is_waiting_time": "TRUE", "match_start_time": int}` (must arrive before `FINAL_ADVANCEMENT` for immediate transition to `Online/Compe/Sub/ProcGoPlayoff`)
+  - `CMD_WATCH_COMPLG_END_PRE` (`sub_1480A4B20`): `{"is_pre_end": "YES"}` (3 bytes `"YES"`, NOT `"TRUE"`)
+  - `CMD_WATCH_COMPLG_END` (`sub_140EDA810`, `sub_1402B5200`, `sub_1402B5320`): `{"end_kind": "SECOND_ROUND_EXIT"|"FINAL_ADVANCEMENT"|"END_PLAYOFF", "is_disqualified": "NO", "my_last_result": str}`
+  - `CMD_WATCH_COMPLG_MATCH_START` (`sub_1480AB830`): `{"is_match_start": "YES", "time_limit": int}` (triggers `Online/Compe/Main/Menu` round launch)
+  - `CMD_WATCH_COMPLG_END_MATCH` (`sub_140EDAC30`, `sub_1402B6D10`): `{"win_pid": int, "end_kind": "NORMAL_END", "is_pk": "YES"|"NO", "is_draw": "NO", "is_degradeNum": "NO"}`
 
 ---
 

@@ -3,7 +3,7 @@
 Verified PES 2018 protocol enums & schemas:
   - match_count: MATCH_1 (R16, 8 games), MATCH_2 (QF, 4 games), MATCH_3 (SF, 2 games), MATCH_4 (Final, 1 game)
   - game_result_1..4: is_end is "TRUE"/"FALSE" (sub_140EC3960 @ 0x140EC3A68)
-  - my_result / my_last_result: NONE, PRE_ELIMINATE, BEST16, BEST8, BEST4, SECOND_PLACE, CHAMPION
+  - my_result / my_last_result (sub_1402B5320): NON, SECOND_ROUND_EXIT, FINAL_ADVANCEMENT, BEST_8, BEST_4, SECOND_PLACE, VICTORY
   - competition status: STARTED (qualifier) -> MATCH_CLOSED (playoff) -> FINISHED (champion crowned)
 """
 
@@ -18,7 +18,7 @@ from typing import Any
 PLAYOFF_BRACKET_SEED_ORDER: tuple[int, ...] = (0, 15, 7, 8, 3, 12, 4, 11, 1, 14, 6, 9, 2, 13, 5, 10)
 ROUND_MATCH_COUNTS: dict[int, int] = {1: 8, 2: 4, 3: 2, 4: 1}
 ROUND_NAMES: dict[int, str] = {1: "MATCH_1", 2: "MATCH_2", 3: "MATCH_3", 4: "MATCH_4"}
-ROUND_ELIM_RESULT: dict[int, str] = {1: "BEST16", 2: "BEST8", 3: "BEST4", 4: "SECOND_PLACE"}
+ROUND_ELIM_RESULT: dict[int, str] = {1: "FINAL_ADVANCEMENT", 2: "BEST_8", 3: "BEST_4", 4: "SECOND_PLACE"}
 CHAMPION_REWARD_GP = 10000
 RUNNER_UP_REWARD_GP = 5000
 
@@ -127,7 +127,7 @@ def _compute_player_results(bracket: dict[str, Any]) -> dict[str, str]:
                 results[str(loser)] = ROUND_ELIM_RESULT[r]
     champ = int(bracket.get("champion_pid") or 0)
     if champ > 0:
-        results[str(champ)] = "CHAMPION"
+        results[str(champ)] = "VICTORY"
     return results
 
 
@@ -328,13 +328,13 @@ class CompetitionPlayoffMixin:
     def get_player_playoff_result(self, compe_id: int, pid: int) -> str:
         state = self.get_playoff_state(compe_id)
         if state["phase"] == "QUALIFIER":
-            return "NONE"
+            return "NON"
         bracket = state["bracket"]
         res = bracket.get("results", {}).get(str(int(pid)))
         if res:
             return str(res)
         if int(pid) in bracket.get("qualified_pids", []):
-            return "NONE"
+            return "FINAL_ADVANCEMENT"
         if self.get_competition_entry(compe_id, pid) is not None:
-            return "PRE_ELIMINATE"
-        return "NONE"
+            return "SECOND_ROUND_EXIT"
+        return "NON"

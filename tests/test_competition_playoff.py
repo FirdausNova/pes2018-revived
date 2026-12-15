@@ -89,7 +89,9 @@ class TestCompetitionPlayoff(ServerTestCase):
 
             notified = self.dispatcher.broadcast_playoff_started(1)
             self.assertEqual(notified, 2)
-            self.assertIn("CMD_WATCH_COMPLG_END_PRE", [m["msgid"] for m in s1.pending_pushes])
+            p1_pushes = {m["msgid"]: m for m in s1.pending_pushes}
+            self.assertEqual(p1_pushes["CMD_WATCH_COMPLG_END_PRE"]["is_pre_end"], "YES")
+            self.assertEqual(p1_pushes["CMD_WATCH_COMPLG_END"]["end_kind"], "FINAL_ADVANCEMENT")
             self.assertIn("CMD_WATCH_COMPLG_MATCH_START_TIME", [m["msgid"] for m in s2.pending_pushes])
             s1.pending_pushes.clear()
             s2.pending_pushes.clear()
@@ -129,7 +131,7 @@ class TestCompetitionPlayoff(ServerTestCase):
             # Verify PLAYOFF_RESULTS and COMMENDATION_DATA
             res1 = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COMPLG_PLAYOFF_RESULTS", "rqid": 20, "compe_id": 1})
             res2 = self.dispatcher.dispatch(s2, {"msgid": "CMD_GET_COMPLG_PLAYOFF_RESULTS", "rqid": 21, "compe_id": 1})
-            self.assertEqual(res1["my_result"], "CHAMPION")
+            self.assertEqual(res1["my_result"], "VICTORY")
             self.assertEqual(res2["my_result"], "SECOND_PLACE")
             final_blob = unpackb(res1["game_result_4"][0])
             self.assertEqual(final_blob["is_end"], "TRUE")
@@ -180,8 +182,8 @@ class TestCompetitionPlayoff(ServerTestCase):
             finals = self.db.get_active_playoff_matches(1)
             self.assertEqual(len(finals), 1)
             self.assertEqual({finals[0]["home_pid"], finals[0]["away_pid"]}, {m0["home_pid"], m1["away_pid"]})
-            self.assertEqual(self.db.get_player_playoff_result(1, m0["away_pid"]), "BEST4")
-            self.assertEqual(self.db.get_player_playoff_result(1, m1["home_pid"]), "BEST4")
+            self.assertEqual(self.db.get_player_playoff_result(1, m0["away_pid"]), "BEST_4")
+            self.assertEqual(self.db.get_player_playoff_result(1, m1["home_pid"]), "BEST_4")
         finally:
             for s, _ in sessions:
                 self.dispatcher.cleanup_session(s)
