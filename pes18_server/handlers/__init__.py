@@ -39,6 +39,7 @@ from ..database import Database
 from .competition import CompetitionHandlersMixin
 from .competition_playoff import CompetitionPlayoffHandlersMixin
 from .competition_rankings import CompetitionRankingsHandlersMixin
+from .coop_clans import CoopClansHandlersMixin
 from .coop_matching import CoopMatchingHandlersMixin
 from .coop_rooms import CoopRoomsHandlersMixin
 from .divisions import DivisionHandlersMixin
@@ -71,6 +72,7 @@ class CommandDispatcher(
     QuickMatchRelayHandlersMixin,
     DivisionHandlersMixin,
     CoopRoomsHandlersMixin,
+    CoopClansHandlersMixin,
     CoopMatchingHandlersMixin,
     CompetitionHandlersMixin,
     CompetitionRankingsHandlersMixin,
