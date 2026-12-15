@@ -49,6 +49,7 @@ from .pesleague import PesLeagueHandlersMixin
 from .pesleague_stats import PesLeagueStatsHandlersMixin
 from .player import PlayerHandlersMixin
 from .quickmatch import QuickMatchHandlersMixin
+from .quickmatch_relay import QuickMatchRelayHandlersMixin
 from .results import ResultsHandlersMixin
 from .room import RoomHandlersMixin
 from .room_push import RoomPushMixin
@@ -67,6 +68,7 @@ class CommandDispatcher(
     RoomHandlersMixin,
     MatchHandlersMixin,
     QuickMatchHandlersMixin,
+    QuickMatchRelayHandlersMixin,
     DivisionHandlersMixin,
     CoopRoomsHandlersMixin,
     CoopMatchingHandlersMixin,
