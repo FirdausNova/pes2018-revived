@@ -94,6 +94,10 @@ class TestPesLeague(ServerTestCase):
             self.assertEqual(info["entry_compe"], "NO")
             self.assertEqual(unpackb(info["compe_data"])["match_type"], "PES_LEAGUE_MATCH_1VS1")
             self.assertEqual(unpackb(info["compe_regulation"])["ranking_match_num"], 5)
+            clan_basic = unpackb(unpackb(info["clan_info"])["basic_settings"])
+            owner_uid = unpackb(clan_basic["owner_info"])["user_id"]
+            self.assertIsInstance(owner_uid, bytes)
+            self.assertIsInstance(unpackb(owner_uid)["psn_user_id"], bytes)
 
             ov, seq = await self._rpc(
                 r, w, seq,
@@ -105,7 +109,12 @@ class TestPesLeague(ServerTestCase):
                 r, w, seq,
                 {"msgid": "CMD_GET_PESLEAGUE_COMPE_PARTICIPATION_RIGHT", "rqid": 7, "pid": pid, "compe_id": 101, "round_id": 1},
             )
-            self.assertEqual(unpackb(pr["participation_right"])["is_get"], "NO")
+            pr_obj = unpackb(pr["participation_right"])
+            self.assertEqual(pr_obj["is_get"], "NO")
+            owner_nm = unpackb(pr_obj["clan_owner_name"])
+            self.assertIsInstance(owner_nm["npid"], bytes)
+            self.assertIsInstance(unpackb(owner_nm["npid"])["handler"], bytes)
+            self.assertIsInstance(owner_nm["psn_user_id"], bytes)
 
             tl, seq = await self._rpc(
                 r, w, seq,

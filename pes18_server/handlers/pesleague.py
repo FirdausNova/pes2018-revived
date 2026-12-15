@@ -56,12 +56,11 @@ def _empty_clan_stats() -> bytes:
 
 
 def _empty_clan_info() -> bytes:
+    psn_user_id = packb({"account_id": 0, "online_id": "", "is_valid_cache": "NO"})
+    user_id = packb({"pid": 0, "xuid_one": "", "psn_user_id": psn_user_id, "pname": ""})
     owner_info = packb(
         {
-            "xuid_one": "",
-            "psn_user_id": {"account_id": 0, "online_id": "", "is_valid_cache": "NO"},
-            "pname": "",
-            "user_id": 0,
+            "user_id": user_id,
             "coop_level": 1,
             "is_coop_beginner": "NO",
             "is_follow": "NO",
@@ -93,14 +92,18 @@ def _empty_user_name(name: str = "", pid: int = 0) -> bytes:
     return packb(
         {
             "name": name,
-            "npid": {
-                "handler": {"data": "", "term": 0, "dummy": []},
-                "opt": [],
-                "reserved": [],
-            },
+            "npid": packb(
+                {
+                    "handler": packb({"data": "", "term": 0, "dummy": []}),
+                    "opt": [],
+                    "reserved": [],
+                }
+            ),
             "xuid": 0,
             "xuid_one": "",
-            "psn_user_id": {"account_id": pid, "online_id": "", "is_valid_cache": "NO"},
+            "psn_user_id": packb(
+                {"account_id": pid, "online_id": "", "is_valid_cache": "NO"}
+            ),
         }
     )
 
@@ -256,7 +259,6 @@ class PesLeagueHandlersMixin:
                 "is_exist_participation_right": "YES",
                 "is_exist_rewardInfo": "YES",
                 "compe_license": comp["compe_license"],
-                "use_ball_id": -1,
                 "is_e_sports": "YES",
                 "is_pesleague_stadium": "YES",
             }
