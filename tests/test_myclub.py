@@ -150,6 +150,22 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
             finally:
                 db.close()
 
+    def test_group_b_myclub_user_info_schema_and_balances(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db, disp, sess, pid = self._make_env(tmp)
+            try:
+                resp = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_USER_INFO", "rqid": 7, "pid": pid})
+                self.assertEqual(resp["result"], RESULT_OK)
+                self.assertEqual(resp["gp"], DEFAULT_MYCLUB_GP)
+                self.assertEqual(resp["pes_point"], DEFAULT_MYCLUB_COINS)
+                self.assertEqual(resp["progress_status"], "PROGRESS_CONTINUE_MYCLUB")
+                self.assertEqual(resp["base_team_id"], 108)
+                self.assertEqual(resp["total_get_player_num"], 18)
+                ht = unpackb(resp["home_town"])
+                self.assertEqual(ht, {"nation_id": 0, "label": "", "name": ""})
+            finally:
+                db.close()
+
 
 if __name__ == "__main__":
     unittest.main()

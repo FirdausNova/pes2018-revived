@@ -256,3 +256,7 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
   - `agent_list` (`list[packb]`), `agent_list_num` (`int`).
 - **`CMD_SET_MYCLUB_VSCOM_GAMERESULT`** (`0x14254c298`, decoder `0x1418CE970..0x1418CFD44`):
   - `player_data` (`packb` with `pid`, `pes_pname`, `rating_type`, `rating`, `oldrating`, `rating_boost_type`, `rating_boost_rate`, `rating_compe`, `team_id`, `side`, `contWin_num`, `is_first`), `gameend_reason` (`str`).
+
+### Group B: myClub User Profile & Economy
+- **`CMD_GET_MYCLUB_USER_INFO`** (`0x1425a3728`, decoder `0x141A8F0C2..0x141A8FF7B`):
+  - `gp` (`uint`), `pes_point` (`uint`), `progress_status` (`str`, enum `0x142548038..0x142548110`: `PROGRESS_CREATE_TEAM` .. `PROGRESS_CONTINUE_MYCLUB`), `team_name`, `team_name_short`, `base_team_id` (`uint`), slot extension costs (`extend_team_player_max_*`, `extend_team_scout_max_*`), `total_get_player_num`, `norma_point_*`, `scout_agent_max`, `tutorial_*`, `team_name_commentary_id`, `home_town` (`packb` with `nation_id`, `label`, `name`).

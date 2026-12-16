@@ -46,6 +46,7 @@ class MyClubHandlersMixin:
             "CMD_GET_MYCLUB_PROCURABLE_GAMEPLAYERLIST": self._cmd_get_myclub_procurable_gameplayerlist,
             "CMD_GET_MYCLUB_MARKET_SCOUTLIST": self._cmd_get_myclub_market_scoutlist,
             "CMD_SET_MYCLUB_VSCOM_GAMERESULT": self._cmd_set_myclub_vscom_gameresult,
+            "CMD_GET_MYCLUB_USER_INFO": self._cmd_get_myclub_user_info,
         }
 
     def _cmd_get_myclub_server_env(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
@@ -109,4 +110,40 @@ class MyClubHandlersMixin:
                 }
             ),
             "gameend_reason": reason,
+        }
+
+    def _cmd_get_myclub_user_info(
+        self, session: ClientSession, req: dict[str, Any]
+    ) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_141A8F0C2..0x141A8FF7B
+        p = self._resolve_session_player(session, req)
+        pid = p.pid if p else int(req.get("pid") or 0)
+        prof = self.db.ensure_myclub_profile(pid, p.name if p else "")
+        return {
+            "gp": int(prof["gp"]),
+            "pes_point": int(prof["pes_point"]),
+            "progress_status": str(prof["progress_status"]),
+            "team_name": str(prof["team_name"]),
+            "team_name_short": str(prof["team_name_short"]),
+            "base_team_id": int(prof["base_team_id"]),
+            "extend_team_player_max_gp": 10000,
+            "extend_team_player_max_pes_point": 100,
+            "extend_team_player_max_discount_gp": 0,
+            "extend_team_player_max_discount_pes_point": 0,
+            "extend_team_player_max_discount_rate": 0,
+            "extend_team_scout_max_gp": 10000,
+            "extend_team_scout_max_pes_point": 100,
+            "extend_team_scout_max_discount_gp": 0,
+            "extend_team_scout_max_discount_pes_point": 0,
+            "extend_team_scout_max_discount_rate": 0,
+            "total_get_player_num": int(prof["total_get_player_num"]),
+            "norma_point_division": 15,
+            "norma_point_sim": 15,
+            "norma_point_vscom": 15,
+            "scout_agent_max": int(prof["scout_slot_max"]),
+            "tutorial_get_person_id": 0,
+            "tutorial_job_change_player_id": 0,
+            "tutorial_target_player_id": 0,
+            "team_name_commentary_id": 0,
+            "home_town": packb({"nation_id": 0, "label": "", "name": ""}),
         }
