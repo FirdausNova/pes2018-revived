@@ -153,3 +153,37 @@ def pack_myclub_squad(
             "gameplan_data": gp_data,
         }
     )
+
+
+def pack_myclub_present(row: dict[str, Any]) -> bytes:
+    """Serialize one myclub_inbox row matching CMD_GET_MYCLUB_PRESENTLIST (0x1418F1F5B)."""
+    item_type = str(row.get("item_type") or "GP").upper()
+    amount = int(row.get("amount") or 0)
+    title = str(row.get("title") or "Gift")
+    return packb(
+        {
+            "present_id": int(row["present_id"]),
+            "name": f"{amount:,} {item_type}" if amount > 0 else title,
+            "title": title,
+            "body": f"Reward: {amount:,} {item_type}",
+            "entity_id": 0,
+            "grade": 0,
+            "skill": "",
+            "player_level": 0,
+            "contract_term": 0,
+            "present_type": item_type,
+            "item": packb(
+                {
+                    "item_type": "",
+                    "item_variation": "",
+                    "item_effect_arg": 0,
+                    "count": 0,
+                    "pes_point_price": 0,
+                }
+            ),
+            "date": int(row.get("created_at") or 0),
+            "count": amount,
+            "team_id": 0,
+            "nation_id": 0,
+        }
+    )

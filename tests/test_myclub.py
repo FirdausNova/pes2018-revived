@@ -249,6 +249,49 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
             finally:
                 db.close()
 
+    def test_inbox_presentlist_claim_and_squad_save_commands(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db, disp, sess, pid = self._make_env(tmp)
+            try:
+                prof = db.ensure_myclub_profile(pid, "MyClubTester")
+                sq_id = int(prof["main_squad_id"])
+
+                plist = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_PRESENTLIST", "rqid": 23, "pid": pid})
+                self.assertEqual(plist["present_list_num"], 1)
+                p0 = unpackb(plist["present_list"][0])
+                self.assertEqual(p0["present_type"], "GP")
+                self.assertEqual(p0["count"], 10000)
+
+                recv = disp.dispatch(
+                    sess,
+                    {"msgid": "CMD_RECV_MYCLUB_PRESENT", "rqid": 24, "pid": pid, "present_id": p0["present_id"], "is_all": "NO"},
+                )
+                self.assertEqual(recv["receive_result_list_num"], 1)
+                r0 = unpackb(recv["receive_result_list"][0])
+                self.assertEqual(r0["result"], RESULT_OK)
+                self.assertEqual(db.ensure_myclub_profile(pid)["gp"], DEFAULT_MYCLUB_GP + 10000)
+
+                # Inbox is now empty and mainmenu present_num drops to 0
+                plist2 = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_PRESENTLIST", "rqid": 25, "pid": pid})
+                self.assertEqual(plist2["present_list_num"], 0)
+                menu = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_MAINMENU_INFO", "rqid": 26, "pid": pid})
+                self.assertEqual(menu["present_num"], 0)
+
+                # Squad save commands persist gameplan and name
+                disp.dispatch(
+                    sess,
+                    {"msgid": "CMD_SET_MYCLUB_SQUAD_GAMEPLAN", "rqid": 27, "pid": pid, "squad_id": sq_id, "gameplan_data": "ABCD"},
+                )
+                disp.dispatch(
+                    sess,
+                    {"msgid": "CMD_SET_MYCLUB_SQUAD_NAME", "rqid": 28, "pid": pid, "squad_id": sq_id, "name": "Galacticos"},
+                )
+                gp_get = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_SQUAD_GAMEPLAN", "rqid": 29, "pid": pid, "squad_id": sq_id})
+                self.assertEqual(gp_get["gameplan_data"], "ABCD")
+                self.assertEqual(db.list_myclub_squads(pid)[0]["name"], "Galacticos")
+            finally:
+                db.close()
+
 
 if __name__ == "__main__":
     unittest.main()

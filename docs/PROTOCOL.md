@@ -278,3 +278,9 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
 - **`CMD_GET_MYCLUB_LOGIN_BONUS`** (`0x14196F2AB..0x141970283`): `login_bonus_list`, `login_bonus_list_num`, `today_bonus_number`, `is_bonus`.
 - **`CMD_GET_MYCLUB_CLOUDMATCH_BONUS`** (`0x141989BA1..0x14198C30C`): `cloud_bonus` (`packb`), `match_num`, `win_num`, `lose_num`, `draw_num`, `match_list`, `match_list_num`.
 - **`CMD_GET_MYCLUB_ITEMLIST`** (`0x1419695AB`), **`CMD_GET_MYCLUB_AGENTLIST`** (`0x1419848AB`), **`CMD_GET_MYCLUB_MARKET_AGENTLIST`** (`0x1418E177B`), **`CMD_GET_MYCLUB_EVENT_FEED`** (`0x141956C8E`).
+
+### Group E: Inbox (Present Box), Achievements & Squad Save
+- **`CMD_GET_MYCLUB_PRESENTLIST`** (`0x1418F1F5B..0x1418F2EA4`): `present_list` (`list[packb]` with `present_id`, `name`, `title`, `body`, `entity_id`, `grade`, `skill`, `player_level`, `contract_term`, `present_type` enum `0x1402BC079..0x1402BC0F1` `SCOUT`/`SPECIAL_AGENT`/`TOP_AGENT`/`COACH`/`GP`/`PES_POINT`, `item` `packb`, `date`, `count`, `team_id`, `nation_id`), `present_list_num`.
+- **`CMD_RECV_MYCLUB_PRESENT`** (`0x1419627BC..0x141963884`): req `present_id`, `is_all` (`YES`/`NO`); resp `receive_result_list` (`list[packb]` with `item` `packb` + `result` str `RESULT_OK`), `receive_result_list_num`.
+- **`CMD_GET_MYCLUB_ACHIEVEMENTLIST`** (`0x14196CF6C..0x14196E441`): `achievement_list`, `achievement_list_num`.
+- **`CMD_SET_MYCLUB_SQUAD_GAMEPLAN`** (`0x1419A9AB9`), **`CMD_SET_MYCLUB_SQUAD_GAMEPLAYER`** (`0x1419B6C69`), **`CMD_SET_MYCLUB_SQUAD_NAME`** (`0x1419BBAB9`): `{}`.

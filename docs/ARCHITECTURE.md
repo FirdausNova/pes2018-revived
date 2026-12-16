@@ -16,7 +16,7 @@ tcp_server.py ──► mio.py + crypto.py         http_server.py ──► admi
 msgpack_codec.py  (bytes ⇄ dict)
    │
    ▼
-handlers/__init__.py  CommandDispatcher.dispatch()   (msgid → handler via _routes, 223 routes)
+handlers/__init__.py  CommandDispatcher.dispatch()   (msgid → handler via _routes, 241 routes)
    │
    ▼
 handlers/<domain>.py  _cmd_*()  ──►  database.py / *_store.py (SQLite & in-memory stores)
@@ -74,7 +74,7 @@ Key ideas:
 
 | File | Mixin | Owns |
 |---|---|---|
-| `__init__.py` | `CommandDispatcher` | Composes all mixins, owns the `_routes` table (223 routes), `dispatch()`, `cleanup_session()` |
+| `__init__.py` | `CommandDispatcher` | Composes all mixins, owns the `_routes` table (241 routes), `dispatch()`, `cleanup_session()` |
 | `session.py` | — | `ClientSession` dataclass (per-connection state, bounded push queue) |
 | `gate.py` | `GateHandlersMixin` | Server list/version/time/env, URL list (`BANNER`, `LOGO`, `ADFILE`, rankings, etc.), challenge code, login + FIFO `ACCOUNT -> MENU` handoff, maintenance, news, DLC, store, heartbeat, log, disconnect, `_cmd_noop_ok` |
 | `player.py` | `PlayerHandlersMixin` | Player list/create/select, profile, avatar, language, GP achievements, match reject list, SQLite game plan save/load (`CMD_SET_GAMEPLAN` / `CMD_GET_GAMEPLAN`) |
@@ -94,6 +94,8 @@ Key ideas:
 | `coop_clans.py` | `CoopClansHandlersMixin` | Online Co-op main menu, profile, clan CRUD, match data, and Co-op level progression |
 | `coop_matching.py` | `CoopMatchingHandlersMixin` | Online Co-op Casual Match group matching (`CMD_START_COOP_GROUP_MATCHING`) and VS COM opponent assignment |
 | `myclub.py` | `MyClubHandlersMixin` | myClub Phase 1 entry handlers (`SERVER_ENV`, `USER_INFO`, `GAMEPLAYERLIST`, `COACHLIST`, `SQUADLIST`, catalogs, VS COM result sync) |
+| `myclub_menu.py` | `MyClubMenuHandlersMixin` | myClub Main Menu, Divisions (`D12`, 10-match season), Squad Gameplan, Login/Cloud bonuses, and Event Feed |
+| `myclub_inbox.py` | `MyClubInboxHandlersMixin` | myClub Inbox (`PRESENTLIST` / `RECV_MYCLUB_PRESENT` atomic claim), Achievements, and Squad Save (`GAMEPLAN`/`GAMEPLAYER`/`NAME`) |
 | `results.py` | `ResultsHandlersMixin` | Score/foul tracking, post-match verdict builder (`CMD_WATCH_GAMEADDPOINT`), Elo/Division/Competition/PES LEAGUE standings updates, match history (`CMD_GET_GAMERESULTS`), analytics & abnormal-end telemetry |
 
 ### Data layer
@@ -217,9 +219,9 @@ docs: ...             documentation only        chore: ...        tooling, ignor
 | Level | What it covers | Where |
 |---|---|---|
 | Unit | Crypto, MessagePack, MIO framing, GameRelay Lltcp | `tests/test_crypto_codec.py`, `tests/test_gamerelay.py` |
-| Route smoke | Every registered route is callable, route count unchanged (223) | `tests/test_routes.py` |
+| Route smoke | Every registered route is callable, route count unchanged (241) | `tests/test_routes.py` |
 | Memory hygiene | Bounded MIO/push buffers, stalled HTTP connection reaping, CNG handle safety | `tests/test_memory_hygiene.py` |
-| Integration (in-process) | Real TCP/HTTP/UDP servers on temp ports and a temp database (63 tests total across 18 files) | `tests/test_servers.py`, `tests/test_accounts.py`, `tests/test_lobby_room.py`, `tests/test_match.py`, `tests/test_quickmatch.py`, `tests/test_divisions.py`, `tests/test_competition.py`, `tests/test_competition_admin.py`, `tests/test_competition_playoff.py`, `tests/test_pesleague.py`, `tests/test_coop.py`, `tests/test_dlc.py`, `tests/test_portal.py`, `tests/test_myclub.py` |
+| Integration (in-process) | Real TCP/HTTP/UDP servers on temp ports and a temp database (65 tests total across 18 files) | `tests/test_servers.py`, `tests/test_accounts.py`, `tests/test_lobby_room.py`, `tests/test_match.py`, `tests/test_quickmatch.py`, `tests/test_divisions.py`, `tests/test_competition.py`, `tests/test_competition_admin.py`, `tests/test_competition_playoff.py`, `tests/test_pesleague.py`, `tests/test_coop.py`, `tests/test_dlc.py`, `tests/test_portal.py`, `tests/test_myclub.py` |
 | Bot | Two simulated clients through a full lobby → room → entry flow | `tools/bot_opponent.py simulate` |
 | Live | Real `PES2018.exe` clients, full match / mode walkthrough | Manual, before tagging a release |
 

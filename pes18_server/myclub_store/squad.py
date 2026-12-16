@@ -85,3 +85,26 @@ class MyClubSquadMixin:
                 "UPDATE myclub_profiles SET cloud_squad_id = ? WHERE pid = ?",
                 (int(squad_id), int(pid)),
             )
+
+    def set_myclub_squad_gameplan(self, pid: int, squad_id: int, gameplan_data: str) -> None:
+        with self._conn:
+            self._conn.execute(
+                "UPDATE myclub_squads SET gameplan_data = ? WHERE pid = ? AND squad_id = ?",
+                (str(gameplan_data or ""), int(pid), int(squad_id)),
+            )
+
+    def set_myclub_squad_members(self, pid: int, squad_id: int, member_ids: list[int]) -> None:
+        cleaned = [int(x) for x in member_ids if int(x) > 0]
+        with self._conn:
+            self._conn.execute(
+                "UPDATE myclub_squads SET member_ids_json = ? WHERE pid = ? AND squad_id = ?",
+                (json.dumps(cleaned), int(pid), int(squad_id)),
+            )
+
+    def set_myclub_squad_name(self, pid: int, squad_id: int, name: str) -> None:
+        cleaned = str(name or "Squad 1").strip()[:32] or "Squad 1"
+        with self._conn:
+            self._conn.execute(
+                "UPDATE myclub_squads SET name = ? WHERE pid = ? AND squad_id = ?",
+                (cleaned, int(pid), int(squad_id)),
+            )
