@@ -6,7 +6,7 @@ Private server emulator for **Pro Evolution Soccer 2018 (PC x64, Patch 1.05.00, 
 
 ## Status
 
-**Online Mode Progress: `62.5%` (`5 / 8` modes Live)** — `██████░░░░` · `5 Live` · `1 Partial` · `2 Planned`
+**Online Mode Progress: `62.5%` (`5 / 8` modes Live)** — `██████░░░░` · `5 Live` · `2 Partial` · `1 Planned`
 
 | Mode | Status |
 |---|---|
@@ -17,7 +17,7 @@ Private server emulator for **Pro Evolution Soccer 2018 (PC x64, Patch 1.05.00, 
 | PES LEAGUE (1v1) | Live |
 | Online Co-op | Partial (`OPEN-06`) |
 | Team Play Lobby (11v11) | Planned |
-| myClub | Planned |
+| myClub | Partial (Phase 1 Live: Menu, Starter Squad, GP/Coins, Inbox) |
 
 See [docs/MILESTONES.md](docs/MILESTONES.md) for per-mode details and the reverse-engineering roadmap, and [docs/ISSUES.md](docs/ISSUES.md) for open/resolved issues.
 

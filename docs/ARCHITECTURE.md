@@ -16,7 +16,7 @@ tcp_server.py ──► mio.py + crypto.py         http_server.py ──► admi
 msgpack_codec.py  (bytes ⇄ dict)
    │
    ▼
-handlers/__init__.py  CommandDispatcher.dispatch()   (msgid → handler via _routes, 241 routes)
+handlers/__init__.py  CommandDispatcher.dispatch()   (msgid → handler via _routes, 245 routes)
    │
    ▼
 handlers/<domain>.py  _cmd_*()  ──►  database.py / *_store.py (SQLite & in-memory stores)
@@ -74,7 +74,7 @@ Key ideas:
 
 | File | Mixin | Owns |
 |---|---|---|
-| `__init__.py` | `CommandDispatcher` | Composes all mixins, owns the `_routes` table (241 routes), `dispatch()`, `cleanup_session()` |
+| `__init__.py` | `CommandDispatcher` | Composes all mixins, owns the `_routes` table (245 routes), `dispatch()`, `cleanup_session()` |
 | `session.py` | — | `ClientSession` dataclass (per-connection state, bounded push queue) |
 | `gate.py` | `GateHandlersMixin` | Server list/version/time/env, URL list (`BANNER`, `LOGO`, `ADFILE`, rankings, etc.), challenge code, login + FIFO `ACCOUNT -> MENU` handoff, maintenance, news, DLC, store, heartbeat, log, disconnect, `_cmd_noop_ok` |
 | `player.py` | `PlayerHandlersMixin` | Player list/create/select, profile, avatar, language, GP achievements, match reject list, SQLite game plan save/load (`CMD_SET_GAMEPLAN` / `CMD_GET_GAMEPLAN`) |
@@ -95,7 +95,7 @@ Key ideas:
 | `coop_matching.py` | `CoopMatchingHandlersMixin` | Online Co-op Casual Match group matching (`CMD_START_COOP_GROUP_MATCHING`) and VS COM opponent assignment |
 | `myclub.py` | `MyClubHandlersMixin` | myClub Phase 1 entry handlers (`SERVER_ENV`, `USER_INFO`, `GAMEPLAYERLIST`, `COACHLIST`, `SQUADLIST`, catalogs, VS COM result sync) |
 | `myclub_menu.py` | `MyClubMenuHandlersMixin` | myClub Main Menu, Divisions (`D12`, 10-match season), Squad Gameplan, Login/Cloud bonuses, and Event Feed |
-| `myclub_inbox.py` | `MyClubInboxHandlersMixin` | myClub Inbox (`PRESENTLIST` / `RECV_MYCLUB_PRESENT` atomic claim), Achievements, and Squad Save (`GAMEPLAN`/`GAMEPLAYER`/`NAME`) |
+| `myclub_inbox.py` | `MyClubInboxHandlersMixin` | myClub Inbox (`PRESENTLIST` / `RECV_MYCLUB_PRESENT` atomic claim), Achievements, Squad Save (`GAMEPLAN`/`GAMEPLAYER`/`NAME`), and auxiliary menu/squad queries |
 | `results.py` | `ResultsHandlersMixin` | Score/foul tracking, post-match verdict builder (`CMD_WATCH_GAMEADDPOINT`), Elo/Division/Competition/PES LEAGUE standings updates, match history (`CMD_GET_GAMERESULTS`), analytics & abnormal-end telemetry |
 
 ### Data layer
