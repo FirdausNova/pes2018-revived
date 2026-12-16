@@ -22,7 +22,6 @@ class MyClubActionsHandlersMixin:
 
     def _myclub_actions_routes(self) -> dict[str, Any]:
         return {
-            "CMD_GET_MYCLUB_RENTAL_GAMEPLAYERLIST": self._cmd_get_myclub_rental_gameplayerlist,
             "CMD_GET_MYCLUB_IS_FIRST_MEMBERLIST": self._cmd_get_myclub_is_first_memberlist,
             "CMD_GET_MYCLUB_GAMEPLAYER_EXPERIENCE": self._cmd_get_myclub_gameplayer_experience,
             "CMD_EXTEND_MYCLUB_GAMEPLAYER": self._cmd_extend_myclub_gameplayer,
@@ -48,12 +47,6 @@ class MyClubActionsHandlersMixin:
     def _pid(self, session: ClientSession, req: dict[str, Any]) -> int:
         p = self._resolve_session_player(session, req)
         return p.pid if p else int(req.get("pid") or 0)
-
-    def _cmd_get_myclub_rental_gameplayerlist(
-        self, session: ClientSession, req: dict[str, Any]
-    ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_141A8C190
-        return {"rental_gameplayer_list": [], "rental_gameplayer_list_num": 0}
 
     def _cmd_get_myclub_is_first_memberlist(
         self, session: ClientSession, req: dict[str, Any]

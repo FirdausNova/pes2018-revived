@@ -135,12 +135,12 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
                 self.assertEqual(sc["special_coach_list"], [])
 
                 proc = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_PROCURABLE_GAMEPLAYERLIST", "rqid": 4, "pid": pid})
-                self.assertEqual(proc["gameplayer_list"], [])
-                self.assertEqual(proc["gameplayer_list_num"], 0)
+                self.assertEqual(len(proc["gameplayer_list"]), proc["gameplayer_list_num"])
+                self.assertGreater(proc["gameplayer_list_num"], 0)
 
                 mkt = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_MARKET_SCOUTLIST", "rqid": 5, "pid": pid})
-                self.assertEqual(mkt["agent_list"], [])
-                self.assertEqual(mkt["agent_list_num"], 0)
+                self.assertEqual(len(mkt["agent_list"]), mkt["agent_list_num"])
+                self.assertGreater(mkt["agent_list_num"], 0)
 
                 vs = disp.dispatch(
                     sess,
@@ -246,8 +246,8 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
                 self.assertEqual(unpackb(cloud["cloud_bonus"])["present_type"], "NONE")
 
                 self.assertEqual(disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_ITEMLIST", "rqid": 19, "pid": pid})["item_list_num"], 5)
-                self.assertEqual(disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_AGENTLIST", "rqid": 20, "pid": pid})["agent_list_num"], 0)
-                self.assertEqual(disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_MARKET_AGENTLIST", "rqid": 21, "pid": pid})["market_agent_list_num"], 0)
+                self.assertGreaterEqual(disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_AGENTLIST", "rqid": 20, "pid": pid})["agent_list_num"], 6)
+                self.assertGreaterEqual(disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_MARKET_AGENTLIST", "rqid": 21, "pid": pid})["market_agent_list_num"], 7)
                 feed = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_EVENT_FEED", "rqid": 22, "pid": pid})
                 self.assertEqual(feed["news_info"], [])
                 self.assertEqual(feed["news_user"], [])

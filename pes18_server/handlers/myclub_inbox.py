@@ -27,7 +27,6 @@ class MyClubInboxHandlersMixin:
             "CMD_SET_MYCLUB_SQUAD_GAMEPLAYER": self._cmd_set_myclub_squad_gameplayer,
             "CMD_SET_MYCLUB_SQUAD_NAME": self._cmd_set_myclub_squad_name,
             "CMD_GET_URGENT_ANNOUNCEMENT": self._cmd_get_urgent_announcement,
-            "CMD_GET_MYCLUB_AUCTION_REPORT_LIST": self._cmd_get_myclub_auction_report_list,
             "CMD_GET_MYCLUB_PLAYER_NUMBER_FIXATION": self._cmd_get_myclub_player_number_fixation,
             "CMD_GET_MYCLUB_CLOUD_SQUADID": self._cmd_get_myclub_cloud_squadid,
         }
@@ -124,12 +123,6 @@ class MyClubInboxHandlersMixin:
                 }
             ),
         }
-
-    def _cmd_get_myclub_auction_report_list(
-        self, session: ClientSession, req: dict[str, Any]
-    ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_1419B8B9E..0x1419B9166
-        return {"auction_report_list": [], "total_auction_report_list_num": 0}
 
     def _cmd_get_myclub_player_number_fixation(
         self, session: ClientSession, req: dict[str, Any]

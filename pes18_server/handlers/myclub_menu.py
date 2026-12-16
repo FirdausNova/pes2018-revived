@@ -80,8 +80,6 @@ class MyClubMenuHandlersMixin:
             "CMD_GET_MYCLUB_LOGIN_BONUS": self._cmd_get_myclub_login_bonus,
             "CMD_GET_MYCLUB_CLOUDMATCH_BONUS": self._cmd_get_myclub_cloudmatch_bonus,
             "CMD_GET_MYCLUB_MAINMENU_INFO": self._cmd_get_myclub_mainmenu_info,
-            "CMD_GET_MYCLUB_AGENTLIST": self._cmd_get_myclub_agentlist,
-            "CMD_GET_MYCLUB_MARKET_AGENTLIST": self._cmd_get_myclub_market_agentlist,
             "CMD_GET_MYCLUB_EVENT_FEED": self._cmd_get_myclub_event_feed,
         }
 
@@ -187,7 +185,7 @@ class MyClubMenuHandlersMixin:
             "rank_coach": 1,
             "rank_coach_total_num": 1,
             "present_num": len(inbox),
-            "scount_num": 0,
+            "scount_num": self.db.count_myclub_owned_scouts(pid) if pid > 0 else 0,
             "resume_match": "NO",
             "exist_compe": "NO",
             "exist_compe_joinnable": "NO",
@@ -208,18 +206,6 @@ class MyClubMenuHandlersMixin:
                 }
             ),
         }
-
-    def _cmd_get_myclub_agentlist(
-        self, session: ClientSession, req: dict[str, Any]
-    ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_1419848AB..0x141985476
-        return {"agent_list": [], "agent_list_num": 0}
-
-    def _cmd_get_myclub_market_agentlist(
-        self, session: ClientSession, req: dict[str, Any]
-    ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_1418E177B..0x1418E2343
-        return {"market_agent_list": [], "market_agent_list_num": 0}
 
     def _cmd_get_myclub_event_feed(
         self, session: ClientSession, req: dict[str, Any]

@@ -48,8 +48,6 @@ class MyClubHandlersMixin:
             "CMD_GET_MYCLUB_SERVER_ENV": self._cmd_get_myclub_server_env,
             "CMD_REQWATCH_MYCLUB_AUCTION_REFUNDED_GP": self._cmd_reqwatch_myclub_auction_refunded_gp,
             "CMD_GET_MYCLUB_SPECIAL_COACH_DATA_LIST": self._cmd_get_myclub_special_coach_data_list,
-            "CMD_GET_MYCLUB_PROCURABLE_GAMEPLAYERLIST": self._cmd_get_myclub_procurable_gameplayerlist,
-            "CMD_GET_MYCLUB_MARKET_SCOUTLIST": self._cmd_get_myclub_market_scoutlist,
             "CMD_SET_MYCLUB_VSCOM_GAMERESULT": self._cmd_set_myclub_vscom_gameresult,
             "CMD_GET_MYCLUB_USER_INFO": self._cmd_get_myclub_user_info,
             "CMD_GET_MYCLUB_GAMEPLAYERLIST": self._cmd_get_myclub_gameplayerlist,
@@ -78,18 +76,6 @@ class MyClubHandlersMixin:
     ) -> dict[str, Any]:
         # Verified in PES2018.exe sub_1419A079B: special_coach_list (array of packb)
         return {"special_coach_list": []}
-
-    def _cmd_get_myclub_procurable_gameplayerlist(
-        self, session: ClientSession, req: dict[str, Any]
-    ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_141A82161: gameplayer_list (array of packb), gameplayer_list_num
-        return {"gameplayer_list": [], "gameplayer_list_num": 0}
-
-    def _cmd_get_myclub_market_scoutlist(
-        self, session: ClientSession, req: dict[str, Any]
-    ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_14191B6BB: agent_list (array of packb), agent_list_num
-        return {"agent_list": [], "agent_list_num": 0}
 
     def _cmd_set_myclub_vscom_gameresult(
         self, session: ClientSession, req: dict[str, Any]
