@@ -6,18 +6,18 @@ Private server emulator for **Pro Evolution Soccer 2018 (PC x64, Patch 1.05.00, 
 
 ## Status
 
-**Online Mode Progress: `62.5%` (`5 / 8` modes Live)** — `██████░░░░` · `5 Live` · `2 Partial` · `1 Planned`
+**Online Mode Progress: `73.8%` overall weighted (`5 / 8` modes `100%` Live)** — `███████░░░` · `5 Live` · `2 Partial` · `1 Planned`
 
-| Mode | Status |
-|---|---|
-| Friendly Match Lobby (1v1) | Live |
-| Quick Match | Live |
-| Online Divisions | Live |
-| Online Competition (Qualifier & Playoff) | Live |
-| PES LEAGUE (1v1) | Live |
-| Online Co-op | Partial (`OPEN-06`) |
-| Team Play Lobby (11v11) | Planned |
-| myClub | Partial (Phase 1 Live: Menu, Starter Squad, GP/Coins, Inbox) |
+| Mode | Progress | Status | Scope / Notes |
+|---|---:|---|---|
+| Friendly Match Lobby (1v1) | `100%` | Live | Lobby/block/rooms, chat, gameplan save, full P2P 1v1 match, Elo & history |
+| Quick Match | `100%` | Live | Matchmaking queue, P2P `CMD_GET_GAMERELAY`, full 1v1 match & Elo persistence |
+| Online Divisions | `100%` | Live | `OC_RANK`, 478 teams (`TEAM_A`–`E`), 10-match `D12`–`D1` seasons & HTTP rankings |
+| Online Competition (Qualifier & Playoff) | `100%` | Live | 28 `COMPLG` cmds, Top-16 knockout playoff brackets, Custom Cup & PNG Banner/Logo Editor |
+| PES LEAGUE (1v1) | `100%` | Live | 16 `PESLEAGUE` cmds, dynamic banners, Balanced Stats 1v1, persistent rankings |
+| Online Co-op | `55%` | Partial (`OPEN-06`) | Menu, Clans, rooms, Casual/VS COM matching & `Lltcp ch=0/1/5`; blocked at `ch=14/15` kickoff |
+| myClub | `25%` | Partial (Phase 1 Live) | Menu, deterministic 18-man starter squad, Team Spirit, GP/Coins ledger, Inbox claim; Phases 2–4 queued |
+| Team Play Lobby (11v11) | `10%` | Planned | Lobby entry (`Team Play 1` `MULTI`) listed; 22-slot room & `Lltcp` relay match sync pending |
 
 See [docs/MILESTONES.md](docs/MILESTONES.md) for per-mode details and the reverse-engineering roadmap, and [docs/ISSUES.md](docs/ISSUES.md) for open/resolved issues.
 

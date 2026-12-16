@@ -2,6 +2,21 @@
 
 Last updated: **2026-12-16**.
 
+## Per-Mode Completion Summary
+
+**Overall Weighted Mode Progress: `73.8%` (`5 / 8` modes `100%` Live)**
+
+| Mode | Progress | Status | Implemented / Remaining |
+|---|---:|---|---|
+| Friendly Match Lobby (1v1) | `100%` | Live | Lobby/block/rooms, owner handover, chat, gameplan save, full P2P 1v1 match, Elo & history |
+| Quick Match | `100%` | Live | Matchmaking options, queue/cancel, P2P `CMD_GET_GAMERELAY`, full 1v1 match & Elo persistence |
+| Online Divisions | `100%` | Live | `OC_RANK`, 478 teams (`TEAM_A`–`E`), 10-match `D12`–`D1` seasons, promotion/relegation & HTTP rankings |
+| Online Competition (Qualifier & Playoff) | `100%` | Live | 28 `COMPLG` cmds, rolling windows, Top-16 knockout playoff brackets, Custom Cup & PNG Banner/Logo Editor |
+| PES LEAGUE (1v1) | `100%` | Live | 16 `PESLEAGUE` cmds + `ONLINE_AD`, dynamic banners, Balanced Stats 1v1, persistent rankings |
+| Online Co-op | `55%` | Partial (`OPEN-06`) | Menu, Clans, rooms, Casual/VS COM matching, `Lltcp ch=0/1/5`; pending `ch=14/15` match entry & post-match Co-op points |
+| myClub | `25%` | Partial (Phase 1 Live) | Phase 1 Live (Menu, starter squad, Team Spirit, GP/Coins ledger, Inbox claim); Phases 2–4 (renewals/EXP, Agents/Scouts/Auctions, matches) pending |
+| Team Play Lobby (11v11) | `10%` | Planned | Lobby config (`Team Play 1` `MULTI`) present; 22-slot room/position selection & `Lltcp` relay match sync pending |
+
 ---
 
 ## Milestone 1: Core Transport, Crypto & Login — DONE (Verified Live)
