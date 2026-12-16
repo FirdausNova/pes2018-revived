@@ -12,6 +12,7 @@ from .constants import (
     DEFAULT_BASE_TEAM_ID,
     DEFAULT_MYCLUB_COINS,
     DEFAULT_MYCLUB_GP,
+    DEFAULT_PLAYER_CONTRACT_TERM,
     DEFAULT_PLAYER_SLOT_MAX,
     DEFAULT_SCOUT_SLOT_MAX,
     STARTER_COACH_IDS,
@@ -66,9 +67,9 @@ class MyClubEconomyMixin:
                 INSERT OR IGNORE INTO myclub_players
                     (pid, gameplayer_id, level, level_limit, exp_total, contract_term,
                      tiredness, uniform_number, games, goals, assists, is_protected)
-                VALUES (?, ?, 1, 30, 0, 10, 0, ?, 0, 0, 0, 0)
+                VALUES (?, ?, 1, 30, 0, ?, 0, ?, 0, 0, 0, 0)
                 """,
-                (pid, gp_id, idx),
+                (pid, gp_id, DEFAULT_PLAYER_CONTRACT_TERM, idx),
             )
         cur_s = self._conn.execute(
             """

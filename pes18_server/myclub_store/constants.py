@@ -6,7 +6,20 @@ faces, and textures are loaded locally by PES2018.exe from its own CPKs.
 
 from __future__ import annotations
 
-MYCLUB_SCHEMA_VERSION = 1
+MYCLUB_SCHEMA_VERSION = 2
+
+# Player contract_term is stored in minutes (90 = 1 match; verified at PES2018.exe 0x140DFF64A)
+CONTRACT_MINUTES_PER_MATCH = 90
+DEFAULT_PLAYER_CONTRACT_TERM = 10 * CONTRACT_MINUTES_PER_MATCH
+
+# Coach adaptability_rate is scaled by 100,000 (0x186A0 = 100%; verified at PES2018.exe 0x1412DFB6F)
+DEFAULT_COACH_ADAPTABILITY_RATE = 100000
+
+# CMD_RECV_MYCLUB_PRESENT receive_result_list[].result enum (verified at PES2018.exe 0x1402C2260)
+PRESENT_RESULT_SUCCESS_ADDED = "SUCCESS_ADDED"
+PRESENT_RESULT_SUCCESS_EXTEND = "SUCCESS_EXTEND"
+PRESENT_RESULT_FAIL_DUPLICATE = "FAIL_DUPLICATE"
+PRESENT_RESULT_FAIL_FULL = "FAIL_FULL"
 
 # Valid progress_status enum strings verified in PES2018.exe (0x142548038..0x142548110)
 VALID_PROGRESS_STATUSES = (

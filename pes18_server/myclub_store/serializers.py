@@ -5,26 +5,26 @@ from __future__ import annotations
 from typing import Any
 
 from ..msgpack_codec import packb
-from .constants import DEFAULT_LEVEL_NEED_EXP
+from .constants import DEFAULT_COACH_ADAPTABILITY_RATE, DEFAULT_LEVEL_NEED_EXP
 
 
 def _default_player_concept() -> bytes:
     return packb(
         {
-            "transition_counter": 70,
-            "transition_possession": 70,
-            "build_up_long": 70,
-            "build_up_short": 70,
-            "attacking_area_side": 70,
-            "attacking_area_center": 70,
-            "mobility_fix": 70,
-            "mobility_float": 70,
-            "defence_type_forecheck": 70,
-            "defence_type_retreat": 70,
-            "press_rule_net_defence": 70,
-            "press_rule_seal_off": 70,
-            "first_df_aggressive": 70,
-            "first_df_safety": 70,
+            "transition_counter": 80,
+            "transition_possession": 80,
+            "build_up_long": 80,
+            "build_up_short": 80,
+            "attacking_area_side": 80,
+            "attacking_area_center": 80,
+            "mobility_fix": 80,
+            "mobility_float": 80,
+            "defence_type_forecheck": 80,
+            "defence_type_retreat": 80,
+            "press_rule_net_defence": 80,
+            "press_rule_seal_off": 80,
+            "first_df_aggressive": 80,
+            "first_df_safety": 80,
         }
     )
 
@@ -106,7 +106,7 @@ def pack_myclub_coach(row: dict[str, Any]) -> bytes:
             "overall": 75,
             "management": int(row["management"]),
             "adaptability": int(row["adaptability"]),
-            "adaptability_rate": 99,
+            "adaptability_rate": DEFAULT_COACH_ADAPTABILITY_RATE,
             "sell_gp": 1000,
             "contract_gp": 1500,
             "contract_pes_point": 40,

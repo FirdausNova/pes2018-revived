@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..config import RESULT_OK
 from ..msgpack_codec import packb, unpackb
+from ..myclub_store.constants import PRESENT_RESULT_SUCCESS_ADDED
 from ..myclub_store.serializers import pack_myclub_present
 from .session import ClientSession
 
@@ -26,6 +26,10 @@ class MyClubInboxHandlersMixin:
             "CMD_SET_MYCLUB_SQUAD_GAMEPLAN": self._cmd_set_myclub_squad_gameplan,
             "CMD_SET_MYCLUB_SQUAD_GAMEPLAYER": self._cmd_set_myclub_squad_gameplayer,
             "CMD_SET_MYCLUB_SQUAD_NAME": self._cmd_set_myclub_squad_name,
+            "CMD_GET_URGENT_ANNOUNCEMENT": self._cmd_get_urgent_announcement,
+            "CMD_GET_MYCLUB_AUCTION_REPORT_LIST": self._cmd_get_myclub_auction_report_list,
+            "CMD_GET_MYCLUB_PLAYER_NUMBER_FIXATION": self._cmd_get_myclub_player_number_fixation,
+            "CMD_GET_MYCLUB_CLOUD_SQUADID": self._cmd_get_myclub_cloud_squadid,
         }
 
     def _cmd_get_myclub_presentlist(
@@ -53,7 +57,9 @@ class MyClubInboxHandlersMixin:
         for row in targets:
             ok, _msg = self.db.claim_myclub_inbox_item(pid, int(row["present_id"]))
             if ok:
-                results.append(packb({"item": pack_myclub_present(row), "result": RESULT_OK}))
+                results.append(
+                    packb({"item": pack_myclub_present(row), "result": PRESENT_RESULT_SUCCESS_ADDED})
+                )
         return {"receive_result_list": results, "receive_result_list_num": len(results)}
 
     def _cmd_get_myclub_achievementlist(
@@ -100,3 +106,42 @@ class MyClubInboxHandlersMixin:
         if pid > 0 and squad_id > 0:
             self.db.set_myclub_squad_name(pid, squad_id, str(req.get("name") or ""))
         return {}
+
+    def _cmd_get_urgent_announcement(
+        self, session: ClientSession, req: dict[str, Any]
+    ) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_141919019..0x14191973A
+        return {
+            "is_announcement": "NO",
+            "announcement_data": packb(
+                {
+                    "online_mode": str(req.get("online_mode") or ""),
+                    "announcement_type": str(req.get("announcement_type") or ""),
+                    "announcement_id": 0,
+                    "read_check": "NO",
+                    "title": "",
+                    "body": "",
+                }
+            ),
+        }
+
+    def _cmd_get_myclub_auction_report_list(
+        self, session: ClientSession, req: dict[str, Any]
+    ) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_1419B8B9E..0x1419B9166
+        return {"auction_report_list": [], "total_auction_report_list_num": 0}
+
+    def _cmd_get_myclub_player_number_fixation(
+        self, session: ClientSession, req: dict[str, Any]
+    ) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_1418D72CE..0x1418D7A72
+        return {"player_number_list": [], "player_number_list_num": 0}
+
+    def _cmd_get_myclub_cloud_squadid(
+        self, session: ClientSession, req: dict[str, Any]
+    ) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_1418D5F51
+        p = self._resolve_session_player(session, req)
+        pid = p.pid if p else int(req.get("pid") or 0)
+        prof = self.db.ensure_myclub_profile(pid, p.name if p else "") if pid > 0 else {}
+        return {"squad_id": int(prof.get("cloud_squad_id") or 1)}

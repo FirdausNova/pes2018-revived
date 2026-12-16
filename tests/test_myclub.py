@@ -12,10 +12,13 @@ from pes18_server.database import Database
 from pes18_server.handlers import ClientSession, CommandDispatcher
 from pes18_server.msgpack_codec import unpackb
 from pes18_server.myclub_store import (
+    DEFAULT_COACH_ADAPTABILITY_RATE,
     DEFAULT_MYCLUB_COINS,
     DEFAULT_MYCLUB_GP,
+    DEFAULT_PLAYER_CONTRACT_TERM,
     MYCLUB_SCHEMA_VERSION,
     PLAYER_LEVEL_MAX,
+    PRESENT_RESULT_SUCCESS_ADDED,
     deterministic_starter_selection,
 )
 
@@ -177,6 +180,7 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
                 first_p = unpackb(gp_resp["gameplayer_list"][0])
                 self.assertEqual(len(first_p["player_level_need_exp"]), PLAYER_LEVEL_MAX)
                 self.assertEqual(unpackb(first_p["level_info"])["level"], 1)
+                self.assertEqual(first_p["contract_term"], DEFAULT_PLAYER_CONTRACT_TERM)
                 self.assertEqual(first_p["is_rental"], "NO")
 
                 c_resp = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_COACHLIST", "rqid": 9, "pid": pid})
@@ -184,6 +188,7 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
                 first_c = unpackb(c_resp["coach_list"][0])
                 self.assertGreater(first_c["coach_id"], 0)
                 self.assertEqual(first_c["contract_term"], 25)
+                self.assertEqual(first_c["adaptability_rate"], DEFAULT_COACH_ADAPTABILITY_RATE)
 
                 sq_resp = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_SQUADLIST", "rqid": 10, "pid": pid})
                 self.assertEqual(sq_resp["squad_list_num"], 1)
@@ -268,8 +273,19 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
                 )
                 self.assertEqual(recv["receive_result_list_num"], 1)
                 r0 = unpackb(recv["receive_result_list"][0])
-                self.assertEqual(r0["result"], RESULT_OK)
+                self.assertEqual(r0["result"], PRESENT_RESULT_SUCCESS_ADDED)
                 self.assertEqual(db.ensure_myclub_profile(pid)["gp"], DEFAULT_MYCLUB_GP + 10000)
+
+                # Auxiliary menu & squad queries return binary-verified empty/valid schemas
+                urg = disp.dispatch(sess, {"msgid": "CMD_GET_URGENT_ANNOUNCEMENT", "rqid": 241, "pid": pid})
+                self.assertEqual(urg["is_announcement"], "NO")
+                self.assertEqual(unpackb(urg["announcement_data"])["read_check"], "NO")
+                auc = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_AUCTION_REPORT_LIST", "rqid": 242, "pid": pid})
+                self.assertEqual(auc["total_auction_report_list_num"], 0)
+                fix = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_PLAYER_NUMBER_FIXATION", "rqid": 243, "pid": pid})
+                self.assertEqual(fix["player_number_list_num"], 0)
+                csq = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_CLOUD_SQUADID", "rqid": 244, "pid": pid})
+                self.assertEqual(csq["squad_id"], sq_id)
 
                 # Inbox is now empty and mainmenu present_num drops to 0
                 plist2 = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_PRESENTLIST", "rqid": 25, "pid": pid})
@@ -289,6 +305,14 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
                 gp_get = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_SQUAD_GAMEPLAN", "rqid": 29, "pid": pid, "squad_id": sq_id})
                 self.assertEqual(gp_get["gameplan_data"], "ABCD")
                 self.assertEqual(db.list_myclub_squads(pid)[0]["name"], "Galacticos")
+
+                # Verify v1 -> v2 contract_term migration upgrades match count (10) to minutes (900)
+                with db._conn:
+                    db._conn.execute("UPDATE myclub_players SET contract_term = 10 WHERE pid = ?", (pid,))
+                    db._conn.execute("DELETE FROM myclub_schema_version WHERE version >= 2")
+                db._init_myclub_schema()
+                self.assertEqual(db.get_myclub_schema_version(), MYCLUB_SCHEMA_VERSION)
+                self.assertEqual(db.list_myclub_players(pid)[0]["contract_term"], 900)
             finally:
                 db.close()
 

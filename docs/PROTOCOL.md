@@ -263,9 +263,9 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
 
 ### Group C: Owned Players, Coaches & Squads
 - **`CMD_GET_MYCLUB_GAMEPLAYERLIST`** (`0x14254ec58`, decoder `0x1418D9AEC..0x1418DB404`):
-  - `gameplayer_list` (`list[packb]` with `gameplayer_id`, `games`, `goal`, `assist`, `injury` `packb`, `tiredness`, `contract_term`, `gameplayer_cost`, `rating`, `concept` `packb`, `is_rental`, `sell_gp`, `contract_gp`, `contract_pes_point`, `uniform_number`, `player_level_need_exp` `list[uint]`, `level_info` `packb`, `is_protected`, `redcard_info_list`, `default_overall`), `gameplayer_list_num`, `gameplayer_list_max`.
+  - `gameplayer_list` (`list[packb]` with `gameplayer_id`, `games`, `goal`, `assist`, `injury` `packb`, `tiredness`, `contract_term` in **minutes** where `90` = 1 match — verified at `0x140DFF64A` `cmp dword ptr [rax+0x28], 0x5a`, so 10 matches = `900`, `gameplayer_cost`, `rating`, `concept` `packb`, `is_rental`, `sell_gp`, `contract_gp`, `contract_pes_point`, `uniform_number`, `player_level_need_exp` `list[uint]`, `level_info` `packb`, `is_protected`, `redcard_info_list`, `default_overall`), `gameplayer_list_num`, `gameplayer_list_max`.
 - **`CMD_GET_MYCLUB_COACHLIST`** (`0x142574570`, decoder `0x14199C03B..0x14199D340`):
-  - `coach_list` (`list[packb]` with `coach_unique_id`, `coach_id`, `contract_term`, `offensive_main_concept` `packb`, `defensive_main_concept` `packb`, `formation_data`, `overall`, `management`, `adaptability`, `adaptability_rate`, `sell_gp`, `contract_gp`, `contract_pes_point`, `current_point_*`, `is_use_variable_formation`, `is_coach_texture_use`), `coach_list_num`.
+  - `coach_list` (`list[packb]` with `coach_unique_id`, `coach_id`, `contract_term` in matches `uint8` `0x140C97607`, `offensive_main_concept` `packb`, `defensive_main_concept` `packb`, `formation_data`, `overall`, `management`, `adaptability`, `adaptability_rate` scaled by `100000` `0x186A0` = 100% familiarity verified at `sub_1412DFB10` `0x1412DFB60..0x1412DFB86`, `sell_gp`, `contract_gp`, `contract_pes_point`, `current_point_*`, `is_use_variable_formation`, `is_coach_texture_use`), `coach_list_num`.
 - **`CMD_GET_MYCLUB_SQUADLIST`** (`0x1425615f0`, decoder `0x14193DA47..0x14193E80A`):
   - `squad_list` (`list[packb]` with `squad_id`, `name`, `member_list` of `packb({gameplayer_id, uniform_number, player_level, parameters})`, `member_num`, `is_entry_compe`, `coach_id_list` `list[uint]`, `coach_unique_id_list` `list[uint]`, `gameplan_data_size`, `gameplan_data`), `squad_list_num`, `main_squad_id`, `cloud_squad_id`.
 
@@ -281,6 +281,11 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
 
 ### Group E: Inbox (Present Box), Achievements & Squad Save
 - **`CMD_GET_MYCLUB_PRESENTLIST`** (`0x1418F1F5B..0x1418F2EA4`): `present_list` (`list[packb]` with `present_id`, `name`, `title`, `body`, `entity_id`, `grade`, `skill`, `player_level`, `contract_term`, `present_type` enum `0x1402BC079..0x1402BC0F1` `SCOUT`/`SPECIAL_AGENT`/`TOP_AGENT`/`COACH`/`GP`/`PES_POINT`, `item` `packb`, `date`, `count`, `team_id`, `nation_id`), `present_list_num`.
-- **`CMD_RECV_MYCLUB_PRESENT`** (`0x1419627BC..0x141963884`): req `present_id`, `is_all` (`YES`/`NO`); resp `receive_result_list` (`list[packb]` with `item` `packb` + `result` str `RESULT_OK`), `receive_result_list_num`.
+- **`CMD_RECV_MYCLUB_PRESENT`** (`0x1419627BC..0x141963884`, `OnResponse` `0x140E91610`): req `present_id`, `is_all` (`YES`/`NO`); resp `receive_result_list` (`list[packb]` with `item` `packb` + `result` enum `sub_141961D40` / `0x1402C2260`: `SUCCESS_ADDED`, `SUCCESS_EXTEND`, `FAIL_DUPLICATE`, `FAIL_FULL`), `receive_result_list_num`.
 - **`CMD_GET_MYCLUB_ACHIEVEMENTLIST`** (`0x14196CF6C..0x14196E441`): `achievement_list`, `achievement_list_num`.
 - **`CMD_SET_MYCLUB_SQUAD_GAMEPLAN`** (`0x1419A9AB9`), **`CMD_SET_MYCLUB_SQUAD_GAMEPLAYER`** (`0x1419B6C69`), **`CMD_SET_MYCLUB_SQUAD_NAME`** (`0x1419BBAB9`): `{}`.
+- **Auxiliary Menu & Squad Queries**:
+  - **`CMD_GET_URGENT_ANNOUNCEMENT`** (`0x141919019..0x14191973A`): `is_announcement` (`NO`/`YES`), `announcement_data` (`packb` with `online_mode`, `announcement_type`, `announcement_id`, `read_check`, `title`, `body`).
+  - **`CMD_GET_MYCLUB_AUCTION_REPORT_LIST`** (`0x1419B8B9E..0x1419B9166`): `auction_report_list`, `total_auction_report_list_num`.
+  - **`CMD_GET_MYCLUB_PLAYER_NUMBER_FIXATION`** (`0x1418D72CE..0x1418D7A72`): `player_number_list`, `player_number_list_num`.
+  - **`CMD_GET_MYCLUB_CLOUD_SQUADID`** (`0x1418D5F51`): `squad_id` (`uint`).

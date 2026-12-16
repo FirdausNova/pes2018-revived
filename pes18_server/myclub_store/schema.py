@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 import time
 
-from .constants import MYCLUB_SCHEMA_VERSION
+from .constants import CONTRACT_MINUTES_PER_MATCH, MYCLUB_SCHEMA_VERSION
 
 _SCHEMA_V1_DDL = """
 CREATE TABLE IF NOT EXISTS myclub_schema_version (
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS myclub_players (
     level INTEGER NOT NULL DEFAULT 1,
     level_limit INTEGER NOT NULL DEFAULT 30,
     exp_total INTEGER NOT NULL DEFAULT 0,
-    contract_term INTEGER NOT NULL DEFAULT 10,
+    contract_term INTEGER NOT NULL DEFAULT 900,
     tiredness INTEGER NOT NULL DEFAULT 0,
     uniform_number INTEGER NOT NULL DEFAULT 1,
     games INTEGER NOT NULL DEFAULT 0,
@@ -104,9 +104,24 @@ class MyClubSchemaMixin:
         self._conn.executescript(_SCHEMA_V1_DDL)
         current = self.get_myclub_schema_version()
         if current < MYCLUB_SCHEMA_VERSION:
+            now = int(time.time())
             with self._conn:
                 if current < 1:
                     self._conn.execute(
                         "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (1, ?)",
-                        (int(time.time()),),
+                        (now,),
+                    )
+                if current < 2:
+                    # v2: player contract_term uses minutes (90 = 1 match; PES2018.exe 0x140DFF64A)
+                    self._conn.execute(
+                        """
+                        UPDATE myclub_players
+                        SET contract_term = contract_term * ?
+                        WHERE contract_term > 0 AND contract_term < ?
+                        """,
+                        (CONTRACT_MINUTES_PER_MATCH, CONTRACT_MINUTES_PER_MATCH),
+                    )
+                    self._conn.execute(
+                        "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (2, ?)",
+                        (now,),
                     )
