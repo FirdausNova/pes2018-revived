@@ -199,6 +199,56 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
             finally:
                 db.close()
 
+    def test_wave2_myclub_mainmenu_divisions_and_bonuses_schemas(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db, disp, sess, pid = self._make_env(tmp)
+            try:
+                prof = db.ensure_myclub_profile(pid, "MyClubTester")
+                sq_id = int(prof["main_squad_id"])
+
+                gp = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_SQUAD_GAMEPLAN", "rqid": 11, "pid": pid, "squad_id": sq_id})
+                self.assertEqual(gp["gameplan_data_size"], 0)
+                self.assertEqual(gp["gameplan_data"], "")
+
+                self.assertEqual(
+                    disp.dispatch(sess, {"msgid": "CMD_SET_MYCLUB_MAIN_SQUAD", "rqid": 12, "pid": pid, "squad_id": sq_id})["result"],
+                    RESULT_OK,
+                )
+                self.assertEqual(
+                    disp.dispatch(sess, {"msgid": "CMD_SET_MYCLUB_CLOUD_SQUAD", "rqid": 13, "pid": pid, "cloud_squad_id": sq_id})["result"],
+                    RESULT_OK,
+                )
+
+                div = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_DIVISION_INFO", "rqid": 14, "pid": pid})
+                self.assertEqual(len(div["division_info"]), 2)
+                d0 = unpackb(div["division_info"][0])
+                self.assertEqual(d0["division"], "D12")
+                self.assertEqual(d0["other_match_num"], 10)
+
+                fin = disp.dispatch(sess, {"msgid": "CMD_FINISH_MYCLUB_SEASON", "rqid": 15, "pid": pid})
+                self.assertEqual(fin["player_extend_ticket_num"], 0)
+
+                menu = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_MAINMENU_INFO", "rqid": 16, "pid": pid})
+                self.assertEqual(menu["present_num"], 1)
+                self.assertEqual(menu["resume_match"], "NO")
+                self.assertEqual(unpackb(menu["achievement_info"])["achievement_notice_kind"], "NONE")
+
+                bonus = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_LOGIN_BONUS", "rqid": 17, "pid": pid})
+                self.assertEqual(bonus["is_bonus"], "NO")
+
+                cloud = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_CLOUDMATCH_BONUS", "rqid": 18, "pid": pid})
+                self.assertEqual(cloud["match_num"], 0)
+                self.assertEqual(unpackb(cloud["cloud_bonus"])["present_type"], "NONE")
+
+                self.assertEqual(disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_ITEMLIST", "rqid": 19, "pid": pid})["item_list_num"], 0)
+                self.assertEqual(disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_AGENTLIST", "rqid": 20, "pid": pid})["agent_list_num"], 0)
+                self.assertEqual(disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_MARKET_AGENTLIST", "rqid": 21, "pid": pid})["market_agent_list_num"], 0)
+                feed = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_EVENT_FEED", "rqid": 22, "pid": pid})
+                self.assertEqual(feed["news_info"], [])
+                self.assertEqual(feed["news_user"], [])
+            finally:
+                db.close()
+
 
 if __name__ == "__main__":
     unittest.main()

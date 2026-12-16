@@ -268,3 +268,13 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
   - `coach_list` (`list[packb]` with `coach_unique_id`, `coach_id`, `contract_term`, `offensive_main_concept` `packb`, `defensive_main_concept` `packb`, `formation_data`, `overall`, `management`, `adaptability`, `adaptability_rate`, `sell_gp`, `contract_gp`, `contract_pes_point`, `current_point_*`, `is_use_variable_formation`, `is_coach_texture_use`), `coach_list_num`.
 - **`CMD_GET_MYCLUB_SQUADLIST`** (`0x1425615f0`, decoder `0x14193DA47..0x14193E80A`):
   - `squad_list` (`list[packb]` with `squad_id`, `name`, `member_list` of `packb({gameplayer_id, uniform_number, player_level, parameters})`, `member_num`, `is_entry_compe`, `coach_id_list` `list[uint]`, `coach_unique_id_list` `list[uint]`, `gameplan_data_size`, `gameplan_data`), `squad_list_num`, `main_squad_id`, `cloud_squad_id`.
+
+### Group D (Wave 2): Main Menu, Divisions, Squad Gameplan & Bonuses
+- **`CMD_GET_MYCLUB_SQUAD_GAMEPLAN`** (`0x14192FFAC..0x141930010`): `gameplan_data_size` (`uint`), `gameplan_data` (`str`).
+- **`CMD_SET_MYCLUB_MAIN_SQUAD`** (`0x14199A239`) & **`CMD_SET_MYCLUB_CLOUD_SQUAD`** (`0x141990809`): `{}`.
+- **`CMD_GET_MYCLUB_DIVISION_INFO`** (`0x141A7E1FB..0x141A7F089`): `division_info` (`list[packb]` of 2 entries: Divisions & Divisions SIM — `division`, `demotion_point`, `promotion_point`, `doublerank_promotion_point`, `other_match_num` > 0 prevents Season Ended loop, `match_record` `packb`, `match_history_list`).
+- **`CMD_FINISH_MYCLUB_SEASON`** (`0x141A797F1`): `player_extend_ticket_num` (`uint`).
+- **`CMD_GET_MYCLUB_MAINMENU_INFO`** (`0x1419CC251..0x1419CD95E`): `com_countWin_num`, `com_match_num`, `cpu_level`, `oppo_level`, `com_result_list_num`, `com_result_list`, `rank`, `rank_total_num`, `rank_coach`, `rank_coach_total_num`, `present_num`, `scount_num`, `resume_match`, `exist_*`, `is_free_enable`, `is_coop_enable`, `is_pesleague_enable`, `game_result_wdl`, `is_auction_state_changed`, `achievement_info` (`packb`).
+- **`CMD_GET_MYCLUB_LOGIN_BONUS`** (`0x14196F2AB..0x141970283`): `login_bonus_list`, `login_bonus_list_num`, `today_bonus_number`, `is_bonus`.
+- **`CMD_GET_MYCLUB_CLOUDMATCH_BONUS`** (`0x141989BA1..0x14198C30C`): `cloud_bonus` (`packb`), `match_num`, `win_num`, `lose_num`, `draw_num`, `match_list`, `match_list_num`.
+- **`CMD_GET_MYCLUB_ITEMLIST`** (`0x1419695AB`), **`CMD_GET_MYCLUB_AGENTLIST`** (`0x1419848AB`), **`CMD_GET_MYCLUB_MARKET_AGENTLIST`** (`0x1418E177B`), **`CMD_GET_MYCLUB_EVENT_FEED`** (`0x141956C8E`).

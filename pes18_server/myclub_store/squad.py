@@ -62,3 +62,26 @@ class MyClubSquadMixin:
                 item["member_ids"] = []
             out.append(item)
         return out
+
+    def get_myclub_squad_gameplan(self, pid: int, squad_id: int) -> str:
+        row = self._conn.execute(
+            "SELECT gameplan_data FROM myclub_squads WHERE pid = ? AND squad_id = ?",
+            (int(pid), int(squad_id)),
+        ).fetchone()
+        return str(row["gameplan_data"]) if row is not None else ""
+
+    def set_myclub_main_squad(self, pid: int, squad_id: int) -> None:
+        self.ensure_myclub_profile(int(pid))
+        with self._conn:
+            self._conn.execute(
+                "UPDATE myclub_profiles SET main_squad_id = ? WHERE pid = ?",
+                (int(squad_id), int(pid)),
+            )
+
+    def set_myclub_cloud_squad(self, pid: int, squad_id: int) -> None:
+        self.ensure_myclub_profile(int(pid))
+        with self._conn:
+            self._conn.execute(
+                "UPDATE myclub_profiles SET cloud_squad_id = ? WHERE pid = ?",
+                (int(squad_id), int(pid)),
+            )

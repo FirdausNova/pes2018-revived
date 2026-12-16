@@ -47,6 +47,7 @@ from .gate import GateHandlersMixin
 from .lobby import LobbyHandlersMixin
 from .match import MatchHandlersMixin
 from .myclub import MyClubHandlersMixin
+from .myclub_menu import MyClubMenuHandlersMixin
 from .pesleague import PesLeagueHandlersMixin
 from .pesleague_stats import PesLeagueStatsHandlersMixin
 from .player import PlayerHandlersMixin
@@ -81,6 +82,7 @@ class CommandDispatcher(
     PesLeagueHandlersMixin,
     PesLeagueStatsHandlersMixin,
     MyClubHandlersMixin,
+    MyClubMenuHandlersMixin,
     ResultsHandlersMixin,
 ):
     def __init__(self, cfg: ServerConfig, db: Database, dlc_store: Any | None = None) -> None:
@@ -293,6 +295,7 @@ class CommandDispatcher(
             **self._pesleague_routes(),
             **self._pesleague_stats_routes(),
             **self._myclub_routes(),
+            **self._myclub_menu_routes(),
         }
 
     def dispatch(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
