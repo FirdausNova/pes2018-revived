@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..msgpack_codec import packb
+from ..myclub_store.serializers import pack_myclub_item
 from .session import ClientSession
 
 
@@ -120,7 +121,11 @@ class MyClubMenuHandlersMixin:
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
         # Verified in PES2018.exe sub_1419695AB..0x141969B36
-        return {"item_list": [], "item_list_num": 0}
+        p = self._resolve_session_player(session, req)
+        pid = p.pid if p else int(req.get("pid") or 0)
+        rows = self.db.list_myclub_items(pid) if pid > 0 else []
+        packed = [pack_myclub_item(r) for r in rows]
+        return {"item_list": packed, "item_list_num": len(packed)}
 
     def _cmd_get_myclub_division_info(
         self, session: ClientSession, req: dict[str, Any]

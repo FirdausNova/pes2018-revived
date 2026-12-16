@@ -289,3 +289,28 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
   - **`CMD_GET_MYCLUB_AUCTION_REPORT_LIST`** (`0x1419B8B9E..0x1419B9166`): `auction_report_list`, `total_auction_report_list_num`.
   - **`CMD_GET_MYCLUB_PLAYER_NUMBER_FIXATION`** (`0x1418D72CE..0x1418D7A72`): `player_number_list`, `player_number_list_num`.
   - **`CMD_GET_MYCLUB_CLOUD_SQUADID`** (`0x1418D5F51`): `squad_id` (`uint`).
+
+### Phase 2: Squad & Economy Actions (`PES2018.exe` IDA Pro Hex-Rays Verified)
+- **Consumable Item Enums**:
+  - `item_type` (`sub_1418C80B0` / `sub_1402BBB70`, `0x142FE3FC0`): `RECOVERY_ONE`, `RECOVERY_ALL`, `EXTEND_PLAYER`, `EXTEND_COACH`, `TACTICS_TRAINING`, `IMPROVE_TEAM_ADAPTABILITY_RATE`, `IMPROVE_MANAGEMENT`, `SPECIAL_TRAINING_COACH`.
+  - `item_variation` (`sub_1418C80C0` / `sub_1402BBCA0`, `0x142FE4458`): `NONE`, `SMALL`, `MEDIUM`, `LARGE`.
+- **Sub-menu Lists**:
+  - **`CMD_GET_MYCLUB_RENTAL_GAMEPLAYERLIST`** (`sub_141A8C190`): `rental_gameplayer_list`, `rental_gameplayer_list_num`.
+  - **`CMD_GET_MYCLUB_IS_FIRST_MEMBERLIST`** (`sub_141A96E20`): `is_first` (`YES`/`NO`).
+  - **`CMD_GET_MYCLUB_GAMEPLAYER_EXPERIENCE`** (`sub_1419D9540`): `exp_list`, `exp_list_num`.
+- **Contracts, Releases, Protection & Uniform Numbers**:
+  - **`CMD_EXTEND_MYCLUB_GAMEPLAYER`** (`sub_14194C0D0`): req `gameplayer_id_list`, `use_pes_point`; resp `contract_term_list` (`list[packb({gameplayer_id, contract_term})]`), `gp`, `pes_point`.
+  - **`CMD_EXTEND_MYCLUB_ITEM_GAMEPLAYER`** (`sub_141954A90`): req `gameplayer_id`; resp `contract_term` (`packb({gameplayer_id, contract_term})`), `extend_ticket` (`uint`).
+  - **`CMD_EXTEND_MYCLUB_COACH`** (`sub_141948210`): req `coach_unique_id`, `use_pes_point`; resp `contract_term` (`uint`), `gp`, `pes_point`.
+  - **`CMD_SELL_MYCLUB_GAMEPLAYER`** (`sub_1419759F0`) & **`CMD_SELL_MYCLUB_COACH`** (`sub_141970CB0`): resp `gain_gp`, `gp`.
+  - **`CMD_SET_MYCLUB_PROTECTED_ENABLE`** (`0x1419133E9`), **`CMD_SET_MYCLUB_PROTECTED_DISABLE`** (`0x141916749`), **`CMD_SET_MYCLUB_PLAYER_NUMBER_FIXATION`** (`0x1418E2897`): `{}`.
+- **Squad CRUD, Slot Extensions & Team Settings**:
+  - **`CMD_CREATE_MYCLUB_SQUAD`** (`sub_1419200A0`) & **`CMD_COPY_MYCLUB_SQUAD`** (`sub_14192EEE0`): resp `squad_id` (`uint`).
+  - **`CMD_DELETE_MYCLUB_SQUAD`** (`0x14193C209`), **`CMD_SET_MYCLUB_SQUAD_COACH`** (`0x1419A3252`, req `squad_id`, `coach_unique_id`, `tacticsPlanKind`, `gameplan_data`), **`CMD_SET_MYCLUB_TEAM_NAME`** (`0x1419C7339`), **`CMD_SET_MYCLUB_TEAM_BASE`** (`0x1419C3B79`), **`CMD_SET_MYCLUB_HOMETOWN`** (`0x1419724A2`): `{}`.
+  - **`CMD_EXTEND_MYCLUB_TEAM_PLAYERMAX`** (`sub_14195BCA0`) & **`CMD_EXTEND_MYCLUB_TEAM_SCOUTMAX`** (`sub_141964310`): req `use_pes_point`; resp `gp`, `pes_point`, `gameplayer_list_max`/`scout_max`, `next_extend_*`.
+- **EXP Trainers (Staff), Stamina Recovery & Coach/Tactical Boosts**:
+  - **`CMD_GET_MYCLUB_STAFF_LIST`** (`sub_1418EF970`) & **`CMD_CREATE_MYCLUB_STAFF`** (`sub_1418E7900`): `staff_list` / `staff_info_list` (`list[packb({id, base_player_info: packb({gameplayer_id, gameplayer_level, registared_position, position, stronger_foot, overall, ability, play_style, nation_id, club_team_id}), base_exp})]`).
+  - **`CMD_USE_MYCLUB_STAFF`** (`sub_1418F6EB0`): req `player_info`, `staff_info_list`; resp `gameplayer_id`, `exp_added`, `exp_info_pre`, `exp_info_post`, `sell_gp`, `contract_gp`, `contract_pes_point`, `traning_result` (`list[packb]` — exact Konami spelling), `traning_result_num`.
+  - **`CMD_USE_MYCLUB_ITEM_RECOVERY`** (`sub_1418DC0C0`): req `gameplayer_id_list`, `is_all`, `use_pes_point`; resp `pes_point`.
+  - **`CMD_USE_MYCLUB_TACTICAL_TRAINING`** (`sub_1419860A0`): resp `gameplayer_list`.
+  - **`CMD_USE_MYCLUB_ADAPTABILITY_RATE_ITEM`** (`sub_141977860`) & **`CMD_USE_MYCLUB_MANAGEMENT_ITEM`** (`sub_141982510`): resp `coach` (`packb`).

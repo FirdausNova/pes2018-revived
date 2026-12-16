@@ -135,7 +135,11 @@ class MyClubInboxHandlersMixin:
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
         # Verified in PES2018.exe sub_1418D72CE..0x1418D7A72
-        return {"player_number_list": [], "player_number_list_num": 0}
+        p = self._resolve_session_player(session, req)
+        pid = p.pid if p else int(req.get("pid") or 0)
+        rows = self.db.list_myclub_player_numbers(pid) if pid > 0 else []
+        packed = [packb(r) for r in rows]
+        return {"player_number_list": packed, "player_number_list_num": len(packed)}
 
     def _cmd_get_myclub_cloud_squadid(
         self, session: ClientSession, req: dict[str, Any]

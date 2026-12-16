@@ -127,6 +127,7 @@ class MyClubHandlersMixin:
         p = self._resolve_session_player(session, req)
         pid = p.pid if p else int(req.get("pid") or 0)
         prof = self.db.ensure_myclub_profile(pid, p.name if p else "")
+        extras = self.db.get_myclub_profile_extras(pid)
         return {
             "gp": int(prof["gp"]),
             "pes_point": int(prof["pes_point"]),
@@ -152,8 +153,14 @@ class MyClubHandlersMixin:
             "tutorial_get_person_id": 0,
             "tutorial_job_change_player_id": 0,
             "tutorial_target_player_id": 0,
-            "team_name_commentary_id": 0,
-            "home_town": packb({"nation_id": 0, "label": "", "name": ""}),
+            "team_name_commentary_id": int(extras.get("commentary_id") or 0),
+            "home_town": packb(
+                {
+                    "nation_id": int(extras.get("hometown_nation_id") or 0),
+                    "label": str(extras.get("hometown_label") or ""),
+                    "name": str(extras.get("hometown_name") or ""),
+                }
+            ),
         }
 
     def _cmd_get_myclub_gameplayerlist(
