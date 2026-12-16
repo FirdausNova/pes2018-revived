@@ -5,7 +5,16 @@ from __future__ import annotations
 from typing import Any
 
 from ..msgpack_codec import packb
-from .constants import DEFAULT_COACH_ADAPTABILITY_RATE, DEFAULT_LEVEL_NEED_EXP
+from .constants import (
+    DEFAULT_COACH_ADAPTABILITY_RATE,
+    DEFAULT_COACH_CONTRACT_COINS,
+    DEFAULT_COACH_CONTRACT_GP,
+    DEFAULT_COACH_SELL_GP,
+    DEFAULT_LEVEL_NEED_EXP,
+    DEFAULT_PLAYER_CONTRACT_COINS,
+    DEFAULT_PLAYER_CONTRACT_GP,
+    DEFAULT_PLAYER_SELL_GP,
+)
 
 
 def _default_player_concept() -> bytes:
@@ -70,21 +79,12 @@ def pack_myclub_player(row: dict[str, Any]) -> bytes:
             "rating": 65,
             "concept": _default_player_concept(),
             "is_rental": "NO",
-            "sell_gp": 200,
-            "contract_gp": 400,
-            "contract_pes_point": 10,
+            "sell_gp": DEFAULT_PLAYER_SELL_GP,
+            "contract_gp": DEFAULT_PLAYER_CONTRACT_GP,
+            "contract_pes_point": DEFAULT_PLAYER_CONTRACT_COINS,
             "uniform_number": int(row["uniform_number"]),
             "player_level_need_exp": list(DEFAULT_LEVEL_NEED_EXP),
-            "level_info": packb(
-                {
-                    "level": lvl,
-                    "level_limit": lvl_lim,
-                    "exp_total": exp_total,
-                    "exp_current_level": exp_total,
-                    "exp_to_next_level": exp_to_next,
-                    "parameters": "",
-                }
-            ),
+            "level_info": pack_level_info(lvl, lvl_lim, exp_total, exp_to_next),
             "is_protected": "YES" if int(row["is_protected"]) else "NO",
             "redcard_info_list": [],
             "default_overall": 65,
@@ -106,10 +106,10 @@ def pack_myclub_coach(row: dict[str, Any]) -> bytes:
             "overall": 75,
             "management": int(row["management"]),
             "adaptability": int(row["adaptability"]),
-            "adaptability_rate": DEFAULT_COACH_ADAPTABILITY_RATE,
-            "sell_gp": 1000,
-            "contract_gp": 1500,
-            "contract_pes_point": 40,
+            "adaptability_rate": int(row.get("adaptability_rate") or DEFAULT_COACH_ADAPTABILITY_RATE),
+            "sell_gp": DEFAULT_COACH_SELL_GP,
+            "contract_gp": DEFAULT_COACH_CONTRACT_GP,
+            "contract_pes_point": DEFAULT_COACH_CONTRACT_COINS,
             "current_point_division": 0,
             "current_point_sim": 0,
             "current_point_vscom": 0,
@@ -139,6 +139,12 @@ def pack_myclub_squad(
         )
     coach_id = int(squad_row.get("coach_id") or 0)
     coach_uid = int(squad_row.get("coach_unique_id") or 0)
+    coach_ids = list(squad_row.get("coach_id_list") or [coach_id, 0, 0])[:3]
+    coach_uids = list(squad_row.get("coach_unique_id_list") or [coach_uid, 0, 0])[:3]
+    while len(coach_ids) < 3:
+        coach_ids.append(0)
+    while len(coach_uids) < 3:
+        coach_uids.append(0)
     gp_data = str(squad_row.get("gameplan_data") or "")
     return packb(
         {
@@ -147,8 +153,8 @@ def pack_myclub_squad(
             "member_list": members,
             "member_num": len(members),
             "is_entry_compe": "NO",
-            "coach_id_list": [coach_id, 0, 0],
-            "coach_unique_id_list": [coach_uid, 0, 0],
+            "coach_id_list": coach_ids,
+            "coach_unique_id_list": coach_uids,
             "gameplan_data_size": len(gp_data),
             "gameplan_data": gp_data,
         }
@@ -185,5 +191,72 @@ def pack_myclub_present(row: dict[str, Any]) -> bytes:
             "count": amount,
             "team_id": 0,
             "nation_id": 0,
+        }
+    )
+
+
+def pack_level_info(level: int, level_limit: int, exp_total: int, exp_to_next: int) -> bytes:
+    """Serialize level_info / exp_info_pre / exp_info_post sub-struct."""
+    return packb(
+        {
+            "level": int(level),
+            "level_limit": int(level_limit),
+            "exp_total": int(exp_total),
+            "exp_current_level": int(exp_total),
+            "exp_to_next_level": int(exp_to_next),
+            "parameters": "",
+        }
+    )
+
+
+def pack_myclub_item(row: dict[str, Any]) -> bytes:
+    """Serialize one myclub_items row matching CMD_GET_MYCLUB_ITEMLIST (0x1419695AB)."""
+    return packb(
+        {
+            "item_type": str(row.get("item_type") or ""),
+            "item_variation": str(row.get("item_variation") or "NONE"),
+            "item_effect_arg": int(row.get("item_effect_arg") or 0),
+            "count": int(row.get("count") or 0),
+            "pes_point_price": int(row.get("pes_point_price") or 0),
+        }
+    )
+
+
+def pack_myclub_staff(row: dict[str, Any]) -> bytes:
+    """Serialize one myclub_staff EXP trainer row matching CMD_GET_MYCLUB_STAFF_LIST (0x1418EF970)."""
+    return packb(
+        {
+            "id": int(row["staff_id"]),
+            "base_player_info": packb(
+                {
+                    "gameplayer_id": int(row["gameplayer_id"]),
+                    "gameplayer_level": int(row.get("gameplayer_level") or 1),
+                    "registared_position": str(row.get("registered_position") or "CMF"),
+                    "position": list(row.get("position") or []),
+                    "stronger_foot": str(row.get("stronger_foot") or "STRONGER_FOOT_RIGHT"),
+                    "overall": int(row.get("overall") or 65),
+                    "ability": list(row.get("ability") or []),
+                    "play_style": int(row.get("play_style") or 0),
+                    "nation_id": int(row.get("nation_id") or 0),
+                    "club_team_id": int(row.get("club_team_id") or 0),
+                }
+            ),
+            "base_exp": int(row.get("base_exp") or 1200),
+        }
+    )
+
+
+def pack_empty_training_result() -> bytes:
+    """Serialize one zero-delta traning_result entry (PES2018.exe 0x1418F6EB0)."""
+    return packb(
+        {
+            "m_offense_decision": 0, "m_trap": 0, "m_dribble": 0,
+            "m_short_pass": 0, "m_long_pass": 0, "m_shot": 0,
+            "m_place_kicking": 0, "m_ball_spin_control": 0, "m_heading": 0,
+            "m_defense_decision": 0, "m_intercept": 0, "m_kick_power": 0,
+            "m_speed": 0, "m_agility": 0, "m_body_control": 0,
+            "m_body_balance": 0, "m_jump": 0, "m_gk_decision": 0,
+            "m_catching": 0, "m_clearances": 0, "m_collapsing": 0,
+            "m_deflecting": 0, "m_stamina": 0,
         }
     )

@@ -5,7 +5,12 @@ from __future__ import annotations
 import sqlite3
 import time
 
-from .constants import CONTRACT_MINUTES_PER_MATCH, MYCLUB_SCHEMA_VERSION
+from .constants import (
+    CONTRACT_MINUTES_PER_MATCH,
+    DEFAULT_COACH_ADAPTABILITY_RATE,
+    MYCLUB_SCHEMA_VERSION,
+    STARTER_ITEMS,
+)
 
 _SCHEMA_V1_DDL = """
 CREATE TABLE IF NOT EXISTS myclub_schema_version (
@@ -61,7 +66,8 @@ CREATE TABLE IF NOT EXISTS myclub_coaches (
     coach_id INTEGER NOT NULL,
     contract_term INTEGER NOT NULL DEFAULT 25,
     management INTEGER NOT NULL DEFAULT 420,
-    adaptability INTEGER NOT NULL DEFAULT 75
+    adaptability INTEGER NOT NULL DEFAULT 75,
+    adaptability_rate INTEGER NOT NULL DEFAULT 100000
 );
 
 CREATE TABLE IF NOT EXISTS myclub_squads (
@@ -69,6 +75,7 @@ CREATE TABLE IF NOT EXISTS myclub_squads (
     pid INTEGER NOT NULL,
     name TEXT NOT NULL DEFAULT 'Squad 1',
     coach_unique_id INTEGER NOT NULL DEFAULT 0,
+    coach_unique_ids_json TEXT NOT NULL DEFAULT '',
     member_ids_json TEXT NOT NULL DEFAULT '[]',
     gameplan_data TEXT NOT NULL DEFAULT ''
 );
@@ -81,6 +88,47 @@ CREATE TABLE IF NOT EXISTS myclub_inbox (
     amount INTEGER NOT NULL DEFAULT 0,
     claimed INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS myclub_items (
+    pid INTEGER NOT NULL,
+    item_type TEXT NOT NULL,
+    item_variation TEXT NOT NULL DEFAULT 'NONE',
+    item_effect_arg INTEGER NOT NULL DEFAULT 0,
+    count INTEGER NOT NULL DEFAULT 0,
+    pes_point_price INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (pid, item_type, item_variation)
+);
+
+CREATE TABLE IF NOT EXISTS myclub_staff (
+    staff_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pid INTEGER NOT NULL,
+    gameplayer_id INTEGER NOT NULL,
+    gameplayer_level INTEGER NOT NULL DEFAULT 1,
+    registered_position TEXT NOT NULL DEFAULT 'CMF',
+    position_json TEXT NOT NULL DEFAULT '[]',
+    stronger_foot TEXT NOT NULL DEFAULT 'STRONGER_FOOT_RIGHT',
+    overall INTEGER NOT NULL DEFAULT 65,
+    ability_json TEXT NOT NULL DEFAULT '[]',
+    play_style INTEGER NOT NULL DEFAULT 0,
+    nation_id INTEGER NOT NULL DEFAULT 0,
+    club_team_id INTEGER NOT NULL DEFAULT 0,
+    base_exp INTEGER NOT NULL DEFAULT 1200
+);
+
+CREATE TABLE IF NOT EXISTS myclub_player_numbers (
+    pid INTEGER NOT NULL,
+    player_id INTEGER NOT NULL,
+    number INTEGER NOT NULL,
+    PRIMARY KEY (pid, player_id)
+);
+
+CREATE TABLE IF NOT EXISTS myclub_profile_extras (
+    pid INTEGER PRIMARY KEY,
+    commentary_id INTEGER NOT NULL DEFAULT 0,
+    hometown_nation_id INTEGER NOT NULL DEFAULT 0,
+    hometown_label TEXT NOT NULL DEFAULT '',
+    hometown_name TEXT NOT NULL DEFAULT ''
 );
 """
 
@@ -125,3 +173,33 @@ class MyClubSchemaMixin:
                         "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (2, ?)",
                         (now,),
                     )
+                if current < 3:
+                    self._migrate_myclub_v3(now)
+
+    def _migrate_myclub_v3(self, now: int) -> None:
+        """v3: add coach adaptability_rate, multi-coach squad slots, items, staff & extras."""
+        c_cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(myclub_coaches)").fetchall()}
+        if "adaptability_rate" not in c_cols:
+            self._conn.execute(
+                f"ALTER TABLE myclub_coaches ADD COLUMN adaptability_rate INTEGER NOT NULL DEFAULT {DEFAULT_COACH_ADAPTABILITY_RATE}"
+            )
+        s_cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(myclub_squads)").fetchall()}
+        if "coach_unique_ids_json" not in s_cols:
+            self._conn.execute(
+                "ALTER TABLE myclub_squads ADD COLUMN coach_unique_ids_json TEXT NOT NULL DEFAULT ''"
+            )
+        for row in self._conn.execute("SELECT pid FROM myclub_profiles").fetchall():
+            pid = int(row["pid"])
+            for itype, ivar, earg, cnt, price in STARTER_ITEMS:
+                self._conn.execute(
+                    """
+                    INSERT OR IGNORE INTO myclub_items
+                        (pid, item_type, item_variation, item_effect_arg, count, pes_point_price)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (pid, itype, ivar, earg, cnt, price),
+                )
+        self._conn.execute(
+            "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (3, ?)",
+            (now,),
+        )

@@ -10,6 +10,7 @@ from typing import Any
 
 from .constants import (
     DEFAULT_BASE_TEAM_ID,
+    DEFAULT_COACH_ADAPTABILITY_RATE,
     DEFAULT_MYCLUB_COINS,
     DEFAULT_MYCLUB_GP,
     DEFAULT_PLAYER_CONTRACT_TERM,
@@ -17,6 +18,7 @@ from .constants import (
     DEFAULT_SCOUT_SLOT_MAX,
     STARTER_COACH_IDS,
     STARTER_GK_IDS,
+    STARTER_ITEMS,
     STARTER_OUTFIELD_IDS,
 )
 
@@ -55,10 +57,10 @@ class MyClubEconomyMixin:
         coach_id, player_ids = deterministic_starter_selection(pid)
         cur_c = self._conn.execute(
             """
-            INSERT INTO myclub_coaches (pid, coach_id, contract_term, management, adaptability)
-            VALUES (?, ?, 25, 420, 75)
+            INSERT INTO myclub_coaches (pid, coach_id, contract_term, management, adaptability, adaptability_rate)
+            VALUES (?, ?, 25, 420, 75, ?)
             """,
-            (pid, coach_id),
+            (pid, coach_id, DEFAULT_COACH_ADAPTABILITY_RATE),
         )
         coach_uid = int(cur_c.lastrowid or 1)
         for idx, gp_id in enumerate(player_ids, start=1):
@@ -112,6 +114,15 @@ class MyClubEconomyMixin:
             "UPDATE players SET gp = ?, pes_point = ? WHERE pid = ?",
             (start_gp, start_coins, pid),
         )
+        for itype, ivar, earg, cnt, price in STARTER_ITEMS:
+            self._conn.execute(
+                """
+                INSERT OR IGNORE INTO myclub_items
+                    (pid, item_type, item_variation, item_effect_arg, count, pes_point_price)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (pid, itype, ivar, earg, cnt, price),
+            )
 
     def ensure_myclub_profile(self, pid: int, player_name: str = "") -> dict[str, Any]:
         """Ensure profile, deterministic starter squad/coach, and welcome inbox exist atomically."""

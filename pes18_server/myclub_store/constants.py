@@ -6,7 +6,7 @@ faces, and textures are loaded locally by PES2018.exe from its own CPKs.
 
 from __future__ import annotations
 
-MYCLUB_SCHEMA_VERSION = 2
+MYCLUB_SCHEMA_VERSION = 3
 
 # Player contract_term is stored in minutes (90 = 1 match; verified at PES2018.exe 0x140DFF64A)
 CONTRACT_MINUTES_PER_MATCH = 90
@@ -38,6 +38,32 @@ DEFAULT_MYCLUB_COINS = 250
 DEFAULT_PLAYER_SLOT_MAX = 50
 DEFAULT_SCOUT_SLOT_MAX = 50
 DEFAULT_BASE_TEAM_ID = 108  # FC Barcelona (official DP4 club ID)
+
+# Server-authoritative Phase 2 economy costs & steps
+DEFAULT_PLAYER_SELL_GP = 200
+DEFAULT_PLAYER_CONTRACT_GP = 400
+DEFAULT_PLAYER_CONTRACT_COINS = 10
+DEFAULT_COACH_SELL_GP = 1000
+DEFAULT_COACH_CONTRACT_GP = 1500
+DEFAULT_COACH_CONTRACT_COINS = 40
+DEFAULT_COACH_CONTRACT_TERM = 25
+PLAYER_SLOT_STEP = 5
+SCOUT_SLOT_STEP = 5
+EXTEND_SLOT_GP = 10000
+EXTEND_SLOT_COINS = 100
+RECOVERY_COINS_COST = 10
+BASE_TRAINER_EXP = 1200
+MAX_COACH_ADAPTABILITY_RATE = 120000
+MAX_COACH_MANAGEMENT = 990
+
+# Starter consumable items (enum verified at PES2018.exe sub_1402BBB70 / sub_1402BBCA0)
+STARTER_ITEMS: tuple[tuple[str, str, int, int, int], ...] = (
+    ("EXTEND_PLAYER", "NONE", 0, 3, 0),
+    ("RECOVERY_ALL", "NONE", 0, 3, 10),
+    ("TACTICS_TRAINING", "NONE", 0, 3, 0),
+    ("IMPROVE_TEAM_ADAPTABILITY_RATE", "NONE", 5, 2, 0),
+    ("IMPROVE_MANAGEMENT", "NONE", 10, 2, 0),
+)
 
 # Official PES 2018 DP4 myClub original starter pool (I. Hettich .. A. Hervey)
 # Ordered with GK slots first so every deterministic 18-man squad has GKs + outfielders.
