@@ -1,0 +1,46 @@
+"""Modular SQLite persistence package for PES 2018 myClub."""
+
+from __future__ import annotations
+
+from .constants import (
+    CONTRACT_MINUTES_PER_MATCH,
+    DEFAULT_COACH_ADAPTABILITY_RATE,
+    DEFAULT_LEVEL_NEED_EXP,
+    DEFAULT_MYCLUB_COINS,
+    DEFAULT_MYCLUB_GP,
+    DEFAULT_PLAYER_CONTRACT_TERM,
+    MYCLUB_SCHEMA_VERSION,
+    PLAYER_LEVEL_MAX,
+    PRESENT_RESULT_FAIL_DUPLICATE,
+    PRESENT_RESULT_SUCCESS_ADDED,
+    STARTER_COACH_IDS,
+    STARTER_GK_IDS,
+    STARTER_OUTFIELD_IDS,
+    VALID_PROGRESS_STATUSES,
+)
+from .economy import MyClubEconomyMixin, deterministic_starter_selection
+from .schema import MyClubSchemaMixin
+from .squad import MyClubSquadMixin
+
+__all__ = [
+    "CONTRACT_MINUTES_PER_MATCH",
+    "DEFAULT_COACH_ADAPTABILITY_RATE",
+    "DEFAULT_LEVEL_NEED_EXP",
+    "DEFAULT_MYCLUB_COINS",
+    "DEFAULT_MYCLUB_GP",
+    "DEFAULT_PLAYER_CONTRACT_TERM",
+    "MYCLUB_SCHEMA_VERSION",
+    "MyClubStoreMixin",
+    "PLAYER_LEVEL_MAX",
+    "PRESENT_RESULT_FAIL_DUPLICATE",
+    "PRESENT_RESULT_SUCCESS_ADDED",
+    "STARTER_COACH_IDS",
+    "STARTER_GK_IDS",
+    "STARTER_OUTFIELD_IDS",
+    "VALID_PROGRESS_STATUSES",
+    "deterministic_starter_selection",
+]
+
+
+class MyClubStoreMixin(MyClubSchemaMixin, MyClubEconomyMixin, MyClubSquadMixin):
+    """Combined myClub persistence mixin composed into Database."""

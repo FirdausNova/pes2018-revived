@@ -1,0 +1,60 @@
+"""Constants and deterministic starter IDs for PES 2018 myClub Phase 1.
+
+Only numeric IDs are stored here; all player/coach master attributes, names,
+faces, and textures are loaded locally by PES2018.exe from its own CPKs.
+"""
+
+from __future__ import annotations
+
+MYCLUB_SCHEMA_VERSION = 2
+
+# Player contract_term is stored in minutes (90 = 1 match; verified at PES2018.exe 0x140DFF64A)
+CONTRACT_MINUTES_PER_MATCH = 90
+DEFAULT_PLAYER_CONTRACT_TERM = 10 * CONTRACT_MINUTES_PER_MATCH
+
+# Coach adaptability_rate is scaled by 100,000 (0x186A0 = 100%; verified at PES2018.exe 0x1412DFB6F)
+DEFAULT_COACH_ADAPTABILITY_RATE = 100000
+
+# CMD_RECV_MYCLUB_PRESENT receive_result_list[].result enum (verified at PES2018.exe 0x1402C2260)
+PRESENT_RESULT_SUCCESS_ADDED = "SUCCESS_ADDED"
+PRESENT_RESULT_SUCCESS_EXTEND = "SUCCESS_EXTEND"
+PRESENT_RESULT_FAIL_DUPLICATE = "FAIL_DUPLICATE"
+PRESENT_RESULT_FAIL_FULL = "FAIL_FULL"
+
+# Valid progress_status enum strings verified in PES2018.exe (0x142548038..0x142548110)
+VALID_PROGRESS_STATUSES = (
+    "PROGRESS_CREATE_TEAM",
+    "PROGRESS_MEMBER_CHANGE",
+    "PROGRESS_CONTRACT_SPECIAL_AGENT",
+    "PROGRESS_SCOUT_SETTING",
+    "PROGRESS_ACHIEVEMENT_LIST",
+    "PROGRESS_INFO_MYCLUB",
+    "PROGRESS_CONTINUE_MYCLUB",
+)
+
+# Default starting economy balances (server-authoritative)
+DEFAULT_MYCLUB_GP = 10000
+DEFAULT_MYCLUB_COINS = 250
+DEFAULT_PLAYER_SLOT_MAX = 50
+DEFAULT_SCOUT_SLOT_MAX = 50
+DEFAULT_BASE_TEAM_ID = 108  # FC Barcelona (official DP4 club ID)
+
+# Official PES 2018 DP4 myClub original starter pool (I. Hettich .. A. Hervey)
+# Ordered with GK slots first so every deterministic 18-man squad has GKs + outfielders.
+STARTER_GK_IDS: tuple[int, ...] = (55249, 55250, 55251)
+STARTER_OUTFIELD_IDS: tuple[int, ...] = (
+    55252, 55253, 55254, 55255, 55256, 55257, 55258, 55259,
+    55260, 55261, 55262, 55263, 55264, 55265, 55266, 55267,
+    55268, 55269, 55270, 55271,
+)
+
+# Official PES 2018 DP4 Coach.bin IDs (Jorge Jesus, G. Gasperini, D. Simeone)
+STARTER_COACH_IDS: tuple[int, ...] = (2, 30, 52)
+
+PLAYER_LEVEL_MAX = 50
+
+# Cumulative XP curve for levels 1..50 (used by SERVER_ENV & GAMEPLAYERLIST)
+DEFAULT_LEVEL_NEED_EXP: tuple[int, ...] = tuple(
+    0 if lvl == 1 else int(120 * (lvl - 1) * (lvl - 1))
+    for lvl in range(1, PLAYER_LEVEL_MAX + 1)
+)

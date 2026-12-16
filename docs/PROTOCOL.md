@@ -238,3 +238,54 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
   - `announce_type` enum (`sub_1418C7CF0`, table `0x142FE3198`, initialized `0x1402B49B4..0x1402B4A3E`): ONLY 4 valid strings — `[0] NO_BANNER_INFO`, `[1] BANNER_INFO`, `[2] COMPE_INFO`, `[3] PERSONAL_INFO`. Any other string leaves `announce_type = 6` (invalid), blocking `OnlineInformationNotice` (`0x140B1DA4D`) and `CmdGetInfobody::OnRequest` (`0x140EB3734`).
   - `CMD_GET_INFOBODY` (`sub_1419C6060`, `sub_140EB3870`): `param_1` and `param_2` are msgpack positive integers (`int`), and `BANNER_INFO` fetches its banner PNG from `UrlType[38] = TOPINFO`.
   - Privacy Policy / User Agreement (`ProcessOnlineInformationGetEura` `0x1411315E0` -> `sub_140E51B70` -> `sub_1418C82F0(9)`): looks up `UrlType[9] = EULA_PES` (and `49 = EULA_MYCLUB`, `55 = EULA_STORE`, `60 = EULA_PES_LEAGUE`, `71 = EULA_KONAMIID`) from `CMD_GET_URLLIST`, performs HTTP GET (`<= 128 KB`), and assigns the raw non-empty UTF-8 body directly via `sub_140DBA350` (`/pes18/eula`).
+
+---
+
+## 10. myClub Entry Protocol — Phase 1 (`PES2018.exe` Verified)
+
+### Group A: Server Env, Watch, Catalogs & VS COM Sync
+- **`CMD_GET_MYCLUB_SERVER_ENV`** (`0x142562c78`, decoder `0x141945E1E..0x14194612C`):
+  - `player_level_max` (`uint`), `player_level_need_exp` (`list[uint]`), `license_out_player_list` (`list[uint]`), `license_out_coach_list` (`list[uint]`).
+- **`CMD_REQWATCH_MYCLUB_AUCTION_REFUNDED_GP`** (`0x14254d008`, decoder `0x1418D2A09`):
+  - `refunded_gp_list` (`list[packb]` with `product_id`, `agent_skill`, `agent_skill_team`, `agent_skill_nation`, `gp`).
+- **`CMD_GET_MYCLUB_SPECIAL_COACH_DATA_LIST`** (`0x142575350`, decoder `0x1419A079B`):
+  - `special_coach_list` (`list[packb]` with `coach_id`, `nationality_id`, `coach_name`, `coach_name_jpn`, `offensive_main_concept`, `defensive_main_concept`).
+- **`CMD_GET_MYCLUB_PROCURABLE_GAMEPLAYERLIST`** (`0x1425a0b28`, decoder `0x141A82161`):
+  - `gameplayer_list` (`list[packb]` with `gameplayer_id`, `level_limit`), `gameplayer_list_num` (`uint`).
+- **`CMD_GET_MYCLUB_MARKET_SCOUTLIST`** (`0x14255b588`, decoder `0x14191B6BB`):
+  - `agent_list` (`list[packb]`), `agent_list_num` (`int`).
+- **`CMD_SET_MYCLUB_VSCOM_GAMERESULT`** (`0x14254c298`, decoder `0x1418CE970..0x1418CFD44`):
+  - `player_data` (`packb` with `pid`, `pes_pname`, `rating_type`, `rating`, `oldrating`, `rating_boost_type`, `rating_boost_rate`, `rating_compe`, `team_id`, `side`, `contWin_num`, `is_first`), `gameend_reason` (`str`).
+
+### Group B: myClub User Profile & Economy
+- **`CMD_GET_MYCLUB_USER_INFO`** (`0x1425a3728`, decoder `0x141A8F0C2..0x141A8FF7B`):
+  - `gp` (`uint`), `pes_point` (`uint`), `progress_status` (`str`, enum `0x142548038..0x142548110`: `PROGRESS_CREATE_TEAM` .. `PROGRESS_CONTINUE_MYCLUB`), `team_name`, `team_name_short`, `base_team_id` (`uint`), slot extension costs (`extend_team_player_max_*`, `extend_team_scout_max_*`), `total_get_player_num`, `norma_point_*`, `scout_agent_max`, `tutorial_*`, `team_name_commentary_id`, `home_town` (`packb` with `nation_id`, `label`, `name`).
+
+### Group C: Owned Players, Coaches & Squads
+- **`CMD_GET_MYCLUB_GAMEPLAYERLIST`** (`0x14254ec58`, decoder `0x1418D9AEC..0x1418DB404`):
+  - `gameplayer_list` (`list[packb]` with `gameplayer_id`, `games`, `goal`, `assist`, `injury` `packb`, `tiredness`, `contract_term` in **minutes** where `90` = 1 match — verified at `0x140DFF64A` `cmp dword ptr [rax+0x28], 0x5a`, so 10 matches = `900`, `gameplayer_cost`, `rating`, `concept` `packb`, `is_rental`, `sell_gp`, `contract_gp`, `contract_pes_point`, `uniform_number`, `player_level_need_exp` `list[uint]`, `level_info` `packb`, `is_protected`, `redcard_info_list`, `default_overall`), `gameplayer_list_num`, `gameplayer_list_max`.
+- **`CMD_GET_MYCLUB_COACHLIST`** (`0x142574570`, decoder `0x14199C03B..0x14199D340`):
+  - `coach_list` (`list[packb]` with `coach_unique_id`, `coach_id`, `contract_term` in matches `uint8` `0x140C97607`, `offensive_main_concept` `packb`, `defensive_main_concept` `packb`, `formation_data`, `overall`, `management`, `adaptability`, `adaptability_rate` scaled by `100000` `0x186A0` = 100% familiarity verified at `sub_1412DFB10` `0x1412DFB60..0x1412DFB86`, `sell_gp`, `contract_gp`, `contract_pes_point`, `current_point_*`, `is_use_variable_formation`, `is_coach_texture_use`), `coach_list_num`.
+- **`CMD_GET_MYCLUB_SQUADLIST`** (`0x1425615f0`, decoder `0x14193DA47..0x14193E80A`):
+  - `squad_list` (`list[packb]` with `squad_id`, `name`, `member_list` of `packb({gameplayer_id, uniform_number, player_level, parameters})`, `member_num`, `is_entry_compe`, `coach_id_list` `list[uint]`, `coach_unique_id_list` `list[uint]`, `gameplan_data_size`, `gameplan_data`), `squad_list_num`, `main_squad_id`, `cloud_squad_id`.
+
+### Group D (Wave 2): Main Menu, Divisions, Squad Gameplan & Bonuses
+- **`CMD_GET_MYCLUB_SQUAD_GAMEPLAN`** (`0x14192FFAC..0x141930010`): `gameplan_data_size` (`uint`), `gameplan_data` (`str`).
+- **`CMD_SET_MYCLUB_MAIN_SQUAD`** (`0x14199A239`) & **`CMD_SET_MYCLUB_CLOUD_SQUAD`** (`0x141990809`): `{}`.
+- **`CMD_GET_MYCLUB_DIVISION_INFO`** (`0x141A7E1FB..0x141A7F089`): `division_info` (`list[packb]` of 2 entries: Divisions & Divisions SIM — `division`, `demotion_point`, `promotion_point`, `doublerank_promotion_point`, `other_match_num` > 0 prevents Season Ended loop, `match_record` `packb`, `match_history_list`).
+- **`CMD_FINISH_MYCLUB_SEASON`** (`0x141A797F1`): `player_extend_ticket_num` (`uint`).
+- **`CMD_GET_MYCLUB_MAINMENU_INFO`** (`0x1419CC251..0x1419CD95E`): `com_countWin_num`, `com_match_num`, `cpu_level`, `oppo_level`, `com_result_list_num`, `com_result_list`, `rank`, `rank_total_num`, `rank_coach`, `rank_coach_total_num`, `present_num`, `scount_num`, `resume_match`, `exist_*`, `is_free_enable`, `is_coop_enable`, `is_pesleague_enable`, `game_result_wdl`, `is_auction_state_changed`, `achievement_info` (`packb`).
+- **`CMD_GET_MYCLUB_LOGIN_BONUS`** (`0x14196F2AB..0x141970283`): `login_bonus_list`, `login_bonus_list_num`, `today_bonus_number`, `is_bonus`.
+- **`CMD_GET_MYCLUB_CLOUDMATCH_BONUS`** (`0x141989BA1..0x14198C30C`): `cloud_bonus` (`packb`), `match_num`, `win_num`, `lose_num`, `draw_num`, `match_list`, `match_list_num`.
+- **`CMD_GET_MYCLUB_ITEMLIST`** (`0x1419695AB`), **`CMD_GET_MYCLUB_AGENTLIST`** (`0x1419848AB`), **`CMD_GET_MYCLUB_MARKET_AGENTLIST`** (`0x1418E177B`), **`CMD_GET_MYCLUB_EVENT_FEED`** (`0x141956C8E`).
+
+### Group E: Inbox (Present Box), Achievements & Squad Save
+- **`CMD_GET_MYCLUB_PRESENTLIST`** (`0x1418F1F5B..0x1418F2EA4`): `present_list` (`list[packb]` with `present_id`, `name`, `title`, `body`, `entity_id`, `grade`, `skill`, `player_level`, `contract_term`, `present_type` enum `0x1402BC079..0x1402BC0F1` `SCOUT`/`SPECIAL_AGENT`/`TOP_AGENT`/`COACH`/`GP`/`PES_POINT`, `item` `packb`, `date`, `count`, `team_id`, `nation_id`), `present_list_num`.
+- **`CMD_RECV_MYCLUB_PRESENT`** (`0x1419627BC..0x141963884`, `OnResponse` `0x140E91610`): req `present_id`, `is_all` (`YES`/`NO`); resp `receive_result_list` (`list[packb]` with `item` `packb` + `result` enum `sub_141961D40` / `0x1402C2260`: `SUCCESS_ADDED`, `SUCCESS_EXTEND`, `FAIL_DUPLICATE`, `FAIL_FULL`), `receive_result_list_num`.
+- **`CMD_GET_MYCLUB_ACHIEVEMENTLIST`** (`0x14196CF6C..0x14196E441`): `achievement_list`, `achievement_list_num`.
+- **`CMD_SET_MYCLUB_SQUAD_GAMEPLAN`** (`0x1419A9AB9`), **`CMD_SET_MYCLUB_SQUAD_GAMEPLAYER`** (`0x1419B6C69`), **`CMD_SET_MYCLUB_SQUAD_NAME`** (`0x1419BBAB9`): `{}`.
+- **Auxiliary Menu & Squad Queries**:
+  - **`CMD_GET_URGENT_ANNOUNCEMENT`** (`0x141919019..0x14191973A`): `is_announcement` (`NO`/`YES`), `announcement_data` (`packb` with `online_mode`, `announcement_type`, `announcement_id`, `read_check`, `title`, `body`).
+  - **`CMD_GET_MYCLUB_AUCTION_REPORT_LIST`** (`0x1419B8B9E..0x1419B9166`): `auction_report_list`, `total_auction_report_list_num`.
+  - **`CMD_GET_MYCLUB_PLAYER_NUMBER_FIXATION`** (`0x1418D72CE..0x1418D7A72`): `player_number_list`, `player_number_list_num`.
+  - **`CMD_GET_MYCLUB_CLOUD_SQUADID`** (`0x1418D5F51`): `squad_id` (`uint`).
