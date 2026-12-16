@@ -15,6 +15,7 @@ from .constants import (
     DEFAULT_PLAYER_CONTRACT_GP,
     DEFAULT_PLAYER_SELL_GP,
 )
+from .recruit_pool import PLAYER_COST_BY_ID, PLAYER_DEFAULT_OVR_BY_ID
 
 
 def _default_player_concept() -> bytes:
@@ -59,14 +60,17 @@ def _default_coach_concept() -> bytes:
 
 def pack_myclub_player(row: dict[str, Any]) -> bytes:
     """Serialize one myclub_players row matching CMD_GET_MYCLUB_GAMEPLAYERLIST (0x1418D9AEC)."""
+    gp_id = int(row["gameplayer_id"])
     lvl = max(1, int(row["level"]))
     lvl_lim = max(lvl, int(row["level_limit"]))
     exp_total = int(row["exp_total"])
     next_idx = min(lvl, len(DEFAULT_LEVEL_NEED_EXP) - 1)
     exp_to_next = max(0, DEFAULT_LEVEL_NEED_EXP[next_idx] - exp_total)
+    default_ovr = PLAYER_DEFAULT_OVR_BY_ID.get(gp_id, 65)
+    player_cost = PLAYER_COST_BY_ID.get(gp_id, 10)
     return packb(
         {
-            "gameplayer_id": int(row["gameplayer_id"]),
+            "gameplayer_id": gp_id,
             "games": int(row["games"]),
             "goal": int(row["goals"]),
             "assist": int(row["assists"]),
@@ -75,8 +79,8 @@ def pack_myclub_player(row: dict[str, Any]) -> bytes:
             ),
             "tiredness": int(row["tiredness"]),
             "contract_term": int(row["contract_term"]),
-            "gameplayer_cost": 10,
-            "rating": 65,
+            "gameplayer_cost": player_cost,
+            "rating": default_ovr,
             "concept": _default_player_concept(),
             "is_rental": "NO",
             "sell_gp": DEFAULT_PLAYER_SELL_GP,
@@ -87,7 +91,7 @@ def pack_myclub_player(row: dict[str, Any]) -> bytes:
             "level_info": pack_level_info(lvl, lvl_lim, exp_total, exp_to_next),
             "is_protected": "YES" if int(row["is_protected"]) else "NO",
             "redcard_info_list": [],
-            "default_overall": 65,
+            "default_overall": default_ovr,
         }
     )
 

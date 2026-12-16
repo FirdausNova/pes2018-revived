@@ -317,14 +317,43 @@ def compute_rate_info(players: list[RecruitPlayer]) -> tuple[list[int], list[int
     return rates, counts
 
 
+# Default Level-30 OVR baseline per rarity tier [White, Bronze, Silver, Gold, Black]
+RARITY_DEFAULT_OVR: tuple[int, ...] = (65, 72, 77, 82, 87)
+RARITY_PLAYER_COST: tuple[int, ...] = (10, 14, 19, 27, 38)
+
+PLAYER_DEFAULT_OVR_BY_ID: dict[int, int] = {
+    p.gameplayer_id: RARITY_DEFAULT_OVR[max(0, min(4, p.rarity))] for p in RECRUIT_PLAYERS
+}
+PLAYER_COST_BY_ID: dict[int, int] = {
+    p.gameplayer_id: RARITY_PLAYER_COST[max(0, min(4, p.rarity))] for p in RECRUIT_PLAYERS
+}
+
+
 def build_lottery_ball_counts(players: list[RecruitPlayer], target_rarity: int) -> list[int]:
-    """Build 5-element lottery_ball_cnt_list [White, Bronze, Silver, Gold, Black] summing to ~20 balls."""
+    """Build 5-element lottery_ball_cnt_list [White, Bronze, Silver, Gold, Black] summing to EXACTLY 100.
+
+    CRITICAL (PES2018.exe sub_140C92340 @ 0x140C923CD):
+      Client checks `sum(lottery_ball_cnt_list[0..4]) == 100 (0x64)` (`cmp edi, 64h; setz al`);
+      any other total causes PES2018.exe to skip the ball-spin roulette animation entirely!
+    """
     _, counts = compute_rate_info(players)
     total = sum(counts) or 1
-    balls = [max(1, int(round(c * 20 / total))) if c > 0 else 0 for c in counts]
+    balls = [int(round(c * 100 / total)) for c in counts]
+    for i, c in enumerate(counts):
+        if c > 0 and balls[i] == 0:
+            balls[i] = 1
     t = max(0, min(4, int(target_rarity)))
     if balls[t] == 0:
         balls[t] = 1
+    # Adjust largest non-zero bucket so sum is ALWAYS exactly 100
+    diff = 100 - sum(balls)
+    if diff != 0:
+        # Pick largest bucket (avoiding zeroing out target_rarity)
+        order = sorted(range(5), key=lambda i: balls[i], reverse=True)
+        for idx in order:
+            if balls[idx] + diff >= (1 if idx == t else 0):
+                balls[idx] += diff
+                break
     return balls
 
 

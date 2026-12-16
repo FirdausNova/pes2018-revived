@@ -81,6 +81,7 @@ class MyClubMenuHandlersMixin:
             "CMD_GET_MYCLUB_CLOUDMATCH_BONUS": self._cmd_get_myclub_cloudmatch_bonus,
             "CMD_GET_MYCLUB_MAINMENU_INFO": self._cmd_get_myclub_mainmenu_info,
             "CMD_GET_MYCLUB_EVENT_FEED": self._cmd_get_myclub_event_feed,
+            "CMD_CHECK_MYCLUB_STORE": self._cmd_check_myclub_store,
         }
 
     def _cmd_get_myclub_squad_gameplan(
@@ -212,3 +213,9 @@ class MyClubMenuHandlersMixin:
     ) -> dict[str, Any]:
         # Verified in PES2018.exe sub_141956C8E..0x141957C13
         return {"news_info": [], "news_user": []}
+
+    def _cmd_check_myclub_store(
+        self, session: ClientSession, req: dict[str, Any]
+    ) -> dict[str, Any]:
+        # Verified in PES2018.exe 0x14255ABF8: resp is_enable ("YES"/"NO")
+        return {"is_enable": "NO"}

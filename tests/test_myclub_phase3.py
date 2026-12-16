@@ -88,7 +88,10 @@ class MyClubPhase3Test(unittest.TestCase):
         self.assertEqual(unpackb(gp_obj["level_info"])["level"], 30)
         self.assertEqual(gp_obj["contract_term"], 900)
         self.assertEqual(len(use["lottery_ball_cnt_list"]), 5)
-        self.assertGreater(sum(use["lottery_ball_cnt_list"]), 0)
+        # PES2018.exe sub_140C92340 requires sum == 100 (0x64) to play ball-spin roulette!
+        self.assertEqual(sum(use["lottery_ball_cnt_list"]), 100)
+        # Signed Top Agent player (Silver/Gold/Black) must have real default_overall >= 75 (not White 65)
+        self.assertGreaterEqual(gp_obj["default_overall"], 75)
 
         # Signed player must persist in myclub_players
         plist = [unpackb(b)["gameplayer_id"] for b in self._call("CMD_GET_MYCLUB_GAMEPLAYERLIST")["gameplayer_list"]]
