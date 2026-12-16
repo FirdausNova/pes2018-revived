@@ -238,3 +238,21 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
   - `announce_type` enum (`sub_1418C7CF0`, table `0x142FE3198`, initialized `0x1402B49B4..0x1402B4A3E`): ONLY 4 valid strings — `[0] NO_BANNER_INFO`, `[1] BANNER_INFO`, `[2] COMPE_INFO`, `[3] PERSONAL_INFO`. Any other string leaves `announce_type = 6` (invalid), blocking `OnlineInformationNotice` (`0x140B1DA4D`) and `CmdGetInfobody::OnRequest` (`0x140EB3734`).
   - `CMD_GET_INFOBODY` (`sub_1419C6060`, `sub_140EB3870`): `param_1` and `param_2` are msgpack positive integers (`int`), and `BANNER_INFO` fetches its banner PNG from `UrlType[38] = TOPINFO`.
   - Privacy Policy / User Agreement (`ProcessOnlineInformationGetEura` `0x1411315E0` -> `sub_140E51B70` -> `sub_1418C82F0(9)`): looks up `UrlType[9] = EULA_PES` (and `49 = EULA_MYCLUB`, `55 = EULA_STORE`, `60 = EULA_PES_LEAGUE`, `71 = EULA_KONAMIID`) from `CMD_GET_URLLIST`, performs HTTP GET (`<= 128 KB`), and assigns the raw non-empty UTF-8 body directly via `sub_140DBA350` (`/pes18/eula`).
+
+---
+
+## 10. myClub Entry Protocol — Phase 1 (`PES2018.exe` Verified)
+
+### Group A: Server Env, Watch, Catalogs & VS COM Sync
+- **`CMD_GET_MYCLUB_SERVER_ENV`** (`0x142562c78`, decoder `0x141945E1E..0x14194612C`):
+  - `player_level_max` (`uint`), `player_level_need_exp` (`list[uint]`), `license_out_player_list` (`list[uint]`), `license_out_coach_list` (`list[uint]`).
+- **`CMD_REQWATCH_MYCLUB_AUCTION_REFUNDED_GP`** (`0x14254d008`, decoder `0x1418D2A09`):
+  - `refunded_gp_list` (`list[packb]` with `product_id`, `agent_skill`, `agent_skill_team`, `agent_skill_nation`, `gp`).
+- **`CMD_GET_MYCLUB_SPECIAL_COACH_DATA_LIST`** (`0x142575350`, decoder `0x1419A079B`):
+  - `special_coach_list` (`list[packb]` with `coach_id`, `nationality_id`, `coach_name`, `coach_name_jpn`, `offensive_main_concept`, `defensive_main_concept`).
+- **`CMD_GET_MYCLUB_PROCURABLE_GAMEPLAYERLIST`** (`0x1425a0b28`, decoder `0x141A82161`):
+  - `gameplayer_list` (`list[packb]` with `gameplayer_id`, `level_limit`), `gameplayer_list_num` (`uint`).
+- **`CMD_GET_MYCLUB_MARKET_SCOUTLIST`** (`0x14255b588`, decoder `0x14191B6BB`):
+  - `agent_list` (`list[packb]`), `agent_list_num` (`int`).
+- **`CMD_SET_MYCLUB_VSCOM_GAMERESULT`** (`0x14254c298`, decoder `0x1418CE970..0x1418CFD44`):
+  - `player_data` (`packb` with `pid`, `pes_pname`, `rating_type`, `rating`, `oldrating`, `rating_boost_type`, `rating_boost_rate`, `rating_compe`, `team_id`, `side`, `contWin_num`, `is_first`), `gameend_reason` (`str`).

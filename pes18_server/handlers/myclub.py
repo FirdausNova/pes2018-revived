@@ -1,0 +1,112 @@
+"""PES 2018 myClub command handlers (Phase 1 entry, profile, economy, and starter squad)."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from ..msgpack_codec import packb
+from ..myclub_store import DEFAULT_LEVEL_NEED_EXP, PLAYER_LEVEL_MAX
+from .session import ClientSession
+
+log = logging.getLogger("pes18.handlers")
+
+
+def _pack_pes_pname(name: str, pid: int) -> bytes:
+    return packb(
+        {
+            "name": name,
+            "npid": packb(
+                {
+                    "handler": packb({"data": "", "term": 0, "dummy": []}),
+                    "opt": [],
+                    "reserved": [],
+                }
+            ),
+            "xuid": 0,
+            "xuid_one": "",
+            "psn_user_id": packb({"account_id": pid, "online_id": "", "is_valid_cache": "YES"}),
+        }
+    )
+
+
+class MyClubHandlersMixin:
+    """myClub Phase 1 entry handlers mixed into CommandDispatcher.
+
+    Expects on `self` (provided by CommandDispatcher / Database):
+      - `self.db`: Database (with MyClubStoreMixin)
+      - `self._resolve_session_player(session, req)` (from PlayerHandlersMixin)
+    """
+
+    def _myclub_routes(self) -> dict[str, Any]:
+        return {
+            "CMD_GET_MYCLUB_SERVER_ENV": self._cmd_get_myclub_server_env,
+            "CMD_REQWATCH_MYCLUB_AUCTION_REFUNDED_GP": self._cmd_reqwatch_myclub_auction_refunded_gp,
+            "CMD_GET_MYCLUB_SPECIAL_COACH_DATA_LIST": self._cmd_get_myclub_special_coach_data_list,
+            "CMD_GET_MYCLUB_PROCURABLE_GAMEPLAYERLIST": self._cmd_get_myclub_procurable_gameplayerlist,
+            "CMD_GET_MYCLUB_MARKET_SCOUTLIST": self._cmd_get_myclub_market_scoutlist,
+            "CMD_SET_MYCLUB_VSCOM_GAMERESULT": self._cmd_set_myclub_vscom_gameresult,
+        }
+
+    def _cmd_get_myclub_server_env(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_141945E1E..0x14194612C:
+        # player_level_max (uint), player_level_need_exp/license_out_* (list[uint])
+        return {
+            "player_level_max": PLAYER_LEVEL_MAX,
+            "player_level_need_exp": list(DEFAULT_LEVEL_NEED_EXP),
+            "license_out_player_list": [],
+            "license_out_coach_list": [],
+        }
+
+    def _cmd_reqwatch_myclub_auction_refunded_gp(
+        self, session: ClientSession, req: dict[str, Any]
+    ) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_1418D2A09: refunded_gp_list (array of packb)
+        return {"refunded_gp_list": []}
+
+    def _cmd_get_myclub_special_coach_data_list(
+        self, session: ClientSession, req: dict[str, Any]
+    ) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_1419A079B: special_coach_list (array of packb)
+        return {"special_coach_list": []}
+
+    def _cmd_get_myclub_procurable_gameplayerlist(
+        self, session: ClientSession, req: dict[str, Any]
+    ) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_141A82161: gameplayer_list (array of packb), gameplayer_list_num
+        return {"gameplayer_list": [], "gameplayer_list_num": 0}
+
+    def _cmd_get_myclub_market_scoutlist(
+        self, session: ClientSession, req: dict[str, Any]
+    ) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_14191B6BB: agent_list (array of packb), agent_list_num
+        return {"agent_list": [], "agent_list_num": 0}
+
+    def _cmd_set_myclub_vscom_gameresult(
+        self, session: ClientSession, req: dict[str, Any]
+    ) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_1418CE970..0x1418CFD44
+        p = self._resolve_session_player(session, req)
+        pid = p.pid if p else int(req.get("pid") or 0)
+        name = p.name if p else ""
+        rating = p.rating if p else 400
+        reason = str(req.get("gameend_reason") or "NORMAL_END")
+        return {
+            "player_data": packb(
+                {
+                    "pid": pid,
+                    "pes_pname": _pack_pes_pname(name, pid),
+                    "rating_type": "RATING",
+                    "rating": rating,
+                    "oldrating": rating,
+                    "rating_boost_type": "NONE",
+                    "rating_boost_rate": 100,
+                    "rating_compe": rating,
+                    "team_id": 0,
+                    "side": "HOME",
+                    "contWin_num": p.cont_win_num if p else 0,
+                    "is_first": "NO",
+                }
+            ),
+            "gameend_reason": reason,
+        }

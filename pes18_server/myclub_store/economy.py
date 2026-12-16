@@ -1,0 +1,222 @@
+"""Server-authoritative transactional economy and inbox operations for myClub."""
+
+from __future__ import annotations
+
+import json
+import random
+import sqlite3
+import time
+from typing import Any
+
+from .constants import (
+    DEFAULT_BASE_TEAM_ID,
+    DEFAULT_MYCLUB_COINS,
+    DEFAULT_MYCLUB_GP,
+    DEFAULT_PLAYER_SLOT_MAX,
+    DEFAULT_SCOUT_SLOT_MAX,
+    STARTER_COACH_IDS,
+    STARTER_GK_IDS,
+    STARTER_OUTFIELD_IDS,
+)
+
+
+def deterministic_starter_selection(pid: int) -> tuple[int, list[int]]:
+    """Return a reproducible (coach_id, 18-player gameplayer_ids) tuple seeded from pid."""
+    rng = random.Random((int(pid) * 2654435761) & 0xFFFFFFFF)
+    coach_id = STARTER_COACH_IDS[int(pid) % len(STARTER_COACH_IDS)]
+    gks = list(STARTER_GK_IDS)
+    outfield = list(STARTER_OUTFIELD_IDS)
+    rng.shuffle(gks)
+    rng.shuffle(outfield)
+    # 2 GKs + 16 outfielders = 18-man squad (11 starters + 7 subs)
+    squad_ids = gks[:2] + outfield[:16]
+    return coach_id, squad_ids
+
+
+class MyClubEconomyMixin:
+    """Atomic GP/Coins ledger, profile provisioning, and inbox claims for myClub.
+
+    Expects on `self` (provided by Database):
+      - `self._conn`: sqlite3.Connection
+    """
+
+    _conn: sqlite3.Connection
+
+    def _insert_starter_rows(
+        self,
+        pid: int,
+        team_name: str,
+        short_name: str,
+        start_gp: int,
+        start_coins: int,
+        now: int,
+    ) -> None:
+        coach_id, player_ids = deterministic_starter_selection(pid)
+        cur_c = self._conn.execute(
+            """
+            INSERT INTO myclub_coaches (pid, coach_id, contract_term, management, adaptability)
+            VALUES (?, ?, 25, 420, 75)
+            """,
+            (pid, coach_id),
+        )
+        coach_uid = int(cur_c.lastrowid or 1)
+        for idx, gp_id in enumerate(player_ids, start=1):
+            self._conn.execute(
+                """
+                INSERT OR IGNORE INTO myclub_players
+                    (pid, gameplayer_id, level, level_limit, exp_total, contract_term,
+                     tiredness, uniform_number, games, goals, assists, is_protected)
+                VALUES (?, ?, 1, 30, 0, 10, 0, ?, 0, 0, 0, 0)
+                """,
+                (pid, gp_id, idx),
+            )
+        cur_s = self._conn.execute(
+            """
+            INSERT INTO myclub_squads (pid, name, coach_unique_id, member_ids_json, gameplan_data)
+            VALUES (?, 'Squad 1', ?, ?, '')
+            """,
+            (pid, coach_uid, json.dumps(player_ids)),
+        )
+        squad_id = int(cur_s.lastrowid or 1)
+        self._conn.execute(
+            """
+            INSERT INTO myclub_profiles
+                (pid, gp, pes_point, progress_status, team_name, team_name_short,
+                 base_team_id, main_squad_id, cloud_squad_id, player_slot_max,
+                 scout_slot_max, total_get_player_num, created_at, updated_at)
+            VALUES (?, ?, ?, 'PROGRESS_CONTINUE_MYCLUB', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                pid, start_gp, start_coins, team_name, short_name,
+                DEFAULT_BASE_TEAM_ID, squad_id, squad_id,
+                DEFAULT_PLAYER_SLOT_MAX, DEFAULT_SCOUT_SLOT_MAX,
+                len(player_ids), now, now,
+            ),
+        )
+        self._conn.execute(
+            """
+            INSERT INTO myclub_inbox (pid, title, item_type, amount, claimed, created_at)
+            VALUES (?, 'Welcome to PES 2018 Revived myClub!', 'GP', 10000, 0, ?)
+            """,
+            (pid, now),
+        )
+        self._conn.execute(
+            """
+            INSERT INTO myclub_economy_ledger (pid, delta_gp, delta_coins, reason, created_at)
+            VALUES (?, ?, ?, 'starter_grant', ?)
+            """,
+            (pid, start_gp, start_coins, now),
+        )
+        self._conn.execute(
+            "UPDATE players SET gp = ?, pes_point = ? WHERE pid = ?",
+            (start_gp, start_coins, pid),
+        )
+
+    def ensure_myclub_profile(self, pid: int, player_name: str = "") -> dict[str, Any]:
+        """Ensure profile, deterministic starter squad/coach, and welcome inbox exist atomically."""
+        pid = int(pid)
+        existing = self._conn.execute(
+            "SELECT * FROM myclub_profiles WHERE pid = ?",
+            (pid,),
+        ).fetchone()
+        if existing is not None:
+            return dict(existing)
+
+        now = int(time.time())
+        base_name = (player_name or f"Club {pid}").strip()[:20]
+        team_name = f"{base_name} FC"[:24]
+        short_name = "".join(ch for ch in base_name.upper() if ch.isalnum())[:3] or "REV"
+
+        p_row = self._conn.execute(
+            "SELECT gp, pes_point FROM players WHERE pid = ?",
+            (pid,),
+        ).fetchone()
+        start_gp = max(DEFAULT_MYCLUB_GP, int(p_row["gp"])) if p_row else DEFAULT_MYCLUB_GP
+        start_coins = max(DEFAULT_MYCLUB_COINS, int(p_row["pes_point"])) if p_row else DEFAULT_MYCLUB_COINS
+
+        with self._conn:
+            self._insert_starter_rows(pid, team_name, short_name, start_gp, start_coins, now)
+        row = self._conn.execute("SELECT * FROM myclub_profiles WHERE pid = ?", (pid,)).fetchone()
+        return dict(row)
+
+    def apply_myclub_currency_delta(
+        self,
+        pid: int,
+        delta_gp: int = 0,
+        delta_coins: int = 0,
+        reason: str = "",
+    ) -> tuple[bool, dict[str, int] | str]:
+        """Atomically update GP and myClub Coins inside a single SQLite transaction."""
+        pid = int(pid)
+        profile = self.ensure_myclub_profile(pid)
+        new_gp = int(profile["gp"]) + int(delta_gp)
+        new_coins = int(profile["pes_point"]) + int(delta_coins)
+        if new_gp < 0:
+            return False, "Insufficient GP"
+        if new_coins < 0:
+            return False, "Insufficient myClub Coins"
+        now = int(time.time())
+        with self._conn:
+            self._conn.execute(
+                "UPDATE myclub_profiles SET gp = ?, pes_point = ?, updated_at = ? WHERE pid = ?",
+                (new_gp, new_coins, now, pid),
+            )
+            self._conn.execute(
+                "UPDATE players SET gp = ?, pes_point = ? WHERE pid = ?",
+                (new_gp, new_coins, pid),
+            )
+            self._conn.execute(
+                """
+                INSERT INTO myclub_economy_ledger (pid, delta_gp, delta_coins, reason, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (pid, int(delta_gp), int(delta_coins), str(reason or "adjust")[:64], now),
+            )
+        return True, {"gp": new_gp, "pes_point": new_coins}
+
+    def list_myclub_inbox(self, pid: int, unclaimed_only: bool = True) -> list[dict[str, Any]]:
+        self.ensure_myclub_profile(int(pid))
+        clause = "AND claimed = 0" if unclaimed_only else ""
+        rows = self._conn.execute(
+            f"SELECT * FROM myclub_inbox WHERE pid = ? {clause} ORDER BY present_id ASC",
+            (int(pid),),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def claim_myclub_inbox_item(self, pid: int, present_id: int) -> tuple[bool, str]:
+        """Atomically claim a single inbox item and credit its currency reward."""
+        pid, present_id = int(pid), int(present_id)
+        now = int(time.time())
+        with self._conn:
+            row = self._conn.execute(
+                "SELECT * FROM myclub_inbox WHERE present_id = ? AND pid = ?",
+                (present_id, pid),
+            ).fetchone()
+            if row is None:
+                return False, "Inbox item not found"
+            if int(row["claimed"]) != 0:
+                return False, "Inbox item already claimed"
+            amount = int(row["amount"])
+            item_type = str(row["item_type"]).upper()
+            d_gp = amount if item_type == "GP" else 0
+            d_coins = amount if item_type == "PES_POINT" else 0
+            self._conn.execute(
+                "UPDATE myclub_inbox SET claimed = 1 WHERE present_id = ? AND pid = ?",
+                (present_id, pid),
+            )
+            self._conn.execute(
+                "UPDATE myclub_profiles SET gp = gp + ?, pes_point = pes_point + ?, updated_at = ? WHERE pid = ?",
+                (d_gp, d_coins, now, pid),
+            )
+            self._conn.execute(
+                "UPDATE players SET gp = gp + ?, pes_point = pes_point + ? WHERE pid = ?",
+                (d_gp, d_coins, pid),
+            )
+            self._conn.execute(
+                """
+                INSERT INTO myclub_economy_ledger (pid, delta_gp, delta_coins, reason, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (pid, d_gp, d_coins, f"inbox_claim:{present_id}", now),
+            )
+        return True, f"Claimed {amount} {item_type}"

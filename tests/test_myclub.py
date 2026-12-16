@@ -1,0 +1,155 @@
+"""Tests for PES 2018 myClub Phase 1 store, atomic economy, inbox, and entry handlers."""
+
+from __future__ import annotations
+
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from pes18_server.config import RESULT_OK, ServerConfig
+from pes18_server.database import Database
+from pes18_server.handlers import ClientSession, CommandDispatcher
+from pes18_server.msgpack_codec import unpackb
+from pes18_server.myclub_store import (
+    DEFAULT_MYCLUB_COINS,
+    DEFAULT_MYCLUB_GP,
+    MYCLUB_SCHEMA_VERSION,
+    PLAYER_LEVEL_MAX,
+    deterministic_starter_selection,
+)
+
+
+class MyClubStoreAndEconomyTests(unittest.TestCase):
+    def _make_env(self, tmp: str) -> tuple[Database, CommandDispatcher, ClientSession, int]:
+        cfg = ServerConfig(
+            public_host="127.0.0.1",
+            http_port=8080,
+            db_path=str(Path(tmp) / "myclub_test.db"),
+            dlc_dir=str(Path(tmp) / "dlc"),
+        )
+        db = Database(cfg.db_path)
+        dispatcher = CommandDispatcher(cfg, db)
+        acc_id = db.get_or_create_account("myclub_tester")
+        _ok, p = db.create_player(acc_id, "MyClubTester")
+        assert not isinstance(p, str)
+        sess = ClientSession(peer="127.0.0.1:41000", account_id=acc_id, current_pid=p.pid)
+        return db, dispatcher, sess, p.pid
+
+    def test_schema_version_and_deterministic_starter_persistence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "mc.db"
+            db = Database(db_path)
+            try:
+                self.assertEqual(db.get_myclub_schema_version(), MYCLUB_SCHEMA_VERSION)
+                # Idempotent re-init does not fail or alter schema version
+                db._init_myclub_schema()
+                self.assertEqual(db.get_myclub_schema_version(), MYCLUB_SCHEMA_VERSION)
+
+                acc_id = db.get_or_create_account("seed_user")
+                _ok, p = db.create_player(acc_id, "SeedFC")
+                assert not isinstance(p, str)
+                expected_coach, expected_ids = deterministic_starter_selection(p.pid)
+                self.assertEqual(len(expected_ids), 18)
+                self.assertEqual(len(set(expected_ids)), 18)
+
+                prof = db.ensure_myclub_profile(p.pid, p.name)
+                self.assertEqual(prof["gp"], DEFAULT_MYCLUB_GP)
+                self.assertEqual(prof["pes_point"], DEFAULT_MYCLUB_COINS)
+                self.assertEqual(prof["progress_status"], "PROGRESS_CONTINUE_MYCLUB")
+                players = db.list_myclub_players(p.pid)
+                coaches = db.list_myclub_coaches(p.pid)
+                self.assertEqual([r["gameplayer_id"] for r in players], expected_ids)
+                self.assertEqual(coaches[0]["coach_id"], expected_coach)
+            finally:
+                db.close()
+
+            # Reopen SQLite DB (simulating server restart) and verify state persists identically
+            db2 = Database(db_path)
+            try:
+                players2 = db2.list_myclub_players(p.pid)
+                self.assertEqual([r["gameplayer_id"] for r in players2], expected_ids)
+                self.assertEqual(db2.ensure_myclub_profile(p.pid)["gp"], DEFAULT_MYCLUB_GP)
+            finally:
+                db2.close()
+
+    def test_atomic_economy_delta_rollback_and_inbox_claim(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db, _disp, _sess, pid = self._make_env(tmp)
+            try:
+                db.ensure_myclub_profile(pid, "MyClubTester")
+                # Reject insufficient funds with zero partial update
+                ok, err = db.apply_myclub_currency_delta(pid, delta_gp=500, delta_coins=-9999, reason="bad_buy")
+                self.assertFalse(ok)
+                self.assertIn("Coins", str(err))
+                self.assertEqual(db.ensure_myclub_profile(pid)["gp"], DEFAULT_MYCLUB_GP)
+                self.assertEqual(db.ensure_myclub_profile(pid)["pes_point"], DEFAULT_MYCLUB_COINS)
+
+                # Valid atomic update syncs myclub_profiles + players + ledger
+                ok2, res2 = db.apply_myclub_currency_delta(pid, delta_gp=-2500, delta_coins=100, reason="buy")
+                self.assertTrue(ok2)
+                self.assertEqual(res2, {"gp": 7500, "pes_point": 350})
+                self.assertEqual(db.get_player_by_pid(pid).gp, 7500)
+                self.assertEqual(db.get_player_by_pid(pid).pes_point, 350)
+
+                # Simulate mid-transaction failure -> full rollback leaves balances unchanged
+                try:
+                    with db._conn:
+                        db._conn.execute("UPDATE myclub_profiles SET gp = gp - 5000 WHERE pid = ?", (pid,))
+                        raise sqlite3.OperationalError("simulated crash")
+                except sqlite3.OperationalError:
+                    pass
+                self.assertEqual(db.ensure_myclub_profile(pid)["gp"], 7500)
+
+                # Inbox welcome gift claim is atomic and cannot double-claim
+                inbox = db.list_myclub_inbox(pid, unclaimed_only=True)
+                self.assertEqual(len(inbox), 1)
+                ok_c, _ = db.claim_myclub_inbox_item(pid, inbox[0]["present_id"])
+                self.assertTrue(ok_c)
+                self.assertEqual(db.ensure_myclub_profile(pid)["gp"], 17500)
+                self.assertEqual(db.get_player_by_pid(pid).gp, 17500)
+                ok_dup, _ = db.claim_myclub_inbox_item(pid, inbox[0]["present_id"])
+                self.assertFalse(ok_dup)
+                self.assertEqual(db.ensure_myclub_profile(pid)["gp"], 17500)
+            finally:
+                db.close()
+
+    def test_group_a_env_watch_catalog_and_vscom_schemas(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db, disp, sess, pid = self._make_env(tmp)
+            try:
+                env = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_SERVER_ENV", "rqid": 1, "pid": pid})
+                self.assertEqual(env["result"], RESULT_OK)
+                self.assertEqual(env["player_level_max"], PLAYER_LEVEL_MAX)
+                self.assertEqual(len(env["player_level_need_exp"]), PLAYER_LEVEL_MAX)
+                self.assertEqual(env["license_out_player_list"], [])
+                self.assertEqual(env["license_out_coach_list"], [])
+
+                ref = disp.dispatch(sess, {"msgid": "CMD_REQWATCH_MYCLUB_AUCTION_REFUNDED_GP", "rqid": 2, "pid": pid})
+                self.assertEqual(ref["refunded_gp_list"], [])
+
+                sc = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_SPECIAL_COACH_DATA_LIST", "rqid": 3, "pid": pid})
+                self.assertEqual(sc["special_coach_list"], [])
+
+                proc = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_PROCURABLE_GAMEPLAYERLIST", "rqid": 4, "pid": pid})
+                self.assertEqual(proc["gameplayer_list"], [])
+                self.assertEqual(proc["gameplayer_list_num"], 0)
+
+                mkt = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_MARKET_SCOUTLIST", "rqid": 5, "pid": pid})
+                self.assertEqual(mkt["agent_list"], [])
+                self.assertEqual(mkt["agent_list_num"], 0)
+
+                vs = disp.dispatch(
+                    sess,
+                    {"msgid": "CMD_SET_MYCLUB_VSCOM_GAMERESULT", "rqid": 6, "pid": pid, "gameend_reason": "NORMAL_END"},
+                )
+                pdata = unpackb(vs["player_data"])
+                self.assertEqual(pdata["pid"], pid)
+                self.assertEqual(unpackb(pdata["pes_pname"])["name"], "MyClubTester")
+                self.assertEqual(vs["gameend_reason"], "NORMAL_END")
+            finally:
+                db.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
