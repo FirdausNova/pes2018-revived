@@ -97,6 +97,13 @@ class MyClubTrainingMixin:
                     continue
                 lvl = max(1, int(p_row["level"]))
                 overall = int(info.get("overall") or 65)
+                reg_pos = str(info.get("registared_position") or "CMF")
+                positions = [str(x) for x in (info.get("position") or [])]
+                foot = str(info.get("stronger_foot") or "STRONGER_FOOT_RIGHT")
+                abilities = [int(x) for x in (info.get("ability") or []) if str(x).lstrip("-").isdigit()]
+                play_style = str(info.get("play_style") or "PLAY_STYLE_NONE")
+                nation_id = int(info.get("nation_id") or 0)
+                club_team_id = int(info.get("club_team_id") or 0)
                 base_exp = BASE_TRAINER_EXP + (lvl - 1) * 150 + max(0, overall - 60) * 20
                 cur = self._conn.execute(
                     """
@@ -107,14 +114,14 @@ class MyClubTrainingMixin:
                     """,
                     (
                         pid, gp_id, lvl,
-                        str(info.get("registared_position") or "CMF"),
-                        json.dumps(list(info.get("position") or [])),
-                        str(info.get("stronger_foot") or "STRONGER_FOOT_RIGHT"),
+                        reg_pos,
+                        json.dumps(positions),
+                        foot,
                         overall,
-                        json.dumps(list(info.get("ability") or [])),
-                        int(info.get("play_style") or 0),
-                        int(info.get("nation_id") or 0),
-                        int(info.get("club_team_id") or 0),
+                        json.dumps(abilities),
+                        play_style,
+                        nation_id,
+                        club_team_id,
                         base_exp,
                     ),
                 )
@@ -128,14 +135,14 @@ class MyClubTrainingMixin:
                         "staff_id": int(cur.lastrowid or 1),
                         "gameplayer_id": gp_id,
                         "gameplayer_level": lvl,
-                        "registered_position": str(info.get("registared_position") or "CMF"),
-                        "position": list(info.get("position") or []),
-                        "stronger_foot": str(info.get("stronger_foot") or "STRONGER_FOOT_RIGHT"),
+                        "registered_position": reg_pos,
+                        "position": positions,
+                        "stronger_foot": foot,
                         "overall": overall,
-                        "ability": list(info.get("ability") or []),
-                        "play_style": int(info.get("play_style") or 0),
-                        "nation_id": int(info.get("nation_id") or 0),
-                        "club_team_id": int(info.get("club_team_id") or 0),
+                        "ability": abilities,
+                        "play_style": play_style,
+                        "nation_id": nation_id,
+                        "club_team_id": club_team_id,
                         "base_exp": base_exp,
                     }
                 )

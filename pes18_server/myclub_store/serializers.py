@@ -197,12 +197,15 @@ def pack_myclub_present(row: dict[str, Any]) -> bytes:
 
 def pack_level_info(level: int, level_limit: int, exp_total: int, exp_to_next: int) -> bytes:
     """Serialize level_info / exp_info_pre / exp_info_post sub-struct."""
+    lvl = max(1, int(level))
+    lvl_start = DEFAULT_LEVEL_NEED_EXP[min(lvl - 1, len(DEFAULT_LEVEL_NEED_EXP) - 1)]
+    exp_in_level = max(0, int(exp_total) - lvl_start)
     return packb(
         {
-            "level": int(level),
+            "level": lvl,
             "level_limit": int(level_limit),
             "exp_total": int(exp_total),
-            "exp_current_level": int(exp_total),
+            "exp_current_level": exp_in_level,
             "exp_to_next_level": int(exp_to_next),
             "parameters": "",
         }
@@ -232,11 +235,11 @@ def pack_myclub_staff(row: dict[str, Any]) -> bytes:
                     "gameplayer_id": int(row["gameplayer_id"]),
                     "gameplayer_level": int(row.get("gameplayer_level") or 1),
                     "registared_position": str(row.get("registered_position") or "CMF"),
-                    "position": list(row.get("position") or []),
+                    "position": [str(x) for x in (row.get("position") or [])],
                     "stronger_foot": str(row.get("stronger_foot") or "STRONGER_FOOT_RIGHT"),
                     "overall": int(row.get("overall") or 65),
-                    "ability": list(row.get("ability") or []),
-                    "play_style": int(row.get("play_style") or 0),
+                    "ability": [int(x) for x in (row.get("ability") or [])],
+                    "play_style": str(row.get("play_style") or "PLAY_STYLE_NONE"),
                     "nation_id": int(row.get("nation_id") or 0),
                     "club_team_id": int(row.get("club_team_id") or 0),
                 }

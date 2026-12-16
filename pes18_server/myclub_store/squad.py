@@ -228,9 +228,9 @@ class MyClubSquadMixin:
 
     def set_myclub_team_name(self, pid: int, team_name: str, team_short: str, commentary_id: int = 0) -> None:
         pid = int(pid)
-        self.ensure_myclub_profile(pid)
-        tname = str(team_name or "PES 18 Revived FC").strip()[:24] or "PES 18 Revived FC"
-        tshort = str(team_short or "REV").strip().upper()[:3] or "REV"
+        prof = self.ensure_myclub_profile(pid)
+        tname = str(team_name or "").strip()[:24] or str(prof["team_name"])
+        tshort = str(team_short or "").strip().upper()[:3] or str(prof["team_name_short"])
         with self._conn:
             self._conn.execute(
                 "UPDATE myclub_profiles SET team_name = ?, team_name_short = ?, updated_at = ? WHERE pid = ?",

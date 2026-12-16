@@ -182,21 +182,51 @@ class MyClubPhase2Tests(unittest.TestCase):
                 src_id, dst_id = int(players[0]["gameplayer_id"]), int(players[1]["gameplayer_id"])
                 cuid = int(db.list_myclub_coaches(pid)[0]["coach_unique_id"])
 
-                # Convert src player -> EXP trainer, then apply to dst player -> level jumps > 1!
+                # Convert src player -> EXP trainer with full PES2018.exe base_player_info types
+                # (play_style is a string enum like PLAY_STYLE_NONE, verified in sub_1418E7900 & sub_140DF1300)
                 cr = disp.dispatch(
                     sess,
-                    {"msgid": "CMD_CREATE_MYCLUB_STAFF", "rqid": 25, "pid": pid, "player_info_list": [packb({"gameplayer_id": src_id, "overall": 70, "registared_position": "CF"})]},
+                    {
+                        "msgid": "CMD_CREATE_MYCLUB_STAFF",
+                        "rqid": 25,
+                        "pid": pid,
+                        "player_info_list": [
+                            packb(
+                                {
+                                    "gameplayer_id": src_id,
+                                    "gameplayer_level": 1,
+                                    "registared_position": "CF",
+                                    "position": ["POSITION_A", "POSITION_B"],
+                                    "stronger_foot": "STRONGER_FOOT_RIGHT",
+                                    "overall": 70,
+                                    "ability": [70, 68, 65, 60, 72, 66],
+                                    "play_style": "PLAY_STYLE_NONE",
+                                    "nation_id": 62,
+                                    "club_team_id": 108,
+                                }
+                            )
+                        ],
+                        "is_use_cloud_match": "NO",
+                    },
                 )
                 self.assertEqual(len(cr["staff_info_list"]), 1)
-                staff_id = unpackb(cr["staff_info_list"][0])["id"]
-                self.assertEqual(disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_STAFF_LIST", "rqid": 26, "pid": pid})["staff_list_num"], 1)
+                staff_obj = unpackb(cr["staff_info_list"][0])
+                staff_id = staff_obj["id"]
+                bpi = unpackb(staff_obj["base_player_info"])
+                self.assertEqual(bpi["play_style"], "PLAY_STYLE_NONE")
+                self.assertEqual(bpi["ability"], [70, 68, 65, 60, 72, 66])
+                got_staff = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_STAFF_LIST", "rqid": 26, "pid": pid})
+                self.assertEqual(got_staff["staff_list_num"], 1)
+                self.assertEqual(unpackb(unpackb(got_staff["staff_list"][0])["base_player_info"])["play_style"], "PLAY_STYLE_NONE")
 
                 tr = disp.dispatch(
                     sess,
                     {"msgid": "CMD_USE_MYCLUB_STAFF", "rqid": 27, "pid": pid, "player_info": packb({"gameplayer_id": dst_id}), "staff_info_list": [packb({"id": staff_id})]},
                 )
                 self.assertGreater(tr["exp_added"], 0)
-                self.assertGreater(unpackb(tr["exp_info_post"])["level"], 1)
+                post_info = unpackb(tr["exp_info_post"])
+                self.assertGreater(post_info["level"], 1)
+                self.assertLess(post_info["exp_current_level"], post_info["exp_total"])
                 self.assertEqual(disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_STAFF_LIST", "rqid": 28, "pid": pid})["staff_list_num"], 0)
 
                 # Stamina recovery (item), Tactical Training, Adaptability & Management Boosts
