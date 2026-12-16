@@ -53,8 +53,8 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
                 _ok, p = db.create_player(acc_id, "SeedFC")
                 assert not isinstance(p, str)
                 expected_coach, expected_ids = deterministic_starter_selection(p.pid)
-                self.assertEqual(len(expected_ids), 18)
-                self.assertEqual(len(set(expected_ids)), 18)
+                self.assertEqual(len(expected_ids), 22)
+                self.assertEqual(len(set(expected_ids)), 22)
 
                 prof = db.ensure_myclub_profile(p.pid, p.name)
                 self.assertEqual(prof["gp"], DEFAULT_MYCLUB_GP)
@@ -163,7 +163,7 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
                 self.assertEqual(resp["pes_point"], DEFAULT_MYCLUB_COINS)
                 self.assertEqual(resp["progress_status"], "PROGRESS_CONTINUE_MYCLUB")
                 self.assertEqual(resp["base_team_id"], 108)
-                self.assertEqual(resp["total_get_player_num"], 18)
+                self.assertEqual(resp["total_get_player_num"], 22)
                 ht = unpackb(resp["home_town"])
                 self.assertEqual(ht, {"nation_id": 0, "label": "", "name": ""})
             finally:
@@ -175,7 +175,7 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
             try:
                 gp_resp = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_GAMEPLAYERLIST", "rqid": 8, "pid": pid})
                 self.assertEqual(gp_resp["result"], RESULT_OK)
-                self.assertEqual(gp_resp["gameplayer_list_num"], 18)
+                self.assertEqual(gp_resp["gameplayer_list_num"], 22)
                 self.assertEqual(gp_resp["gameplayer_list_max"], 50)
                 first_p = unpackb(gp_resp["gameplayer_list"][0])
                 self.assertEqual(len(first_p["player_level_need_exp"]), PLAYER_LEVEL_MAX)

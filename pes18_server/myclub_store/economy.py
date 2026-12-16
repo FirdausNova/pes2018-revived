@@ -24,16 +24,20 @@ from .constants import (
 
 
 def deterministic_starter_selection(pid: int) -> tuple[int, list[int]]:
-    """Return a reproducible (coach_id, 18-player gameplayer_ids) tuple seeded from pid."""
+    """Return a reproducible (coach_id, 22-player gameplayer_ids) tuple seeded from pid.
+
+    First 18 players (2 GKs + 16 outfielders) form Squad 1; remaining 4 (1 GK + 3 outfielders)
+    start as club Reserves so Release, Convert to Trainer, and Reserve swaps work immediately.
+    """
     rng = random.Random((int(pid) * 2654435761) & 0xFFFFFFFF)
     coach_id = STARTER_COACH_IDS[int(pid) % len(STARTER_COACH_IDS)]
     gks = list(STARTER_GK_IDS)
     outfield = list(STARTER_OUTFIELD_IDS)
     rng.shuffle(gks)
     rng.shuffle(outfield)
-    # 2 GKs + 16 outfielders = 18-man squad (11 starters + 7 subs)
-    squad_ids = gks[:2] + outfield[:16]
-    return coach_id, squad_ids
+    # 18 squad players (2 GKs + 16 outfield) + 4 reserves (1 GK + 3 outfield) = 22 total
+    player_ids = gks[:2] + outfield[:16] + gks[2:3] + outfield[16:19]
+    return coach_id, player_ids
 
 
 class MyClubEconomyMixin:
@@ -78,7 +82,7 @@ class MyClubEconomyMixin:
             INSERT INTO myclub_squads (pid, name, coach_unique_id, member_ids_json, gameplan_data)
             VALUES (?, 'Squad 1', ?, ?, '')
             """,
-            (pid, coach_uid, json.dumps(player_ids)),
+            (pid, coach_uid, json.dumps(player_ids[:18])),
         )
         squad_id = int(cur_s.lastrowid or 1)
         self._conn.execute(

@@ -100,14 +100,14 @@ class MyClubPhase2Tests(unittest.TestCase):
                 disp.dispatch(sess, {"msgid": "CMD_SET_MYCLUB_PROTECTED_ENABLE", "rqid": 5, "pid": pid, "gameplayer_id_list": [p0_id]})
                 s_blocked = disp.dispatch(sess, {"msgid": "CMD_SELL_MYCLUB_GAMEPLAYER", "rqid": 6, "pid": pid, "gameplayer_id_list": [p0_id]})
                 self.assertEqual(s_blocked["gain_gp"], 0)
-                self.assertEqual(len(db.list_myclub_players(pid)), 18)
+                self.assertEqual(len(db.list_myclub_players(pid)), 22)
 
                 # Unlock p0 and sell p0 + p1
                 disp.dispatch(sess, {"msgid": "CMD_SET_MYCLUB_PROTECTED_DISABLE", "rqid": 7, "pid": pid, "gameplayer_id_list": [p0_id]})
                 s_ok = disp.dispatch(sess, {"msgid": "CMD_SELL_MYCLUB_GAMEPLAYER", "rqid": 8, "pid": pid, "gameplayer_id_list": [p0_id, p1_id]})
                 self.assertEqual(s_ok["gain_gp"], 2 * DEFAULT_PLAYER_SELL_GP)
                 self.assertEqual(s_ok["gp"], DEFAULT_MYCLUB_GP + 2 * DEFAULT_PLAYER_SELL_GP)
-                self.assertEqual(len(db.list_myclub_players(pid)), 16)
+                self.assertEqual(len(db.list_myclub_players(pid)), 20)
 
                 # Last remaining coach cannot be sold
                 cuid = int(db.list_myclub_coaches(pid)[0]["coach_unique_id"])
@@ -203,7 +203,7 @@ class MyClubPhase2Tests(unittest.TestCase):
                 rec = disp.dispatch(sess, {"msgid": "CMD_USE_MYCLUB_ITEM_RECOVERY", "rqid": 29, "pid": pid, "gameplayer_id_list": [dst_id], "is_all": "YES", "use_pes_point": "NO"})
                 self.assertEqual(rec["pes_point"], DEFAULT_MYCLUB_COINS)
                 tt = disp.dispatch(sess, {"msgid": "CMD_USE_MYCLUB_TACTICAL_TRAINING", "rqid": 30, "pid": pid, "coach_unique_id": cuid, "use_count": 1})
-                self.assertEqual(len(tt["gameplayer_list"]), 17)
+                self.assertEqual(len(tt["gameplayer_list"]), 21)
                 ad = disp.dispatch(sess, {"msgid": "CMD_USE_MYCLUB_ADAPTABILITY_RATE_ITEM", "rqid": 31, "pid": pid, "coach_unique_id": cuid, "use_count": 1})
                 self.assertGreater(unpackb(ad["coach"])["adaptability_rate"], DEFAULT_COACH_ADAPTABILITY_RATE)
                 mg = disp.dispatch(sess, {"msgid": "CMD_USE_MYCLUB_MANAGEMENT_ITEM", "rqid": 32, "pid": pid, "coach_unique_id": cuid, "use_count": 1})
