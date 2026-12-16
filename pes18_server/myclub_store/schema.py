@@ -11,6 +11,7 @@ from .constants import (
     MYCLUB_SCHEMA_VERSION,
     STARTER_ITEMS,
 )
+from .recruit_pool import STARTER_OWNED_AGENTS
 
 _SCHEMA_V1_DDL = """
 CREATE TABLE IF NOT EXISTS myclub_schema_version (
@@ -130,6 +131,92 @@ CREATE TABLE IF NOT EXISTS myclub_profile_extras (
     hometown_label TEXT NOT NULL DEFAULT '',
     hometown_name TEXT NOT NULL DEFAULT ''
 );
+
+CREATE TABLE IF NOT EXISTS myclub_owned_agents (
+    pid INTEGER NOT NULL,
+    agent_id INTEGER NOT NULL,
+    agent_type TEXT NOT NULL DEFAULT 'SCOUT',
+    skill TEXT NOT NULL DEFAULT 'SPECIAL',
+    grade INTEGER NOT NULL DEFAULT 3,
+    team_id INTEGER NOT NULL DEFAULT 0,
+    nation_id INTEGER NOT NULL DEFAULT 0,
+    count INTEGER NOT NULL DEFAULT 1,
+    target_level INTEGER NOT NULL DEFAULT 1,
+    name TEXT NOT NULL DEFAULT '',
+    sell_gp INTEGER NOT NULL DEFAULT 0,
+    bgm_id INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (pid, agent_id, agent_type, skill, grade, team_id, nation_id)
+);
+
+CREATE TABLE IF NOT EXISTS myclub_agent_usage (
+    pid INTEGER NOT NULL,
+    agent_id INTEGER NOT NULL,
+    use_count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (pid, agent_id)
+);
+
+CREATE TABLE IF NOT EXISTS myclub_rental_players (
+    pid INTEGER NOT NULL,
+    gameplayer_id INTEGER NOT NULL,
+    contract_term INTEGER NOT NULL DEFAULT 900,
+    rented_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (pid, gameplayer_id)
+);
+
+CREATE TABLE IF NOT EXISTS myclub_auctions (
+    product_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    scout_id INTEGER NOT NULL,
+    skill TEXT NOT NULL,
+    grade INTEGER NOT NULL,
+    team_id INTEGER NOT NULL DEFAULT 0,
+    nation_id INTEGER NOT NULL DEFAULT 0,
+    price_start INTEGER NOT NULL DEFAULT 1000,
+    price_now INTEGER NOT NULL DEFAULT 1000,
+    second_price INTEGER NOT NULL DEFAULT 0,
+    third_price INTEGER NOT NULL DEFAULT 0,
+    bid_num INTEGER NOT NULL DEFAULT 0,
+    highest_bidder_pid INTEGER NOT NULL DEFAULT 0,
+    start_time INTEGER NOT NULL,
+    end_time INTEGER NOT NULL,
+    finalround_end_time INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'OPEN',
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS myclub_auction_bids (
+    product_id INTEGER NOT NULL,
+    pid INTEGER NOT NULL,
+    bid_gp INTEGER NOT NULL DEFAULT 0,
+    reservation_gp INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (product_id, pid)
+);
+
+CREATE TABLE IF NOT EXISTS myclub_auction_watch (
+    pid INTEGER NOT NULL,
+    product_id INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (pid, product_id)
+);
+
+CREATE TABLE IF NOT EXISTS myclub_auction_wish (
+    wishlist_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pid INTEGER NOT NULL,
+    skill TEXT NOT NULL,
+    grade INTEGER NOT NULL,
+    team_id INTEGER NOT NULL DEFAULT 0,
+    nation_id INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS myclub_auction_refunds (
+    refund_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pid INTEGER NOT NULL,
+    product_id INTEGER NOT NULL,
+    amount_gp INTEGER NOT NULL,
+    claimed INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+);
 """
 
 
@@ -175,6 +262,8 @@ class MyClubSchemaMixin:
                     )
                 if current < 3:
                     self._migrate_myclub_v3(now)
+                if current < 4:
+                    self._migrate_myclub_v4(now)
 
     def _migrate_myclub_v3(self, now: int) -> None:
         """v3: add coach adaptability_rate, multi-coach squad slots, items, staff & extras."""
@@ -201,5 +290,29 @@ class MyClubSchemaMixin:
                 )
         self._conn.execute(
             "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (3, ?)",
+            (now,),
+        )
+
+    def _migrate_myclub_v4(self, now: int) -> None:
+        """v4: seed starter Scouts + welcome Special Agent ticket for existing accounts."""
+        for row in self._conn.execute("SELECT pid FROM myclub_profiles").fetchall():
+            pid = int(row["pid"])
+            for ag in STARTER_OWNED_AGENTS:
+                self._conn.execute(
+                    """
+                    INSERT OR IGNORE INTO myclub_owned_agents
+                        (pid, agent_id, agent_type, skill, grade, team_id, nation_id,
+                         count, target_level, name, sell_gp, bgm_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                    """,
+                    (
+                        pid, int(ag["agent_id"]), str(ag["type"]), str(ag["skill"]),
+                        int(ag["grade"]), int(ag["team_id"]), int(ag["nation_id"]),
+                        int(ag["count"]), int(ag["target_level"]), str(ag["name"]),
+                        int(ag["sell_gp"]),
+                    ),
+                )
+        self._conn.execute(
+            "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (4, ?)",
             (now,),
         )

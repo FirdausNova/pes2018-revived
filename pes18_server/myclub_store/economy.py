@@ -21,6 +21,7 @@ from .constants import (
     STARTER_ITEMS,
     STARTER_OUTFIELD_IDS,
 )
+from .recruit_pool import STARTER_OWNED_AGENTS
 
 
 def deterministic_starter_selection(pid: int) -> tuple[int, list[int]]:
@@ -118,6 +119,9 @@ class MyClubEconomyMixin:
             "UPDATE players SET gp = ?, pes_point = ? WHERE pid = ?",
             (start_gp, start_coins, pid),
         )
+        self._seed_starter_items_and_agents(pid)
+
+    def _seed_starter_items_and_agents(self, pid: int) -> None:
         for itype, ivar, earg, cnt, price in STARTER_ITEMS:
             self._conn.execute(
                 """
@@ -126,6 +130,21 @@ class MyClubEconomyMixin:
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 (pid, itype, ivar, earg, cnt, price),
+            )
+        for ag in STARTER_OWNED_AGENTS:
+            self._conn.execute(
+                """
+                INSERT OR IGNORE INTO myclub_owned_agents
+                    (pid, agent_id, agent_type, skill, grade, team_id, nation_id,
+                     count, target_level, name, sell_gp, bgm_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                """,
+                (
+                    pid, int(ag["agent_id"]), str(ag["type"]), str(ag["skill"]),
+                    int(ag["grade"]), int(ag["team_id"]), int(ag["nation_id"]),
+                    int(ag["count"]), int(ag["target_level"]), str(ag["name"]),
+                    int(ag["sell_gp"]),
+                ),
             )
 
     def ensure_myclub_profile(self, pid: int, player_name: str = "") -> dict[str, Any]:

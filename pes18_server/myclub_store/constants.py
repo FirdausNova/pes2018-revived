@@ -6,7 +6,7 @@ faces, and textures are loaded locally by PES2018.exe from its own CPKs.
 
 from __future__ import annotations
 
-MYCLUB_SCHEMA_VERSION = 3
+MYCLUB_SCHEMA_VERSION = 4
 
 # Player contract_term is stored in minutes (90 = 1 match; verified at PES2018.exe 0x140DFF64A)
 CONTRACT_MINUTES_PER_MATCH = 90

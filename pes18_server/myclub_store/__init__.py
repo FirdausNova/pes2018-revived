@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from .actions import MyClubActionsMixin
+from .agents import MyClubAgentsMixin
+from .auction_lists import MyClubAuctionListsMixin
+from .auctions import MyClubAuctionsMixin
 from .constants import (
     CONTRACT_MINUTES_PER_MATCH,
     DEFAULT_COACH_ADAPTABILITY_RATE,
@@ -70,5 +73,8 @@ class MyClubStoreMixin(
     MyClubSquadMixin,
     MyClubActionsMixin,
     MyClubTrainingMixin,
+    MyClubAgentsMixin,
+    MyClubAuctionsMixin,
+    MyClubAuctionListsMixin,
 ):
     """Combined myClub persistence mixin composed into Database."""
