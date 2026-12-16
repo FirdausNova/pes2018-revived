@@ -6,6 +6,11 @@ from typing import Any
 
 from ..msgpack_codec import packb, unpackb
 from ..myclub_store.constants import EXTEND_SLOT_COINS, EXTEND_SLOT_GP
+from ..myclub_store.serializers import (
+    pack_myclub_coach,
+    pack_myclub_player,
+    pack_myclub_squad,
+)
 from .session import ClientSession
 
 
@@ -31,6 +36,7 @@ class MyClubActionsHandlersMixin:
             "CMD_CREATE_MYCLUB_SQUAD": self._cmd_create_myclub_squad,
             "CMD_COPY_MYCLUB_SQUAD": self._cmd_copy_myclub_squad,
             "CMD_DELETE_MYCLUB_SQUAD": self._cmd_delete_myclub_squad,
+            "CMD_GET_MYCLUB_MAIN_SQUAD": self._cmd_get_myclub_main_squad,
             "CMD_SET_MYCLUB_SQUAD_COACH": self._cmd_set_myclub_squad_coach,
             "CMD_EXTEND_MYCLUB_TEAM_PLAYERMAX": self._cmd_extend_myclub_team_playermax,
             "CMD_EXTEND_MYCLUB_TEAM_SCOUTMAX": self._cmd_extend_myclub_team_scoutmax,
@@ -181,6 +187,34 @@ class MyClubActionsHandlersMixin:
         if pid > 0:
             self.db.delete_myclub_squad(pid, int(req.get("squad_id") or 0))
         return {}
+
+    def _cmd_get_myclub_main_squad(
+        self, session: ClientSession, req: dict[str, Any]
+    ) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_1419D5450
+        pid = self._pid(session, req)
+        prof = self.db.ensure_myclub_profile(pid)
+        squads = self.db.list_myclub_squads(pid)
+        players = self.db.list_myclub_players(pid)
+        coaches = self.db.list_myclub_coaches(pid)
+        p_by_id = {int(r["gameplayer_id"]): r for r in players}
+        main_id = int(prof["main_squad_id"])
+        main_sq = next((s for s in squads if int(s["squad_id"]) == main_id), squads[0] if squads else {"squad_id": 1, "name": "Squad 1", "member_ids": [], "coach_id_list": [0, 0, 0], "coach_unique_id_list": [0, 0, 0], "gameplan_data": ""})
+        member_ids = [int(x) for x in (main_sq.get("member_ids") or [])]
+        sq_players = [p_by_id[gid] for gid in member_ids if gid in p_by_id][:18]
+        c_by_uid = {int(c["coach_unique_id"]): c for c in coaches}
+        sq_coaches = [c_by_uid[u] for u in (main_sq.get("coach_unique_id_list") or []) if u in c_by_uid][:3]
+        if not sq_coaches and coaches:
+            sq_coaches = [coaches[0]]
+        packed_p = [pack_myclub_player(r) for r in sq_players]
+        packed_c = [pack_myclub_coach(r) for r in sq_coaches]
+        return {
+            "squad": pack_myclub_squad(main_sq, p_by_id),
+            "gameplayer_list": packed_p,
+            "gameplayer_list_num": len(packed_p),
+            "coach_list": packed_c,
+            "coach_list_num": len(packed_c),
+        }
 
     def _cmd_set_myclub_squad_coach(
         self, session: ClientSession, req: dict[str, Any]

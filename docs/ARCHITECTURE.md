@@ -16,7 +16,7 @@ tcp_server.py ──► mio.py + crypto.py         http_server.py ──► admi
 msgpack_codec.py  (bytes ⇄ dict)
    │
    ▼
-handlers/__init__.py  CommandDispatcher.dispatch()   (msgid → handler via _routes, 245 routes)
+handlers/__init__.py  CommandDispatcher.dispatch()   (msgid → handler via _routes, 273 routes)
    │
    ▼
 handlers/<domain>.py  _cmd_*()  ──►  database.py / *_store.py (SQLite & in-memory stores)
@@ -74,7 +74,7 @@ Key ideas:
 
 | File | Mixin | Owns |
 |---|---|---|
-| `__init__.py` | `CommandDispatcher` | Composes all mixins, owns the `_routes` table (245 routes), `dispatch()`, `cleanup_session()` |
+| `__init__.py` | `CommandDispatcher` | Composes all mixins, owns the `_routes` table (273 routes), `dispatch()`, `cleanup_session()` |
 | `session.py` | — | `ClientSession` dataclass (per-connection state, bounded push queue) |
 | `gate.py` | `GateHandlersMixin` | Server list/version/time/env, URL list (`BANNER`, `LOGO`, `ADFILE`, rankings, etc.), challenge code, login + FIFO `ACCOUNT -> MENU` handoff, maintenance, news, DLC, store, heartbeat, log, disconnect, `_cmd_noop_ok` |
 | `player.py` | `PlayerHandlersMixin` | Player list/create/select, profile, avatar, language, GP achievements, match reject list, SQLite game plan save/load (`CMD_SET_GAMEPLAN` / `CMD_GET_GAMEPLAN`) |
@@ -96,6 +96,8 @@ Key ideas:
 | `myclub.py` | `MyClubHandlersMixin` | myClub Phase 1 entry handlers (`SERVER_ENV`, `USER_INFO`, `GAMEPLAYERLIST`, `COACHLIST`, `SQUADLIST`, catalogs, VS COM result sync) |
 | `myclub_menu.py` | `MyClubMenuHandlersMixin` | myClub Main Menu, Divisions (`D12`, 10-match season), Squad Gameplan, Login/Cloud bonuses, and Event Feed |
 | `myclub_inbox.py` | `MyClubInboxHandlersMixin` | myClub Inbox (`PRESENTLIST` / `RECV_MYCLUB_PRESENT` atomic claim), Achievements, Squad Save (`GAMEPLAN`/`GAMEPLAYER`/`NAME`), and auxiliary menu/squad queries |
+| `myclub_actions.py` | `MyClubActionsHandlersMixin` | myClub Phase 2 contracts (`EXTEND_*`), player/coach release (`SELL_*`), Lock/Unlock (`PROTECTED_*`), jersey numbers, Squad CRUD (`CREATE`/`COPY`/`DELETE`/`MAIN_SQUAD`/`COACH`), slot expansion & team settings |
+| `myclub_training.py` | `MyClubTrainingHandlersMixin` | myClub Phase 2 EXP trainers (`GET`/`CREATE`/`USE_MYCLUB_STAFF`), stamina recovery (`USE_MYCLUB_ITEM_RECOVERY`), tactical training & coach adaptability/management boosts |
 | `results.py` | `ResultsHandlersMixin` | Score/foul tracking, post-match verdict builder (`CMD_WATCH_GAMEADDPOINT`), Elo/Division/Competition/PES LEAGUE standings updates, match history (`CMD_GET_GAMERESULTS`), analytics & abnormal-end telemetry |
 
 ### Data layer
@@ -111,7 +113,7 @@ Key ideas:
 | `pes18_server/pesleague_store/` | `PesLeagueStoreMixin` package (`schema.py`, `catalog.py`, `standings.py`). `pesleague_competitions`, `pesleague_entries`, `pesleague_profiles` tables; seeded 1v1 events; dynamic default PNG banner generation; points/W-D-L/goal-diff rankings |
 | `pes18_server/coop_store.py` | `CoopStoreMixin`. SQLite `coop_profiles` / `coop_clans` + in-memory Co-op rooms & Casual Match groups |
 | `pes18_server/info_store.py` | `InfoStoreMixin`. SQLite `online_announcements` & `eula_documents` for custom in-game News and Privacy Policy / EULA text |
-| `pes18_server/myclub_store/` | `MyClubStoreMixin` package (`constants.py`, `schema.py`, `economy.py`, `squad.py`, `serializers.py`). Versioned SQLite schema (`myclub_schema_version`), transactional GP/Coins ledger & inbox, deterministic starter squad/coach seeding |
+| `pes18_server/myclub_store/` | `MyClubStoreMixin` package (`constants.py`, `schema.py`, `economy.py`, `squad.py`, `actions.py`, `training.py`, `serializers.py`). Versioned SQLite schema (`myclub_schema_version` v3), transactional GP/Coins ledger & inbox, deterministic 22-player starter roster (18 Squad + 4 Reserves), contracts, releases, EXP trainers, items & boosts |
 | `pes18_server/room_store.py` | `RoomStoreMixin`. **In-memory** lobby membership, active rooms, NTL endpoints |
 
 ### Persistent vs. transient state

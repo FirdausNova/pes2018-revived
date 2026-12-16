@@ -166,7 +166,11 @@ class MyClubPhase2Tests(unittest.TestCase):
                 self.assertEqual(info["team_name_commentary_id"], 42)
                 self.assertEqual(unpackb(info["home_town"])["name"], "Jakarta")
 
-                # Sub-menu read-only queries
+                # Sub-menu read-only queries & main squad snapshot
+                ms = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_MAIN_SQUAD", "rqid": 21, "pid": pid})
+                self.assertEqual(unpackb(ms["squad"])["squad_id"], sq1)
+                self.assertEqual(ms["gameplayer_list_num"], 18)
+                self.assertEqual(ms["coach_list_num"], 1)
                 self.assertEqual(disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_RENTAL_GAMEPLAYERLIST", "rqid": 22, "pid": pid})["rental_gameplayer_list_num"], 0)
                 self.assertEqual(disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_IS_FIRST_MEMBERLIST", "rqid": 23, "pid": pid})["is_first"], "NO")
                 self.assertEqual(disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_GAMEPLAYER_EXPERIENCE", "rqid": 24, "pid": pid})["exp_list_num"], 0)

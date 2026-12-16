@@ -4,7 +4,7 @@ Last updated: **2026-12-16**.
 
 ## Per-Mode Completion Summary
 
-**Overall Weighted Mode Progress: `73.8%` (`5 / 8` modes `100%` Live)**
+**Overall Weighted Mode Progress: `76.9%` (`5 / 8` modes `100%` Live)**
 
 | Mode | Progress | Status | Implemented / Remaining |
 |---|---:|---|---|
@@ -14,7 +14,7 @@ Last updated: **2026-12-16**.
 | Online Competition (Qualifier & Playoff) | `100%` | Live | 28 `COMPLG` cmds, rolling windows, Top-16 knockout playoff brackets, Custom Cup & PNG Banner/Logo Editor |
 | PES LEAGUE (1v1) | `100%` | Live | 16 `PESLEAGUE` cmds + `ONLINE_AD`, dynamic banners, Balanced Stats 1v1, persistent rankings |
 | Online Co-op | `55%` | Partial (`OPEN-06`) | Menu, Clans, rooms, Casual/VS COM matching, `Lltcp ch=0/1/5`; pending `ch=14/15` match entry & post-match Co-op points |
-| myClub | `25%` | Partial (Phase 1 Live) | Phase 1 Live (Menu, starter squad, Team Spirit, GP/Coins ledger, Inbox claim); Phases 2–4 (renewals/EXP, Agents/Scouts/Auctions, matches) pending |
+| myClub | `50%` | Partial (Phases 1–2 Live) | Phases 1–2 Live (Menu, 22-player starter roster, Team Spirit, GP/Coins ledger, Inbox, contract renewals, release, Lock/Unlock, EXP trainers, squad CRUD, items & boosts); Phases 3–4 (Agents/Scouts/Auctions, matches) pending |
 | Team Play Lobby (11v11) | `10%` | Planned | Lobby config (`Team Play 1` `MULTI`) present; 22-slot room/position selection & `Lltcp` relay match sync pending |
 
 ---
@@ -25,8 +25,8 @@ Last updated: **2026-12-16**.
 - [x] Async TCP Gate/Account/Menu/Lobby server (`10000`), HTTP GateInfo/AuthSteam/Avatar/Rankings/Assets/Flow/Portal server (`80`), UDP STUN server (`3478`), and UDP GameRelay server (`15000`)
 - [x] Full login flow, dual same-PC `ACCOUNT -> MENU` FIFO handoff, player profile creation, SQLite persistence (`pes18_revived.db`), HTTP Avatars, News, LiveUpdate check, and SQLite Game Plan persistence (`CMD_SET_GAMEPLAN` / `CMD_GET_GAMEPLAN`)
 - [x] Public Web User Portal (`/` & `/downloads`) with `hosts` setup, LiveUpdate status, and optional license patch downloads (1 MB chunked `/dlc/` streaming) + Web Admin Panel (`/admin`) for session logout, new account creation, account switching, Custom Online Information (News & Privacy Policy / EULA) Editor, Custom Cup Editor (CRUD + timer reset), LiveUpdate management, and custom PNG Banner/Logo uploads
-- [x] Unit & end-to-end protocol test suite (`tests/` — 18 modular files, **65/65 passing**, including **245-route** smoke check, FIPS-197 / cross-platform AES parity tests, Web User Portal / Custom Online Information / EULA & chunked HTTP streaming tests, `CMD_GET_SERVER_ENV` schema/override tests, Online Competition & Playoff bracket tests, PES LEAGUE 1v1 end-to-end & persistence tests, myClub Phase 1 atomic economy / deterministic starter / schema migration / Inbox tests, CRIWARE CPK / LiveUpdate / `install_patch` tests, GameRelay Lltcp protocol tests & memory hygiene tests)
-- [x] Modular server architecture (Phase 1 & 2): `pes18_server/handlers/` package (gate, player, lobby, room, match, quickmatch, divisions, competition, competition_playoff, pesleague, pesleague_stats, coop_rooms, coop_matching, myclub, myclub_menu, myclub_inbox, results, session) + `models.py` + `room_store.py` + `match_store.py` + `division_store.py` + `competition_store/` package + `pesleague_store/` package + `myclub_store/` package + `coop_store.py` + `info_store.py` + `team_data.py` + `aes_pure.py` + `aes_win32.py` + `portal_ui.py` + `http_portal.py` + `admin_ui.py` + `admin_cup_ui.py` + `admin_info_ui.py` + `http_admin.py` + route-table `http_server.py` + helper-factored `tcp_server.py` + [docs/ARCHITECTURE.md](ARCHITECTURE.md)
+- [x] Unit & end-to-end protocol test suite (`tests/` — 19 modular files, **69/69 passing**, including **273-route** smoke check, FIPS-197 / cross-platform AES parity tests, Web User Portal / Custom Online Information / EULA & chunked HTTP streaming tests, `CMD_GET_SERVER_ENV` schema/override tests, Online Competition & Playoff bracket tests, PES LEAGUE 1v1 end-to-end & persistence tests, myClub Phase 1 & Phase 2 atomic economy / deterministic starter / schema migration / Inbox / contract / trainer / squad CRUD tests, CRIWARE CPK / LiveUpdate / `install_patch` tests, GameRelay Lltcp protocol tests & memory hygiene tests)
+- [x] Modular server architecture (Phase 1 & 2): `pes18_server/handlers/` package (gate, player, lobby, room, match, quickmatch, divisions, competition, competition_playoff, pesleague, pesleague_stats, coop_rooms, coop_matching, myclub, myclub_menu, myclub_inbox, myclub_actions, myclub_training, results, session) + `models.py` + `room_store.py` + `match_store.py` + `division_store.py` + `competition_store/` package + `pesleague_store/` package + `myclub_store/` package + `coop_store.py` + `info_store.py` + `team_data.py` + `aes_pure.py` + `aes_win32.py` + `portal_ui.py` + `http_portal.py` + `admin_ui.py` + `admin_cup_ui.py` + `admin_info_ui.py` + `http_admin.py` + route-table `http_server.py` + helper-factored `tcp_server.py` + [docs/ARCHITECTURE.md](ARCHITECTURE.md)
 
 ---
 
@@ -95,6 +95,14 @@ Last updated: **2026-12-16**.
 
 ---
 
+## Milestone 9: myClub Phase 2 — Squad, Contract, Release, EXP Trainers & Boosts — DONE (Verified Live)
+- [x] Extended `pes18_server/myclub_store/` with versioned SQLite schema migration `v2 -> v3` (`myclub_items`, `myclub_staff`, `myclub_player_numbers`, `myclub_profile_extras`, `adaptability_rate` on `myclub_coaches`, `coach_unique_ids_json` on `myclub_squads`) and modular `actions.py` + `training.py` mixins; expanded deterministic starter roster to 22 players (18 in `Squad 1` + 4 Reserves) so client-side Release & Convert to Trainer thresholds work out of the box
+- [x] Added 28 IDA Pro Hex-Rays verified Phase 2 commands (`245 -> 273` routes) across `pes18_server/handlers/myclub_actions.py` & `pes18_server/handlers/myclub_training.py`: contract renewals (`GP`/Coins/Contract Ticket), player & coach release, Lock/Unlock (`PROTECTED_ENABLE`/`DISABLE`), custom uniform numbers, Squad CRUD (`CREATE`/`COPY`/`DELETE`/`GET_MAIN_SQUAD`/`SET_SQUAD_COACH`), player/scout slot expansion, team name/base/hometown settings, EXP trainers (`GET`/`CREATE`/`USE_MYCLUB_STAFF`), stamina recovery, tactical training, and coach adaptability/management boosts
+- [x] Deep IDA Pro Hex-Rays audit of encoders, decoders, `OnResponse` handlers (`sub_140E6DB30`, `sub_140E70780`, `sub_140E96960`, `sub_140E9CA00`), and `sub_140DF1300`: fixed `base_player_info.play_style` string enum (`PLAY_STYLE_NONE`), accurate `exp_current_level` gauge delta, and `CMD_GET_MYCLUB_MAIN_SQUAD` (`sub_1419D5450`)
+- [x] **Verified Live**: Contract renewal, Lock/Unlock, Release, Convert to EXP Trainer (`CMD_CREATE_MYCLUB_STAFF`), Apply EXP Trainer & level-up (`CMD_USE_MYCLUB_STAFF`), and Squad Create/Switch (`CMD_CREATE_MYCLUB_SQUAD`) verified live in `PES2018.exe` + `tests/test_myclub_phase2.py`
+
+---
+
 ## Upcoming Modes & Features Planned for Reverse Engineering (Roadmap)
 
 The following PES 2018 modes and server subsystems are queued for future reverse engineering in `PES2018.exe` (IDA Pro / REA):
@@ -102,9 +110,9 @@ The following PES 2018 modes and server subsystems are queued for future reverse
 ### 1. PES LEAGUE Mode (`compe_mode = "PESLEAGUE"`) — DONE (Verified Live)
 - Implemented full 1v1 PES LEAGUE flow (`pesleague_store/`, `handlers/pesleague.py`, `handlers/pesleague_stats.py`) with 16 `CMD_*_PESLEAGUE_*` commands + `CMD_GET_ONLINE_AD_FILE`, default PNG banner serving, per-competition matchmaking queue isolation, and persistent SQLite standings/rankings. Verified end-to-end in a live 2-player 90' match (`1-0 NORMAL_END`).
 
-### 2. myClub Mode (Phase 2+: Agents, Scouts, Auctions & Match Modes)
-- [x] **Phase 1 (DONE — Verified Live)**: Onboarding/entry, deterministic 18-man starter squad + coach, server-authoritative transactional GP/Coins balances, Squad Management (`Team Spirit`, contract duration, save gameplan/members/name), and Inbox/Present Box claims (`myclub_store/`, `handlers/myclub*.py`).
-- [ ] **Phase 2 — Squad & Economy Actions**: Contract renewals (GP/Coins/Tickets), stamina recovery, EXP trainers/leveling, releasing players, slot extensions, loan/rental list (`CMD_GET_MYCLUB_RENTAL_GAMEPLAYERLIST`), and myClub Members list (`CMD_GET_MYCLUB_IS_FIRST_MEMBERLIST`).
+### 2. myClub Mode (Phase 3+: Agents, Scouts, Auctions & Match Modes)
+- [x] **Phase 1 (DONE — Verified Live)**: Onboarding/entry, deterministic starter squad + coach, server-authoritative transactional GP/Coins balances, Squad Management (`Team Spirit`, contract duration, save gameplan/members/name), and Inbox/Present Box claims (`myclub_store/`, `handlers/myclub*.py`).
+- [x] **Phase 2 (DONE — Verified Live)**: Contract renewals (`GP`/Coins/Tickets), player & coach release, Lock/Unlock protection, uniform number fixation, Squad CRUD (`CREATE`/`COPY`/`DELETE`/`MAIN_SQUAD`/`COACH`), slot extensions, team settings, EXP trainers (`GET`/`CREATE`/`USE_MYCLUB_STAFF`), stamina recovery, tactical training, and coach boosts (`handlers/myclub_actions.py`, `handlers/myclub_training.py`, `myclub_store/actions.py`, `myclub_store/training.py`).
 - [ ] **Phase 3 — Agents, Scouts & Auctions**: Top Agents, Special Agents (ball spin rarity tables), Scout combinations, and Auction House bidding.
 - [ ] **Phase 4 — myClub Match Modes**: myClub Ranked Match, VS COM Challenge Cup, SIM Match, myClub Online Competition (`compe_mode = "MYCLUB"`), and myClub Co-op.
 
