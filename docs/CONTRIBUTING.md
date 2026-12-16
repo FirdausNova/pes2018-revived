@@ -195,23 +195,24 @@ Run after changes to sessions, stores, buffers, timeouts, or pushes, and before 
 
 Versioning while on `0.x`:
 
-- **Minor (`0.3.0`)**: a new mode becomes live-verified, or a large structural change lands.
-- **Patch (`0.3.1`)**: fixes and small improvements.
+- **Pre-release (`v0.7.0-alpha.1`, `v0.7.0-alpha.2`, …)**: a phase of a multi-phase mode (e.g. myClub) is live-verified and green on CI, while the mode is not yet usable end-to-end. Gives a safe restore point without burning minor numbers.
+- **Minor (`v0.7.0`)**: a new mode becomes usable end-to-end and live-verified (e.g. menu, squad, economy, and at least one match mode), or a large structural change lands.
+- **Patch (`v0.7.1`)**: fixes and small improvements after a release.
 
 Release steps:
 
-1. `main` is green and the live check (4.2) and soak test (4.3) passed.
+1. `main` is clean, tests & CI are green, and the live check (4.2) passed for affected areas (plus soak test 4.3 for minor releases).
 2. Update `MILESTONES.md` and the README status table.
 3. Tag and push:
 
    ```powershell
-   git tag -a v0.3.0 -m "Quick Match, Online Divisions, Online Competition, modular handlers"
-   git push --tags
+   git tag -a v0.7.0-alpha.2 -m "myClub Phase 2 (pre-release): contracts, release, EXP trainers, squad CRUD & boosts"
+   git push origin v0.7.0-alpha.2
    ```
 
-4. Optional: create a GitHub Release with the tag and paste the milestone notes.
+4. Optional: on GitHub Releases, check **"Set as a pre-release"** for `-alpha.N` tags. Reserve full official Releases for `v0.x.0` and patch releases.
 
-Tag before risky work (big refactor, protocol rewrite) so there is a known-good point to return to. There is currently no tag on `main`; tag the first verified state soon.
+Tag before risky work (big refactor, protocol rewrite) so there is a known-good point to return to.
 
 ---
 
