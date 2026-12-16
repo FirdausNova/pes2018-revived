@@ -166,6 +166,39 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
             finally:
                 db.close()
 
+    def test_group_c_players_coaches_and_squadlist_schemas(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db, disp, sess, pid = self._make_env(tmp)
+            try:
+                gp_resp = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_GAMEPLAYERLIST", "rqid": 8, "pid": pid})
+                self.assertEqual(gp_resp["result"], RESULT_OK)
+                self.assertEqual(gp_resp["gameplayer_list_num"], 18)
+                self.assertEqual(gp_resp["gameplayer_list_max"], 50)
+                first_p = unpackb(gp_resp["gameplayer_list"][0])
+                self.assertEqual(len(first_p["player_level_need_exp"]), PLAYER_LEVEL_MAX)
+                self.assertEqual(unpackb(first_p["level_info"])["level"], 1)
+                self.assertEqual(first_p["is_rental"], "NO")
+
+                c_resp = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_COACHLIST", "rqid": 9, "pid": pid})
+                self.assertEqual(c_resp["coach_list_num"], 1)
+                first_c = unpackb(c_resp["coach_list"][0])
+                self.assertGreater(first_c["coach_id"], 0)
+                self.assertEqual(first_c["contract_term"], 25)
+
+                sq_resp = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_SQUADLIST", "rqid": 10, "pid": pid})
+                self.assertEqual(sq_resp["squad_list_num"], 1)
+                first_sq = unpackb(sq_resp["squad_list"][0])
+                self.assertEqual(first_sq["squad_id"], sq_resp["main_squad_id"])
+                self.assertEqual(first_sq["member_num"], 18)
+                self.assertEqual(len(first_sq["member_list"]), 18)
+                self.assertEqual(first_sq["coach_id_list"], [first_c["coach_id"], 0, 0])
+                self.assertEqual(first_sq["coach_unique_id_list"], [first_c["coach_unique_id"], 0, 0])
+                m0 = unpackb(first_sq["member_list"][0])
+                self.assertEqual(m0["gameplayer_id"], first_p["gameplayer_id"])
+                self.assertEqual(m0["uniform_number"], 1)
+            finally:
+                db.close()
+
 
 if __name__ == "__main__":
     unittest.main()

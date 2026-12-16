@@ -260,3 +260,11 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
 ### Group B: myClub User Profile & Economy
 - **`CMD_GET_MYCLUB_USER_INFO`** (`0x1425a3728`, decoder `0x141A8F0C2..0x141A8FF7B`):
   - `gp` (`uint`), `pes_point` (`uint`), `progress_status` (`str`, enum `0x142548038..0x142548110`: `PROGRESS_CREATE_TEAM` .. `PROGRESS_CONTINUE_MYCLUB`), `team_name`, `team_name_short`, `base_team_id` (`uint`), slot extension costs (`extend_team_player_max_*`, `extend_team_scout_max_*`), `total_get_player_num`, `norma_point_*`, `scout_agent_max`, `tutorial_*`, `team_name_commentary_id`, `home_town` (`packb` with `nation_id`, `label`, `name`).
+
+### Group C: Owned Players, Coaches & Squads
+- **`CMD_GET_MYCLUB_GAMEPLAYERLIST`** (`0x14254ec58`, decoder `0x1418D9AEC..0x1418DB404`):
+  - `gameplayer_list` (`list[packb]` with `gameplayer_id`, `games`, `goal`, `assist`, `injury` `packb`, `tiredness`, `contract_term`, `gameplayer_cost`, `rating`, `concept` `packb`, `is_rental`, `sell_gp`, `contract_gp`, `contract_pes_point`, `uniform_number`, `player_level_need_exp` `list[uint]`, `level_info` `packb`, `is_protected`, `redcard_info_list`, `default_overall`), `gameplayer_list_num`, `gameplayer_list_max`.
+- **`CMD_GET_MYCLUB_COACHLIST`** (`0x142574570`, decoder `0x14199C03B..0x14199D340`):
+  - `coach_list` (`list[packb]` with `coach_unique_id`, `coach_id`, `contract_term`, `offensive_main_concept` `packb`, `defensive_main_concept` `packb`, `formation_data`, `overall`, `management`, `adaptability`, `adaptability_rate`, `sell_gp`, `contract_gp`, `contract_pes_point`, `current_point_*`, `is_use_variable_formation`, `is_coach_texture_use`), `coach_list_num`.
+- **`CMD_GET_MYCLUB_SQUADLIST`** (`0x1425615f0`, decoder `0x14193DA47..0x14193E80A`):
+  - `squad_list` (`list[packb]` with `squad_id`, `name`, `member_list` of `packb({gameplayer_id, uniform_number, player_level, parameters})`, `member_num`, `is_entry_compe`, `coach_id_list` `list[uint]`, `coach_unique_id_list` `list[uint]`, `gameplan_data_size`, `gameplan_data`), `squad_list_num`, `main_squad_id`, `cloud_squad_id`.

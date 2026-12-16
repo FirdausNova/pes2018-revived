@@ -7,6 +7,11 @@ from typing import Any
 
 from ..msgpack_codec import packb
 from ..myclub_store import DEFAULT_LEVEL_NEED_EXP, PLAYER_LEVEL_MAX
+from ..myclub_store.serializers import (
+    pack_myclub_coach,
+    pack_myclub_player,
+    pack_myclub_squad,
+)
 from .session import ClientSession
 
 log = logging.getLogger("pes18.handlers")
@@ -47,6 +52,9 @@ class MyClubHandlersMixin:
             "CMD_GET_MYCLUB_MARKET_SCOUTLIST": self._cmd_get_myclub_market_scoutlist,
             "CMD_SET_MYCLUB_VSCOM_GAMERESULT": self._cmd_set_myclub_vscom_gameresult,
             "CMD_GET_MYCLUB_USER_INFO": self._cmd_get_myclub_user_info,
+            "CMD_GET_MYCLUB_GAMEPLAYERLIST": self._cmd_get_myclub_gameplayerlist,
+            "CMD_GET_MYCLUB_COACHLIST": self._cmd_get_myclub_coachlist,
+            "CMD_GET_MYCLUB_SQUADLIST": self._cmd_get_myclub_squadlist,
         }
 
     def _cmd_get_myclub_server_env(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
@@ -146,4 +154,48 @@ class MyClubHandlersMixin:
             "tutorial_target_player_id": 0,
             "team_name_commentary_id": 0,
             "home_town": packb({"nation_id": 0, "label": "", "name": ""}),
+        }
+
+    def _cmd_get_myclub_gameplayerlist(
+        self, session: ClientSession, req: dict[str, Any]
+    ) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_1418D9AEC..0x1418DB404
+        p = self._resolve_session_player(session, req)
+        pid = p.pid if p else int(req.get("pid") or 0)
+        pname = p.name if p else ""
+        prof = self.db.ensure_myclub_profile(pid, pname)
+        rows = self.db.list_myclub_players(pid, pname)
+        packed = [pack_myclub_player(r) for r in rows]
+        return {
+            "gameplayer_list": packed,
+            "gameplayer_list_num": len(packed),
+            "gameplayer_list_max": int(prof["player_slot_max"]),
+        }
+
+    def _cmd_get_myclub_coachlist(
+        self, session: ClientSession, req: dict[str, Any]
+    ) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_14199C03B..0x14199D340
+        p = self._resolve_session_player(session, req)
+        pid = p.pid if p else int(req.get("pid") or 0)
+        rows = self.db.list_myclub_coaches(pid, p.name if p else "")
+        packed = [pack_myclub_coach(r) for r in rows]
+        return {"coach_list": packed, "coach_list_num": len(packed)}
+
+    def _cmd_get_myclub_squadlist(
+        self, session: ClientSession, req: dict[str, Any]
+    ) -> dict[str, Any]:
+        # Verified in PES2018.exe sub_14193DA47..0x14193E80A
+        p = self._resolve_session_player(session, req)
+        pid = p.pid if p else int(req.get("pid") or 0)
+        pname = p.name if p else ""
+        prof = self.db.ensure_myclub_profile(pid, pname)
+        player_by_id = {int(r["gameplayer_id"]): r for r in self.db.list_myclub_players(pid, pname)}
+        squads = self.db.list_myclub_squads(pid, pname)
+        packed = [pack_myclub_squad(s, player_by_id) for s in squads]
+        return {
+            "squad_list": packed,
+            "squad_list_num": len(packed),
+            "main_squad_id": int(prof["main_squad_id"]),
+            "cloud_squad_id": int(prof["cloud_squad_id"]),
         }
