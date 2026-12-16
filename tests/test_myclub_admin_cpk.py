@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import struct
 import sys
 import unittest
@@ -154,6 +155,52 @@ class TestMyClubCpkAndCustomAgents(ServerTestCase):
         self.assertNotIn(new_id, ids2)
 
         self.assertTrue(self.db.delete_myclub_custom_agent(new_id))
+
+        # Custom Box-Draw (manual player_ids) & Multi-club (team_ids) agents
+        ok_box, box_id = self.db.create_myclub_custom_agent({
+            "name": "El Clasico Duo",
+            "player_ids": "7511,4522",
+            "enabled": 1,
+        })
+        self.assertTrue(ok_box and isinstance(box_id, int))
+        assert isinstance(box_id, int)
+        proc_box = self.dispatcher.dispatch(
+            sess, {"msgid": "CMD_GET_MYCLUB_PROCURABLE_GAMEPLAYERLIST", "rqid": 6, "pid": pid, "agent_id": box_id}
+        )
+        box_pids = {unpackb(b)["gameplayer_id"] for b in proc_box["gameplayer_list"]}
+        self.assertEqual(box_pids, {7511, 4522})
+
+        ok_mc, mc_id = self.db.create_myclub_custom_agent({
+            "name": "Barca + Madrid",
+            "team_ids": "108,109",
+            "min_rarity": 4,
+            "max_rarity": 4,
+            "enabled": 1,
+        })
+        self.assertTrue(ok_mc and isinstance(mc_id, int))
+        assert isinstance(mc_id, int)
+        proc_mc = self.dispatcher.dispatch(
+            sess, {"msgid": "CMD_GET_MYCLUB_PROCURABLE_GAMEPLAYERLIST", "rqid": 7, "pid": pid, "agent_id": mc_id}
+        )
+        self.assertGreaterEqual(proc_mc["gameplayer_list_num"], 3)
+
+    async def test_admin_http_search_and_preview_endpoints(self) -> None:
+        st_s, _, body_s = await self._http_req("GET", "/admin/myclub/search?kind=players&rarity=4&limit=10")
+        self.assertEqual(st_s, 200)
+        items = json.loads(body_s.decode("utf-8"))["items"]
+        self.assertGreater(len(items), 0)
+        self.assertTrue(all(it["rarity"] == 4 for it in items))
+
+        st_t, _, body_t = await self._http_req("GET", "/admin/myclub/search?kind=teams&limit=10")
+        self.assertEqual(st_t, 200)
+        self.assertGreater(len(json.loads(body_t.decode("utf-8"))["items"]), 0)
+
+        st_p, _, body_p = await self._http_req("GET", "/admin/myclub/preview?min_rarity=4&max_rarity=4")
+        self.assertEqual(st_p, 200)
+        prev = json.loads(body_p.decode("utf-8"))
+        self.assertGreater(prev["total"], 0)
+        self.assertEqual(prev["pcts"][4], 100.0)
+        self.assertEqual(sum(prev["counts"][:4]), 0)
 
     async def test_admin_http_myclub_editor_and_topup(self) -> None:
         _sess, pid = self._make_myclub_user("mc_http_u", "HttpAdminFC")

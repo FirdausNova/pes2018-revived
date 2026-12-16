@@ -252,7 +252,7 @@ class MyClubAgentsMixin:
                 )
         return gain_gp, new_gp if gain_gp > 0 else int(prof["gp"])
 
-    def list_procurable_for_agent(self, agent_id: int, limit: int = 250) -> list[tuple[int, int]]:
+    def list_procurable_for_agent(self, agent_id: int, limit: int = 1500) -> list[tuple[int, int]]:
         ag = self.get_effective_market_agent_by_id(int(agent_id))
         pool = filter_players_for_agent(ag) if ag else list(get_active_recruit_players())
         ranked = sorted(pool, key=lambda p: (p.rarity, p.ovr, -p.gameplayer_id), reverse=True)

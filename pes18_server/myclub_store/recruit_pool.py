@@ -31,6 +31,7 @@ class RecruitPlayer:
     team_id: int         # official DP4 club ID
     nation_id: int       # official DP4 nation ID
     ovr: int = 0         # exact Lv.30 OVR (0 -> fallback to RARITY_DEFAULT_OVR)
+    name: str = ""       # optional display name loaded from local CPK at runtime
 
 
 # Verified PES 2018 DP4 numeric gameplayer_ids across FW/MF/DF/GK and Black/Gold/Silver/Bronze/White
@@ -258,20 +259,32 @@ def filter_players_for_agent(agent: dict[str, Any]) -> list[RecruitPlayer]:
         leagues_f = tuple(str(x).strip() for x in raw_leagues if str(x).strip())
     min_r = int(agent.get("min_rarity") or 0)
     max_r = int(agent.get("max_rarity") if agent.get("max_rarity") is not None else 4)
-    team_f = int(agent.get("team_id") or 0)
     nation_f = int(agent.get("nation_id") or 0)
+    raw_pids = agent.get("player_ids") or ""
+    pid_set = _parse_int_id_set(raw_pids)
+    team_set = _parse_int_id_set(agent.get("team_ids") or "")
+    if int(agent.get("team_id") or 0) > 0:
+        team_set.add(int(agent["team_id"]))
     from .recruit_catalog import get_active_recruit_players
 
     pool = get_active_recruit_players()
+    if pid_set:
+        out = [p for p in pool if p.gameplayer_id in pid_set]
+        return out or list(pool[:80])
     out = [
         p for p in pool
         if min_r <= p.rarity <= max_r
         and (not pos_f or pos_f == "ALL" or p.pos_group == pos_f)
         and (not leagues_f or p.league_skill in leagues_f)
-        and (team_f <= 0 or p.team_id == team_f)
+        and (not team_set or p.team_id in team_set)
         and (nation_f <= 0 or p.nation_id == nation_f)
     ]
     return out or list(pool[:80])
+
+
+def _parse_int_id_set(raw: Any) -> set[int]:
+    items = raw.split(",") if isinstance(raw, str) else (raw or ())
+    return {int(str(x).strip()) for x in items if str(x).strip().isdigit() and int(str(x).strip()) > 0}
 
 
 def _player_matches_scout(p: RecruitPlayer, skill: str, team_id: int, nation_id: int) -> bool:
@@ -287,14 +300,8 @@ def _player_matches_scout(p: RecruitPlayer, skill: str, team_id: int, nation_id:
         return p.region_skill == skill
     if skill.startswith("POSITION_"):
         return p.pos_skill == skill
-    if skill == "TOP_POSITION_LARGE_FW":
-        return p.pos_group == "FW"
-    if skill == "TOP_POSITION_LARGE_MF":
-        return p.pos_group == "MF"
-    if skill == "TOP_POSITION_LARGE_DF":
-        return p.pos_group == "DF"
-    if skill == "TOP_POSITION_LARGE_GK":
-        return p.pos_group == "GK"
+    if skill.startswith("TOP_POSITION_LARGE_"):
+        return p.pos_group == skill[-2:]
     return True
 
 
@@ -323,9 +330,9 @@ def compute_rate_info(players: list[RecruitPlayer]) -> tuple[list[int], list[int
     total = sum(counts)
     if total <= 0:
         return [0, 0, 0, 0, 0], counts
-    # PES 2018 displays percentage * 10 (per-mille, summing to 1000 = 100.0%)
-    rates = [int(round(c * 1000 / total)) for c in counts]
-    diff = 1000 - sum(rates)
+    # PES 2018 displays rate_table[i] / 1000 as percentage (100000 = 100.000%)
+    rates = [int(round(c * 100000 / total)) for c in counts]
+    diff = 100000 - sum(rates)
     if diff != 0:
         max_idx = max(range(5), key=lambda i: counts[i])
         rates[max_idx] = max(0, rates[max_idx] + diff)
@@ -378,10 +385,7 @@ def roll_player_from_pool(
     owned_ids: set[int],
     rng: random.Random | None = None,
 ) -> RecruitPlayer:
-    """Pick a player from candidates, preferring unowned players with realistic rarity weights."""
+    """Pick an unowned player uniformly from candidates so draw odds match Chances of signing 1:1."""
     r = rng or random.Random()
     pool = [p for p in candidates if p.gameplayer_id not in owned_ids] or list(candidates) or list(RECRUIT_PLAYERS)
-    # Rarity weights by tier [White, Bronze, Silver, Gold, Black]
-    tier_weights = (30.0, 28.0, 26.0, 12.0, 4.0)
-    weights = [tier_weights[max(0, min(4, p.rarity))] for p in pool]
-    return r.choices(pool, weights=weights, k=1)[0]
+    return r.choice(pool)

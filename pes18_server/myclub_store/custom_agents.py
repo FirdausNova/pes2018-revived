@@ -16,6 +16,16 @@ VALID_LEAGUE_SKILLS = (
 )
 
 
+def _clean_int_csv(raw: Any) -> str:
+    items = raw if isinstance(raw, (list, tuple, set)) else str(raw or "").split(",")
+    seen: list[str] = []
+    for x in items:
+        s = str(x).strip()
+        if s.isdigit() and int(s) > 0 and s not in seen:
+            seen.append(s)
+    return ",".join(seen)
+
+
 def _normalize_agent_payload(data: dict[str, Any]) -> tuple[bool, dict[str, Any] | str]:
     name = str(data.get("name") or "").strip()[:60]
     if not name:
@@ -42,6 +52,10 @@ def _normalize_agent_payload(data: dict[str, Any]) -> tuple[bool, dict[str, Any]
         league_csv = ",".join(str(x).strip() for x in raw_leagues if str(x).strip())
     else:
         league_csv = ",".join(x.strip() for x in str(raw_leagues).split(",") if x.strip())
+    team_ids_csv = _clean_int_csv(data.get("team_ids") or "")
+    if team_id > 0 and str(team_id) not in team_ids_csv.split(","):
+        team_ids_csv = f"{team_id},{team_ids_csv}".strip(",")
+    player_ids_csv = _clean_int_csv(data.get("player_ids") or "")
     raw_en = data.get("enabled", 1)
     enabled = 1 if str(raw_en).strip().lower() in ("1", "true", "yes", "on") else 0
     return True, {
@@ -56,13 +70,21 @@ def _normalize_agent_payload(data: dict[str, Any]) -> tuple[bool, dict[str, Any]
         "max_rarity": max_rarity,
         "league_filter": league_csv,
         "team_id": team_id,
+        "team_ids": team_ids_csv,
         "nation_id": nation_id,
+        "player_ids": player_ids_csv,
         "enabled": enabled,
     }
 
 
 def _row_to_market_agent(row: sqlite3.Row) -> dict[str, Any]:
     leagues = tuple(x.strip() for x in str(row["league_filter"] or "").split(",") if x.strip())
+    keys = row.keys()
+    tids_csv = str(row["team_ids"] or "") if "team_ids" in keys else ""
+    tid = int(row["team_id"] or 0)
+    if tid > 0 and str(tid) not in tids_csv.split(","):
+        tids_csv = f"{tid},{tids_csv}".strip(",")
+    pids_csv = str(row["player_ids"] or "") if "player_ids" in keys else ""
     return {
         "agent_id": int(row["agent_id"]),
         "type": "SPECIAL",
@@ -79,8 +101,10 @@ def _row_to_market_agent(row: sqlite3.Row) -> dict[str, Any]:
         "max_rarity": int(row["max_rarity"]),
         "league_filter": leagues,
         "league_filter_csv": str(row["league_filter"] or ""),
-        "team_id": int(row["team_id"] or 0),
+        "team_id": tid,
+        "team_ids": tids_csv,
         "nation_id": int(row["nation_id"] or 0),
+        "player_ids": pids_csv,
         "enabled": int(row["enabled"]),
     }
 
@@ -135,15 +159,15 @@ class MyClubCustomAgentsMixin:
                 """
                 INSERT INTO myclub_custom_agents
                     (agent_id, name, gp, pes_point, target_level, limit_count, bgm_id,
-                     pos_filter, min_rarity, max_rarity, league_filter, team_id, nation_id,
-                     enabled, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     pos_filter, min_rarity, max_rarity, league_filter, team_id, team_ids,
+                     nation_id, player_ids, enabled, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     next_id, norm["name"], norm["gp"], norm["pes_point"], norm["target_level"],
                     norm["limit_count"], norm["bgm_id"], norm["pos_filter"], norm["min_rarity"],
-                    norm["max_rarity"], norm["league_filter"], norm["team_id"], norm["nation_id"],
-                    norm["enabled"], now, now,
+                    norm["max_rarity"], norm["league_filter"], norm["team_id"], norm["team_ids"],
+                    norm["nation_id"], norm["player_ids"], norm["enabled"], now, now,
                 ),
             )
         return True, next_id
@@ -159,14 +183,14 @@ class MyClubCustomAgentsMixin:
                 UPDATE myclub_custom_agents
                 SET name = ?, gp = ?, pes_point = ?, target_level = ?, limit_count = ?, bgm_id = ?,
                     pos_filter = ?, min_rarity = ?, max_rarity = ?, league_filter = ?,
-                    team_id = ?, nation_id = ?, enabled = ?, updated_at = ?
+                    team_id = ?, team_ids = ?, nation_id = ?, player_ids = ?, enabled = ?, updated_at = ?
                 WHERE agent_id = ?
                 """,
                 (
                     norm["name"], norm["gp"], norm["pes_point"], norm["target_level"],
                     norm["limit_count"], norm["bgm_id"], norm["pos_filter"], norm["min_rarity"],
-                    norm["max_rarity"], norm["league_filter"], norm["team_id"], norm["nation_id"],
-                    norm["enabled"], now, int(agent_id),
+                    norm["max_rarity"], norm["league_filter"], norm["team_id"], norm["team_ids"],
+                    norm["nation_id"], norm["player_ids"], norm["enabled"], now, int(agent_id),
                 ),
             )
         if cur.rowcount == 0:

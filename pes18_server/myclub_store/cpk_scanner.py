@@ -204,11 +204,38 @@ def resolve_local_cpk_path(pes_game_dir: str | None = None) -> Path | None:
     return None
 
 
-def scan_local_cpk_players(cpk_path: Path) -> tuple[list[dict[str, Any]], list[int]]:
-    """Scan Player.bin, PlayerAssignment.bin, CompetitionEntry.bin & Coach.bin from a local CPK."""
+def _decode_cstr(buf: bytes) -> str:
+    return buf.split(b"\x00", 1)[0].decode("utf-8", "replace").strip()
+
+
+def _scan_team_and_nation_names(cpk_path: Path) -> tuple[dict[int, str], dict[int, str]]:
+    """Extract English club names (Team.bin) and nation names (Country.bin) from local CPK."""
+    teams: dict[int, str] = {}
+    tbin = _read_cpk_bin(cpk_path, "common/etc/pesdb/team.bin")
+    if tbin and len(tbin) >= 1400:
+        for i in range(len(tbin) // 1400):
+            rec = tbin[i * 1400 : (i + 1) * 1400]
+            tid = int(struct.unpack_from("<I", rec, 8)[0])
+            name = _decode_cstr(rec[24:94])
+            if tid > 0 and name:
+                teams[tid] = name
+    nations: dict[int, str] = {}
+    cbin = _read_cpk_bin(cpk_path, "common/etc/pesdb/country.bin")
+    if cbin and len(cbin) >= 1348:
+        for i in range(len(cbin) // 1348):
+            rec = cbin[i * 1348 : (i + 1) * 1348]
+            cid = int((struct.unpack_from("<I", rec, 0)[0] >> 10) & 0x1FF)
+            name = _decode_cstr(rec[288:358]) or _decode_cstr(rec[218:288])
+            if cid > 0 and name:
+                nations[cid] = name
+    return teams, nations
+
+
+def scan_local_cpk_players(cpk_path: Path) -> tuple[list[dict[str, Any]], list[int], dict[int, str], dict[int, str]]:
+    """Scan Player.bin, PlayerAssignment.bin, CompetitionEntry.bin, Team.bin, Country.bin & Coach.bin."""
     pbin = _read_cpk_bin(cpk_path, "common/etc/pesdb/player.bin")
     if not pbin or len(pbin) < 192:
-        return [], []
+        return [], [], {}, {}
     p_team: dict[int, int] = {}
     pabin = _read_cpk_bin(cpk_path, "common/etc/pesdb/playerassignment.bin")
     if pabin:
@@ -237,9 +264,11 @@ def scan_local_cpk_players(cpk_path: Path) -> tuple[list[dict[str, Any]], list[i
             continue
         seen.add(pid)
         tid = p_team.get(pid, 0)
+        pname = _decode_cstr(rec[144:192]) or _decode_cstr(rec[98:144]) or f"Player #{pid}"
         players.append(
             {
                 "gameplayer_id": pid,
+                "name": pname,
                 "ovr": ovr,
                 "rarity": ovr_to_rarity(ovr),
                 "pos_group": _REG_TO_GROUP[reg_pos],
@@ -250,6 +279,7 @@ def scan_local_cpk_players(cpk_path: Path) -> tuple[list[dict[str, Any]], list[i
                 "nation_id": nat,
             }
         )
+    teams_by_id, nations_by_id = _scan_team_and_nation_names(cpk_path)
     coach_ids: list[int] = []
     cbin = _read_cpk_bin(cpk_path, "common/etc/pesdb/coach.bin")
     if cbin and len(cbin) >= 108:
@@ -257,5 +287,8 @@ def scan_local_cpk_players(cpk_path: Path) -> tuple[list[dict[str, Any]], list[i
             cid = struct.unpack_from("<I", cbin, i * 108)[0]
             if cid > 0:
                 coach_ids.append(int(cid))
-    log.info("Loaded %d players and %d coaches from local CPK %s", len(players), len(coach_ids), cpk_path.name)
-    return players, coach_ids
+    log.info(
+        "Loaded %d players, %d clubs, %d nations, %d coaches from local CPK %s",
+        len(players), len(teams_by_id), len(nations_by_id), len(coach_ids), cpk_path.name,
+    )
+    return players, coach_ids, teams_by_id, nations_by_id

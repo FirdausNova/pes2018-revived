@@ -320,7 +320,7 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
 - **Verified Enums & Ball Rarity Order**:
   - `agent.type` (`sub_140DE8F50` -> `sub_1402BB9F0` @ `0x142FE4268`): `SCOUT`, `TOP`, `SPECIAL`.
   - `agent.skill` (`sub_140DE8E10` -> `sub_1402BA700` @ `0x142FE25A0`, 138 strings): `TOP_POSITION_LARGE_{FW,MF,DF,GK}`, `SPECIAL`, `SPECIAL_TEAM`, `SPECIAL_NATIONALY` (exact Konami typo!), `LEAGUE_*`, `NATION_*`, `POSITION_*`, `AGE_*`, `ABILITY_*`, `STYLE_*`, `STRONGER_FOOT_*`.
-  - `rate_table[5]`, `rate_player_num[5]`, `lottery_ball_cnt_list[5]` (`sub_140C92400` @ `unk_142DB5B68 = [4,3,2,1,0]` & `sub_140C93FE0`): wire index `0 = White (<70)`, `1 = Bronze (70-74)`, `2 = Silver (75-79)`, `3 = Gold (80-84)`, `4 = Black (85+)`.
+  - `rate_table[5]`, `rate_player_num[5]`, `lottery_ball_cnt_list[5]` (`sub_140C92400` @ `unk_142DB5B68 = [4,3,2,1,0]` & `sub_140C93FE0`): wire index `0 = White (<70)`, `1 = Bronze (70-74)`, `2 = Silver (75-79)`, `3 = Gold (80-84)`, `4 = Black (85+)`. `rate_table[5]` sums to **`100000`** (`100.000%`; client divides each entry by `1000` to display `xx.x%` in `Chances of signing`).
   - `auction_state` (`sub_140DE92C0` -> `sub_1402B4AD0` @ `0x142FE3A20`): `AUCTION_USER_STATE_NONE`, `AUCTION_USER_STATE_FINAL_ROUND`, `AUCTION_USER_STATE_BID_PARTICIPATION`, `AUCTION_USER_STATE_HIGHEST_BIDER`, `AUCTION_USER_STATE_NOT_BE_FINAL_ROUND_BID`, `AUCTION_USER_STATE_REJECTED`.
   - `ranking_kind` (`0x1402C1E9A`): `WEEKLY`, `ALL`.
 - **Group 3A — Top/Special Agents, Scouts & 2-Step Ball-Spin**:

@@ -231,7 +231,9 @@ CREATE TABLE IF NOT EXISTS myclub_custom_agents (
     max_rarity INTEGER NOT NULL DEFAULT 4,
     league_filter TEXT NOT NULL DEFAULT '',
     team_id INTEGER NOT NULL DEFAULT 0,
+    team_ids TEXT NOT NULL DEFAULT '',
     nation_id INTEGER NOT NULL DEFAULT 0,
+    player_ids TEXT NOT NULL DEFAULT '',
     enabled INTEGER NOT NULL DEFAULT 1,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
@@ -285,6 +287,8 @@ class MyClubSchemaMixin:
                     self._migrate_myclub_v4(now)
                 if current < 5:
                     self._migrate_myclub_v5(now)
+                if current < 6:
+                    self._migrate_myclub_v6(now)
 
     def _migrate_myclub_v3(self, now: int) -> None:
         """v3: add coach adaptability_rate, multi-coach squad slots, items, staff & extras."""
@@ -361,5 +365,17 @@ class MyClubSchemaMixin:
             )
         self._conn.execute(
             "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (5, ?)",
+            (now,),
+        )
+
+    def _migrate_myclub_v6(self, now: int) -> None:
+        """v6: add multi-club (team_ids CSV) and custom player list (player_ids CSV) columns."""
+        cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(myclub_custom_agents)").fetchall()}
+        if "team_ids" not in cols:
+            self._conn.execute("ALTER TABLE myclub_custom_agents ADD COLUMN team_ids TEXT NOT NULL DEFAULT ''")
+        if "player_ids" not in cols:
+            self._conn.execute("ALTER TABLE myclub_custom_agents ADD COLUMN player_ids TEXT NOT NULL DEFAULT ''")
+        self._conn.execute(
+            "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (6, ?)",
             (now,),
         )

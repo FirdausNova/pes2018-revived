@@ -48,18 +48,19 @@ class MyClubPhase3Test(unittest.TestCase):
         self.assertEqual(resp["result"], RESULT_OK)
         return resp
 
-    def test_schema_v5_and_starter_agents_seeded(self) -> None:
+    def test_schema_v6_and_starter_agents_seeded(self) -> None:
         self.assertEqual(self.db.get_myclub_schema_version(), MYCLUB_SCHEMA_VERSION)
-        self.assertEqual(MYCLUB_SCHEMA_VERSION, 5)
+        self.assertEqual(MYCLUB_SCHEMA_VERSION, 6)
         resp = self._call("CMD_GET_MYCLUB_AGENTLIST")
         self.assertGreaterEqual(resp["agent_list_num"], 6)
         items = [unpackb(b) for b in resp["agent_list"]]
         types = {it["type"] for it in items}
         self.assertIn("SCOUT", types)
         self.assertIn("SPECIAL", types)
-        # Verify 5-element rate_table sums to 1000 in [White, Bronze, Silver, Gold, Black] order
+        # Verify 5-element rate_table sums to 100000 (100.000%) in [White, Bronze, Silver, Gold, Black] order
         rate = unpackb(items[0]["rate"])
         self.assertEqual(len(rate["rate_table"]), 5)
+        self.assertEqual(sum(rate["rate_table"]), 100000)
         self.assertEqual(len(rate["rate_player_num"]), 5)
 
     def test_top_agent_two_step_buy_and_ball_spin(self) -> None:
