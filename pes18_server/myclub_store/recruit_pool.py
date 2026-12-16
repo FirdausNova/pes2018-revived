@@ -30,6 +30,7 @@ class RecruitPlayer:
     region_skill: str    # e.g. "NATION_EURO"
     team_id: int         # official DP4 club ID
     nation_id: int       # official DP4 nation ID
+    ovr: int = 0         # exact Lv.30 OVR (0 -> fallback to RARITY_DEFAULT_OVR)
 
 
 # Verified PES 2018 DP4 numeric gameplayer_ids across FW/MF/DF/GK and Black/Gold/Silver/Bronze/White
@@ -248,17 +249,29 @@ def max_rarity_for_scout_grade(avg_grade: float) -> int:
 
 
 def filter_players_for_agent(agent: dict[str, Any]) -> list[RecruitPlayer]:
-    """Return candidate DP4 players matching a Top Agent or Special Agent definition."""
-    pos_f = str(agent.get("pos_filter") or "")
-    leagues_f = tuple(agent.get("league_filter") or ())
+    """Return candidate players matching a Top Agent or Special Agent definition."""
+    pos_f = str(agent.get("pos_filter") or "").strip().upper()
+    raw_leagues = agent.get("league_filter") or ()
+    if isinstance(raw_leagues, str):
+        leagues_f = tuple(x.strip() for x in raw_leagues.split(",") if x.strip())
+    else:
+        leagues_f = tuple(str(x).strip() for x in raw_leagues if str(x).strip())
     min_r = int(agent.get("min_rarity") or 0)
+    max_r = int(agent.get("max_rarity") if agent.get("max_rarity") is not None else 4)
+    team_f = int(agent.get("team_id") or 0)
+    nation_f = int(agent.get("nation_id") or 0)
+    from .recruit_catalog import get_active_recruit_players
+
+    pool = get_active_recruit_players()
     out = [
-        p for p in RECRUIT_PLAYERS
-        if p.rarity >= min_r
-        and (not pos_f or p.pos_group == pos_f)
+        p for p in pool
+        if min_r <= p.rarity <= max_r
+        and (not pos_f or pos_f == "ALL" or p.pos_group == pos_f)
         and (not leagues_f or p.league_skill in leagues_f)
+        and (team_f <= 0 or p.team_id == team_f)
+        and (nation_f <= 0 or p.nation_id == nation_f)
     ]
-    return out or list(RECRUIT_PLAYERS)
+    return out or list(pool[:80])
 
 
 def _player_matches_scout(p: RecruitPlayer, skill: str, team_id: int, nation_id: int) -> bool:
@@ -286,12 +299,14 @@ def _player_matches_scout(p: RecruitPlayer, skill: str, team_id: int, nation_id:
 
 
 def filter_players_for_scouts(scouts: list[dict[str, Any]]) -> list[RecruitPlayer]:
-    """Return intersection of DP4 players matching 1..3 combined Scouts."""
+    """Return intersection of players matching 1..3 combined Scouts."""
     if not scouts:
         return []
     avg_grade = sum(max(1, int(s.get("grade") or 3)) for s in scouts) / len(scouts)
     cap = max_rarity_for_scout_grade(avg_grade)
-    candidates = [p for p in RECRUIT_PLAYERS if p.rarity <= cap]
+    from .recruit_catalog import get_active_recruit_players
+
+    candidates = [p for p in get_active_recruit_players() if p.rarity <= cap]
     for s in scouts:
         sk = str(s.get("skill") or "")
         tid = int(s.get("team_id") or 0)
@@ -322,7 +337,8 @@ RARITY_DEFAULT_OVR: tuple[int, ...] = (65, 72, 77, 82, 87)
 RARITY_PLAYER_COST: tuple[int, ...] = (10, 14, 19, 27, 38)
 
 PLAYER_DEFAULT_OVR_BY_ID: dict[int, int] = {
-    p.gameplayer_id: RARITY_DEFAULT_OVR[max(0, min(4, p.rarity))] for p in RECRUIT_PLAYERS
+    p.gameplayer_id: (p.ovr if p.ovr > 0 else RARITY_DEFAULT_OVR[max(0, min(4, p.rarity))])
+    for p in RECRUIT_PLAYERS
 }
 PLAYER_COST_BY_ID: dict[int, int] = {
     p.gameplayer_id: RARITY_PLAYER_COST[max(0, min(4, p.rarity))] for p in RECRUIT_PLAYERS

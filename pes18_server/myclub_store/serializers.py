@@ -15,7 +15,7 @@ from .constants import (
     DEFAULT_PLAYER_CONTRACT_GP,
     DEFAULT_PLAYER_SELL_GP,
 )
-from .recruit_pool import PLAYER_COST_BY_ID, PLAYER_DEFAULT_OVR_BY_ID
+from .recruit_catalog import get_player_cost, get_player_default_ovr
 
 
 def _default_player_concept() -> bytes:
@@ -66,8 +66,8 @@ def pack_myclub_player(row: dict[str, Any]) -> bytes:
     exp_total = int(row["exp_total"])
     next_idx = min(lvl, len(DEFAULT_LEVEL_NEED_EXP) - 1)
     exp_to_next = max(0, DEFAULT_LEVEL_NEED_EXP[next_idx] - exp_total)
-    default_ovr = PLAYER_DEFAULT_OVR_BY_ID.get(gp_id, 65)
-    player_cost = PLAYER_COST_BY_ID.get(gp_id, 10)
+    default_ovr = get_player_default_ovr(gp_id)
+    player_cost = get_player_cost(gp_id)
     return packb(
         {
             "gameplayer_id": gp_id,

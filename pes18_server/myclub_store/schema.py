@@ -11,7 +11,7 @@ from .constants import (
     MYCLUB_SCHEMA_VERSION,
     STARTER_ITEMS,
 )
-from .recruit_pool import STARTER_OWNED_AGENTS
+from .recruit_pool import MARKET_AGENTS, STARTER_OWNED_AGENTS
 
 _SCHEMA_V1_DDL = """
 CREATE TABLE IF NOT EXISTS myclub_schema_version (
@@ -217,6 +217,25 @@ CREATE TABLE IF NOT EXISTS myclub_auction_refunds (
     claimed INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS myclub_custom_agents (
+    agent_id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    gp INTEGER NOT NULL DEFAULT 10000,
+    pes_point INTEGER NOT NULL DEFAULT 250,
+    target_level INTEGER NOT NULL DEFAULT 30,
+    limit_count INTEGER NOT NULL DEFAULT 0,
+    bgm_id INTEGER NOT NULL DEFAULT 1,
+    pos_filter TEXT NOT NULL DEFAULT '',
+    min_rarity INTEGER NOT NULL DEFAULT 0,
+    max_rarity INTEGER NOT NULL DEFAULT 4,
+    league_filter TEXT NOT NULL DEFAULT '',
+    team_id INTEGER NOT NULL DEFAULT 0,
+    nation_id INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
 """
 
 
@@ -264,6 +283,8 @@ class MyClubSchemaMixin:
                     self._migrate_myclub_v3(now)
                 if current < 4:
                     self._migrate_myclub_v4(now)
+                if current < 5:
+                    self._migrate_myclub_v5(now)
 
     def _migrate_myclub_v3(self, now: int) -> None:
         """v3: add coach adaptability_rate, multi-coach squad slots, items, staff & extras."""
@@ -314,5 +335,31 @@ class MyClubSchemaMixin:
                 )
         self._conn.execute(
             "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (4, ?)",
+            (now,),
+        )
+
+    def _migrate_myclub_v5(self, now: int) -> None:
+        """v5: seed default Special Agents (2001..2003) into editable myclub_custom_agents table."""
+        for ag in MARKET_AGENTS:
+            if ag.get("type") != "SPECIAL":
+                continue
+            leagues = ",".join(ag.get("league_filter") or ())
+            self._conn.execute(
+                """
+                INSERT OR IGNORE INTO myclub_custom_agents
+                    (agent_id, name, gp, pes_point, target_level, limit_count, bgm_id,
+                     pos_filter, min_rarity, max_rarity, league_filter, team_id, nation_id,
+                     enabled, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 4, ?, 0, 0, 1, ?, ?)
+                """,
+                (
+                    int(ag["agent_id"]), str(ag["name"]), int(ag["gp"]), int(ag["pes_point"]),
+                    int(ag["target_level"]), int(ag.get("limit_count") or 0), int(ag.get("bgm_id") or 1),
+                    str(ag.get("pos_filter") or ""), int(ag.get("min_rarity") or 0), leagues,
+                    now, now,
+                ),
+            )
+        self._conn.execute(
+            "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (5, ?)",
             (now,),
         )

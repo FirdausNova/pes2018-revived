@@ -1,0 +1,261 @@
+"""Optional local PES 2018 CPK scanner (SmokePatch X20 / DP4) for myClub recruitment pools.
+
+Reads Player.bin, PlayerAssignment.bin, CompetitionEntry.bin, and Coach.bin from a local
+PES 2018 installation at runtime (no game files are bundled in the repository).
+Uses the exact PES2018.exe bitfield unpacker (sub_141273490) and OVR engine (sub_141B1AC30)
+so roulette ball colors and player card default_overall match PES2018.exe to the exact integer.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import struct
+import zlib
+from pathlib import Path
+from typing import Any
+
+from ..cpk import read_cpk
+
+log = logging.getLogger("pes18.myclub.cpk")
+
+# Exact PES2018.exe OVR tables (verified at sub_141B1AC30 / 0x1425CA280..0x1425CA9B0)
+_POS_ORDER: tuple[int, ...] = (12, 9, 11, 10, 5, 6, 8, 7, 4, 3, 2, 1, 0)
+_REG_TO_OVR_POS: dict[int, int] = {
+    0: 12, 1: 9, 2: 11, 3: 10, 4: 5, 5: 6, 6: 8, 7: 7, 8: 4, 9: 3, 10: 2, 11: 1, 12: 0,
+}
+_REG_TO_GROUP: tuple[str, ...] = (
+    "GK", "DF", "DF", "DF", "MF", "MF", "MF", "MF", "MF", "FW", "FW", "FW", "FW",
+)
+_REG_TO_SKILL: tuple[str, ...] = (
+    "POSITION_HAS_OVER_4", "POSITION_CB", "POSITION_LSB", "POSITION_RSB",
+    "POSITION_DMF", "POSITION_CMF", "POSITION_LMF", "POSITION_RMF",
+    "POSITION_OMF", "POSITION_LWG", "POSITION_RWG", "POSITION_ST", "POSITION_CF",
+)
+_SLOT_20: tuple[int, ...] = (14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34)
+_SLOT_19: tuple[int, ...] = (14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33)
+_BONUS_SAME: tuple[int, ...] = (8, 8, 9, 9, 9, 8, 8, 8, 8, 10, 10, 9, 8)
+_WEIGHTS_20X13: tuple[tuple[int, ...], ...] = (
+    (0, 0, 6, 6, 7, 5, 7, 7, 14, 17, 17, 15, 31),
+    (0, 0, 10, 10, 18, 24, 15, 15, 24, 19, 19, 19, 24),
+    (0, 0, 14, 14, 15, 24, 25, 25, 24, 22, 22, 19, 14),
+    (0, 0, 0, 0, 18, 24, 7, 7, 22, 5, 5, 9, 0),
+    (0, 0, 14, 14, 19, 21, 12, 12, 14, 9, 9, 9, 0),
+    (0, 0, 0, 0, 0, 0, 0, 0, 17, 11, 11, 14, 36),
+    (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+    (0, 0, 0, 0, 12, 0, 4, 4, 0, 0, 0, 0, 0),
+    (0, 23, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3),
+    (0, 26, 14, 14, 8, 3, 0, 0, 0, 0, 0, 0, 0),
+    (0, 26, 13, 13, 4, 0, 0, 0, 0, 0, 0, 0, 0),
+    (0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 5, 6, 3),
+    (0, 10, 16, 16, 3, 4, 24, 24, 5, 15, 15, 9, 5),
+    (0, 0, 14, 14, 3, 6, 22, 22, 7, 15, 15, 22, 5),
+    (11, 20, 12, 12, 13, 5, 0, 0, 5, 6, 6, 7, 9),
+    (11, 20, 12, 12, 5, 0, 0, 0, 0, 0, 0, 0, 3),
+    (49, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+    (49, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+    (0, 9, 14, 14, 14, 17, 13, 13, 3, 6, 6, 4, 0),
+    (0, 24, 58, 58, 24, 24, 56, 56, 38, 47, 47, 38, 38),
+)
+_LUT_100: tuple[int, ...] = (
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
+    51, 52, 56, 59, 62, 65, 67, 70, 73, 75, 77, 79, 82, 83, 85, 87, 89, 90, 92, 93,
+    94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113,
+)
+_AB_PAIRS: tuple[tuple[int, int], ...] = (
+    (14, 14), (18, 15), (17, 16), (20, 17), (21, 18), (19, 19), (24, 20), (25, 21),
+    (22, 22), (15, 23), (23, 24), (34, 25), (31, 26), (35, 27), (32, 28), (33, 29),
+    (36, 30), (16, 31), (37, 33), (30, 34), (29, 35), (27, 36), (28, 37), (26, 38),
+)
+
+# PES 2018 CompetitionEntry.bin domestic league competition_id -> Scout league skill
+_DOMESTIC_COMP_TO_LEAGUE: dict[int, str] = {
+    15: "LEAGUE_ENG", 16: "LEAGUE_ITA", 17: "LEAGUE_SPA", 18: "LEAGUE_FRA",
+    19: "LEAGUE_NET", 20: "LEAGUE_POR", 21: "LEAGUE_BRA", 22: "LEAGUE_ARG",
+    23: "LEAGUE_CHL",
+}
+
+
+def _nation_to_region(nation_id: int) -> str:
+    if 1 <= nation_id <= 99:
+        return "NATION_AFR"
+    if 100 <= nation_id <= 159:
+        return "NATION_AME"
+    if 160 <= nation_id <= 189:
+        return "NATION_ASI"
+    if 190 <= nation_id <= 255:
+        return "NATION_EURO"
+    return "NATION_EURO"
+
+
+def ovr_to_rarity(ovr: int) -> int:
+    """PES 2018 ball rarity: 0=White(<70), 1=Bronze(70-74), 2=Silver(75-79), 3=Gold(80-84), 4=Black(85+)."""
+    if ovr >= 85:
+        return 4
+    if ovr >= 80:
+        return 3
+    if ovr >= 75:
+        return 2
+    if ovr >= 70:
+        return 1
+    return 0
+
+
+def decode_player_record(rec: bytes) -> tuple[int, int, int, int] | None:
+    """Decode one 192-byte PES 2018 Player.bin record -> (player_id, nation_id, reg_pos, ovr)."""
+    if len(rec) < 192:
+        return None
+    a2 = struct.unpack_from("<13I", rec, 0)
+    pid = int(a2[2])
+    if pid <= 0 or pid > 0xFFFFFF:
+        return None
+    nat = int(a2[3] & 0x1FF)
+    v5, v12, v16, v6, v9, v15, v13, v8 = a2[3], a2[4], a2[5], a2[6], a2[7], a2[8], a2[9], a2[10]
+    reg_pos_raw = int((v13 >> 9) & 0xF)
+    if reg_pos_raw > 12:
+        return None
+    ab = {
+        14: (v15 & 0x3F) + 40, 15: (v12 >> 26) + 40, 16: ((v6 >> 24) & 0x3F) + 40,
+        17: ((v9 >> 18) & 0x3F) + 40, 18: (v16 & 0x3F) + 40, 19: ((v6 >> 12) & 0x3F) + 40,
+        20: ((v12 >> 14) & 0x3F) + 40, 21: ((v15 >> 18) & 0x3F) + 40, 22: ((v16 >> 6) & 0x3F) + 40,
+        23: ((v6 >> 6) & 0x3F) + 40, 24: (v5 >> 26) + 40, 25: (v9 & 0x3F) + 40,
+        26: ((v16 >> 18) & 0x3F) + 40, 27: ((v12 >> 20) & 0x3F) + 40, 28: ((v6 >> 18) & 0x3F) + 40,
+        29: ((v16 >> 24) & 0x3F) + 40, 30: (v8 & 0xFF) >> 6, 31: (v6 & 0x3F) + 40,
+        32: ((v15 >> 12) & 0x3F) + 40, 33: ((v15 >> 6) & 0x3F) + 40, 34: ((v9 >> 24) & 0x3F) + 40,
+        35: ((v9 >> 12) & 0x3F) + 40, 36: ((v16 >> 12) & 0x3F) + 40, 37: ((v9 >> 6) & 0x3F) + 40,
+    }
+    v19 = [0] * 39
+    ovr_pos = _REG_TO_OVR_POS[reg_pos_raw]
+    v19[0] = ovr_pos
+    for aid, slot in _AB_PAIRS:
+        v19[slot] = ab[aid]
+    p_idx = _POS_ORDER.index(ovr_pos)
+    v4 = 0
+    for r, s in enumerate(_SLOT_20):
+        if s == 28:
+            v14 = (v19[28] + v19[29]) >> 1
+        elif s == 31:
+            v14 = (v19[31] + v19[35]) >> 1
+        elif s == 32:
+            v14 = (v19[37] + v19[38] + v19[36]) // 3
+        else:
+            v14 = v19[s]
+        v4 += (1 if v14 < 25 else v14 - 25) * _WEIGHTS_20X13[r][p_idx]
+    ovr = _BONUS_SAME[p_idx] + (v4 + 50) // 100
+    if ovr_pos != 12:
+        v2 = 0
+        for s in _SLOT_19:
+            if s == 28:
+                v2 += (v19[28] + v19[29]) >> 1
+            elif s == 31:
+                v2 += (v19[35] + v19[31]) >> 1
+            elif s == 32:
+                v2 += (v19[37] + v19[38] + v19[36]) // 3
+            else:
+                v2 += v19[s]
+        v26 = (100 * v2 // 19 + 50) // 100
+        v27 = _LUT_100[v26] if v26 < 100 else 70
+        ovr = (60 * ovr + 40 * v27 + 50) // 100
+    return pid, nat, reg_pos_raw, max(40, min(99, int(ovr)))
+
+
+def _read_cpk_bin(cpk_path: Path, rel_lower: str) -> bytes | None:
+    try:
+        entries = read_cpk(cpk_path)
+    except Exception:
+        return None
+    target = next((e for e in entries if e.full_path.lower() == rel_lower), None)
+    if target is None:
+        return None
+    with open(cpk_path, "rb") as f:
+        f.seek(target.abs_offset)
+        raw = f.read(target.file_size)
+    if len(raw) > 16 and raw[:8].endswith(b"WESYS"):
+        return zlib.decompress(raw[16:])
+    return raw
+
+
+def resolve_local_cpk_path(pes_game_dir: str | None = None) -> Path | None:
+    """Locate the highest-priority local Player.bin CPK (SmokePatch X20 > DP4 > base dt10)."""
+    candidates: list[Path] = []
+    if pes_game_dir:
+        candidates.append(Path(pes_game_dir))
+    env_dir = os.environ.get("PES18_GAME_DIR", "").strip()
+    if env_dir:
+        candidates.append(Path(env_dir))
+    for default_dir in (
+        Path(r"E:\Pro Evolution Soccer 2018"),
+        Path(r"C:\Program Files (x86)\Steam\steamapps\common\PRO EVOLUTION SOCCER 2018"),
+        Path(r"D:\Games\Pro Evolution Soccer 2018"),
+    ):
+        if default_dir not in candidates:
+            candidates.append(default_dir)
+    for root in candidates:
+        for rel in (
+            Path("download") / "smkdb_sy.cpk",
+            Path("download") / "dt80_400E_x64.cpk",
+            Path("Data") / "dt10_x64.cpk",
+        ):
+            p = root / rel
+            if p.is_file():
+                return p
+    return None
+
+
+def scan_local_cpk_players(cpk_path: Path) -> tuple[list[dict[str, Any]], list[int]]:
+    """Scan Player.bin, PlayerAssignment.bin, CompetitionEntry.bin & Coach.bin from a local CPK."""
+    pbin = _read_cpk_bin(cpk_path, "common/etc/pesdb/player.bin")
+    if not pbin or len(pbin) < 192:
+        return [], []
+    p_team: dict[int, int] = {}
+    pabin = _read_cpk_bin(cpk_path, "common/etc/pesdb/playerassignment.bin")
+    if pabin:
+        for i in range(0, len(pabin) - 15, 16):
+            _, pid, tid, _ = struct.unpack_from("<4I", pabin, i)
+            if tid >= 100 and pid not in p_team:
+                p_team[pid] = tid
+    team_league: dict[int, str] = {}
+    cebin = _read_cpk_bin(cpk_path, "common/etc/pesdb/competitionentry.bin")
+    if cebin:
+        for i in range(0, len(cebin) - 11, 12):
+            tid, _u1, _eid, _u2, cid = struct.unpack_from("<I4H", cebin, i)
+            if cid in _DOMESTIC_COMP_TO_LEAGUE:
+                team_league[tid] = _DOMESTIC_COMP_TO_LEAGUE[cid]
+            elif cid in (11, 12) and tid not in team_league:
+                team_league[tid] = "LEAGUE_OTHER_EURO"
+    players: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    for i in range(len(pbin) // 192):
+        rec = pbin[i * 192 : (i + 1) * 192]
+        decoded = decode_player_record(rec)
+        if decoded is None:
+            continue
+        pid, nat, reg_pos, ovr = decoded
+        if pid in seen or (55249 <= pid <= 55271):
+            continue
+        seen.add(pid)
+        tid = p_team.get(pid, 0)
+        players.append(
+            {
+                "gameplayer_id": pid,
+                "ovr": ovr,
+                "rarity": ovr_to_rarity(ovr),
+                "pos_group": _REG_TO_GROUP[reg_pos],
+                "pos_skill": _REG_TO_SKILL[reg_pos],
+                "league_skill": team_league.get(tid, "NO_LEAGUE"),
+                "region_skill": _nation_to_region(nat),
+                "team_id": tid,
+                "nation_id": nat,
+            }
+        )
+    coach_ids: list[int] = []
+    cbin = _read_cpk_bin(cpk_path, "common/etc/pesdb/coach.bin")
+    if cbin and len(cbin) >= 108:
+        for i in range(len(cbin) // 108):
+            cid = struct.unpack_from("<I", cbin, i * 108)[0]
+            if cid > 0:
+                coach_ids.append(int(cid))
+    log.info("Loaded %d players and %d coaches from local CPK %s", len(players), len(coach_ids), cpk_path.name)
+    return players, coach_ids

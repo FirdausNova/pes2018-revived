@@ -15,11 +15,14 @@ from pes18_server.dlc_store import DlcStore
 from pes18_server.gamerelay_server import Pes18GameRelayServer
 from pes18_server.handlers import CommandDispatcher
 from pes18_server.http_server import Pes18HttpServer
+from pes18_server.myclub_store.recruit_catalog import activate_local_cpk_catalog
 from pes18_server.stun_server import Pes18StunServer
 from pes18_server.tcp_server import Pes18TcpServer
 
 
 async def serve(cfg: ServerConfig) -> None:
+    st = activate_local_cpk_catalog(cfg.pes_game_dir or None)
+    logging.info("myClub player catalog: %s (%d players)", st["source"], st["player_count"])
     db = Database(cfg.db_path)
     dlc_store = DlcStore(cfg.dlc_dir)
     dispatcher = CommandDispatcher(cfg, db, dlc_store=dlc_store)
@@ -63,6 +66,7 @@ def main() -> int:
     parser.add_argument("--http-port", type=int, default=None, help="Override HTTP port")
     parser.add_argument("--stun-port", type=int, default=None, help="Override UDP STUN port")
     parser.add_argument("--gamerelay-port", type=int, default=None, help="Override UDP GameRelay (SC) port")
+    parser.add_argument("--pes-dir", default=None, help="Optional local PES 2018 install dir for CPK Player.bin scanner")
     args = parser.parse_args()
 
     cfg_path = Path(args.config)
@@ -75,6 +79,8 @@ def main() -> int:
         cfg.stun_udp_port = args.stun_port
     if args.gamerelay_port is not None:
         cfg.gamerelay_udp_port = args.gamerelay_port
+    if args.pes_dir is not None:
+        cfg.pes_game_dir = args.pes_dir
 
     logging.basicConfig(
         level=getattr(logging, cfg.log_level.upper(), logging.INFO),

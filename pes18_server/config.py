@@ -187,6 +187,7 @@ class ServerConfig:
     gamerelay_udp_port: int = 15000
     db_path: str = "pes18_revived.db"
     dlc_dir: str = "dlc"
+    pes_game_dir: str = ""
     log_level: str = "INFO"
 
     version: str = "1.05.00"

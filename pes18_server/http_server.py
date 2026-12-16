@@ -20,6 +20,7 @@ from .config import RESULT_OK, ServerConfig
 from .database import Database
 from .dlc_store import DlcStore, MAX_LIVEUPDATE_BYTES
 from .http_admin import AdminHttpHandlersMixin
+from .http_admin_myclub import AdminMyClubHttpMixin
 from .http_portal import PortalHttpHandlersMixin
 
 log = logging.getLogger("pes18.http")
@@ -29,7 +30,7 @@ MAX_HTTP_BODY = 256 * 1024
 HTTP_READ_TIMEOUT = 15.0
 
 
-class Pes18HttpServer(AdminHttpHandlersMixin, PortalHttpHandlersMixin):
+class Pes18HttpServer(AdminHttpHandlersMixin, AdminMyClubHttpMixin, PortalHttpHandlersMixin):
     def __init__(
         self,
         cfg: ServerConfig,
@@ -56,6 +57,7 @@ class Pes18HttpServer(AdminHttpHandlersMixin, PortalHttpHandlersMixin):
             ("GET", "/downloads"): self._handle_portal_page,
             ("GET", "/health"): self._handle_health,
             **self._admin_exact_routes(),
+            **self._admin_myclub_routes(),
         }
         self._suffix_routes = (
             ("/ntl/api/gateinfo.php", self._handle_gateinfo),
