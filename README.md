@@ -6,7 +6,7 @@ Private server emulator for **Pro Evolution Soccer 2018 (PC x64, Patch 1.05.00, 
 
 ## Status
 
-**Online Mode Progress: `76.9%` overall weighted (`5 / 8` modes `100%` Live)** — `████████░░` · `5 Live` · `2 Partial` · `1 Planned`
+**Online Mode Progress: `80.0%` overall weighted (`5 / 8` modes `100%` Live)** — `████████░░` · `5 Live` · `2 Partial` · `1 Planned`
 
 | Mode | Progress | Status | Scope / Notes |
 |---|---:|---|---|
@@ -16,7 +16,7 @@ Private server emulator for **Pro Evolution Soccer 2018 (PC x64, Patch 1.05.00, 
 | Online Competition (Qualifier & Playoff) | `100%` | Live | 28 `COMPLG` cmds, Top-16 knockout playoff brackets, Custom Cup & PNG Banner/Logo Editor |
 | PES LEAGUE (1v1) | `100%` | Live | 16 `PESLEAGUE` cmds, dynamic banners, Balanced Stats 1v1, persistent rankings |
 | Online Co-op | `55%` | Partial (`OPEN-06`) | Menu, Clans, rooms, Casual/VS COM matching & `Lltcp ch=0/1/5`; blocked at `ch=14/15` kickoff |
-| myClub | `50%` | Partial (Phases 1–2 Live) | Menu, 22-player starter roster (18 Squad + 4 Reserves), Team Spirit, GP/Coins ledger, Inbox, renewals, release, Lock/Unlock, EXP trainers, squad CRUD & boosts; Phases 3–4 queued |
+| myClub | `75%` | Partial (Phases 1–3 Live) | Menu, 22-player starter roster, Team Spirit, GP/Coins ledger, Inbox, renewals, release, Lock/Unlock, EXP trainers, squad CRUD, Top/Special Agents & Ball-Spin Roulette, Scouts/Simulator, Managers, Loans, Auction House, SmokePatch/DP4 CPK scanner & `/admin` visual Agent Editor; Phase 4 matches queued |
 | Team Play Lobby (11v11) | `10%` | Planned | Lobby entry (`Team Play 1` `MULTI`) listed; 22-slot room & `Lltcp` relay match sync pending |
 
 See [docs/MILESTONES.md](docs/MILESTONES.md) for per-mode details and the reverse-engineering roadmap, and [docs/ISSUES.md](docs/ISSUES.md) for open/resolved issues.
@@ -31,7 +31,7 @@ See [docs/MILESTONES.md](docs/MILESTONES.md) for per-mode details and the revers
 python -u run_server.py --tcp-port 10000 --http-port 80 --stun-port 3478 --gamerelay-port 15000
 ```
 
-> Note: Binding port `80` requires elevated privileges (or pass `--http-port 8080`). The public **Player Portal & Downloads** page is available at `http://127.0.0.1/` (`/downloads`), and the **Web Admin Panel** (Custom Online Information / Privacy Policy Editor, Custom Cup Editor, LiveUpdate CPK uploader, session controls) is at `http://127.0.0.1/admin`.
+> Note: Binding port `80` requires elevated privileges (or pass `--http-port 8080`). The public **Player Portal & Downloads** page is available at `http://127.0.0.1/` (`/downloads`), and the **Web Admin Panel** (myClub Special Agent Visual Editor + GP/Coins Top-Up, Custom Online Information / Privacy Policy Editor, Custom Cup Editor, LiveUpdate CPK uploader, session controls) is at `http://127.0.0.1/admin`. Pass `--pes-dir "<PES 2018 path>"` (or place `PES 2018` in a standard location) to auto-load full SmokePatch X20 / DP4 player, club, and nation pools at runtime.
 
 ### LiveUpdate & Optional License Patch Tooling
 - **In-game LiveUpdate (`CMD_GET_DLC_FILELIST`)**: Build delta LiveUpdate CPKs (`LIVE00000000.cpk`) with `tools/build_liveupdate_cpk.py` and manage them via `/admin` (no `.exe` patch required; verified with MD5/SHA-256).

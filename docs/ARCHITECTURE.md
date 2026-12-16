@@ -16,7 +16,7 @@ tcp_server.py ──► mio.py + crypto.py         http_server.py ──► admi
 msgpack_codec.py  (bytes ⇄ dict)
    │
    ▼
-handlers/__init__.py  CommandDispatcher.dispatch()   (msgid → handler via _routes, 273 routes)
+handlers/__init__.py  CommandDispatcher.dispatch()   (msgid → handler via _routes, 303 routes)
    │
    ▼
 handlers/<domain>.py  _cmd_*()  ──►  database.py / *_store.py (SQLite & in-memory stores)
@@ -57,7 +57,10 @@ Key ideas:
 | `pes18_server/dlc_store.py` | LiveUpdate CPK hosting store (`dlc/liveupdate.json`, `patch_manifest.json` reader, safe `/dlc/` path resolution, MD5/SHA-256 verification) |
 | `pes18_server/cpk.py` | Pure-Python CRIWARE CPK v7.14 reader/writer (`@UTF`, `TOC `, `ETOC`) and 3,080-byte `DpFileList.bin` codec |
 | `pes18_server/http_admin.py` | `AdminHttpHandlersMixin`: `/admin` routes for session management, LiveUpdate CPK upload/toggle/delete, custom Online Information / Privacy Policy CRUD, custom cup CRUD, banner/logo upload, and `[Test Only]` Playoff start/reset |
+| `pes18_server/http_admin_myclub.py` | `AdminMyClubHttpMixin`: `/admin/myclub/*` routes for Special Agent CRUD, atomic GP/Coins Top-Up, local CPK rescan, and JSON search/preview endpoints |
 | `pes18_server/admin_ui.py` | HTML page layout, styles, Custom Cup Editor form & JS for `/admin` |
+| `pes18_server/admin_myclub_ui.py` | HTML panel renderer for the `/admin` visual myClub Special Agent Editor (league checkboxes, club/player pickers, live preview, GP/Coins Top-Up) |
+| `pes18_server/admin_myclub_js.py` | Client-side JavaScript for `/admin` club/player search pickers, chip tags, and live pool/odds preview |
 | `pes18_server/admin_cup_ui.py` | Row renderers for `/admin` accounts, cup table, PNG asset uploaders, and `[Test Only]` Playoff controls |
 | `pes18_server/admin_info_ui.py` | HTML/JS renderer for the `/admin` Custom Online Information (News) and Privacy Policy (`EULA_PES`) editor |
 | `pes18_server/stun_server.py` | RFC 5389 UDP STUN binding responses (port 3478) |
@@ -74,7 +77,7 @@ Key ideas:
 
 | File | Mixin | Owns |
 |---|---|---|
-| `__init__.py` | `CommandDispatcher` | Composes all mixins, owns the `_routes` table (273 routes), `dispatch()`, `cleanup_session()` |
+| `__init__.py` | `CommandDispatcher` | Composes all mixins, owns the `_routes` table (303 routes), `dispatch()`, `cleanup_session()` |
 | `session.py` | — | `ClientSession` dataclass (per-connection state, bounded push queue) |
 | `gate.py` | `GateHandlersMixin` | Server list/version/time/env, URL list (`BANNER`, `LOGO`, `ADFILE`, rankings, etc.), challenge code, login + FIFO `ACCOUNT -> MENU` handoff, maintenance, news, DLC, store, heartbeat, log, disconnect, `_cmd_noop_ok` |
 | `player.py` | `PlayerHandlersMixin` | Player list/create/select, profile, avatar, language, GP achievements, match reject list, SQLite game plan save/load (`CMD_SET_GAMEPLAN` / `CMD_GET_GAMEPLAN`) |
@@ -98,6 +101,9 @@ Key ideas:
 | `myclub_inbox.py` | `MyClubInboxHandlersMixin` | myClub Inbox (`PRESENTLIST` / `RECV_MYCLUB_PRESENT` atomic claim), Achievements, Squad Save (`GAMEPLAN`/`GAMEPLAYER`/`NAME`), and auxiliary menu/squad queries |
 | `myclub_actions.py` | `MyClubActionsHandlersMixin` | myClub Phase 2 contracts (`EXTEND_*`), player/coach release (`SELL_*`), Lock/Unlock (`PROTECTED_*`), jersey numbers, Squad CRUD (`CREATE`/`COPY`/`DELETE`/`MAIN_SQUAD`/`COACH`), slot expansion & team settings |
 | `myclub_training.py` | `MyClubTrainingHandlersMixin` | myClub Phase 2 EXP trainers (`GET`/`CREATE`/`USE_MYCLUB_STAFF`), stamina recovery (`USE_MYCLUB_ITEM_RECOVERY`), tactical training & coach adaptability/management boosts |
+| `myclub_agents.py` | `MyClubAgentsHandlersMixin` | myClub Phase 3 Top/Special Agents (2-step Buy + Ball-Spin Roulette), Scouts, Simulator, Procurable Targets & `CMD_CHECK_MYCLUB_STORE` |
+| `myclub_managers.py` | `MyClubManagersHandlersMixin` | myClub Phase 3 Manager Market (`MARKET_COACHLIST`/`BUY_MARKET_COACH`/`CONTRACT_NORMA`) & Loan Players (`RENTAL_GAMEPLAYERLIST`/`RENT`) |
+| `myclub_auctions.py` | `MyClubAuctionsHandlersMixin` | myClub Phase 3 Scout Auction House (search, detail, live watch, bidding/outbid refunds, final-round reservations, watch/wish lists, rankings & reports) |
 | `results.py` | `ResultsHandlersMixin` | Score/foul tracking, post-match verdict builder (`CMD_WATCH_GAMEADDPOINT`), Elo/Division/Competition/PES LEAGUE standings updates, match history (`CMD_GET_GAMERESULTS`), analytics & abnormal-end telemetry |
 
 ### Data layer
@@ -113,7 +119,7 @@ Key ideas:
 | `pes18_server/pesleague_store/` | `PesLeagueStoreMixin` package (`schema.py`, `catalog.py`, `standings.py`). `pesleague_competitions`, `pesleague_entries`, `pesleague_profiles` tables; seeded 1v1 events; dynamic default PNG banner generation; points/W-D-L/goal-diff rankings |
 | `pes18_server/coop_store.py` | `CoopStoreMixin`. SQLite `coop_profiles` / `coop_clans` + in-memory Co-op rooms & Casual Match groups |
 | `pes18_server/info_store.py` | `InfoStoreMixin`. SQLite `online_announcements` & `eula_documents` for custom in-game News and Privacy Policy / EULA text |
-| `pes18_server/myclub_store/` | `MyClubStoreMixin` package (`constants.py`, `schema.py`, `economy.py`, `squad.py`, `actions.py`, `training.py`, `serializers.py`). Versioned SQLite schema (`myclub_schema_version` v3), transactional GP/Coins ledger & inbox, deterministic 22-player starter roster (18 Squad + 4 Reserves), contracts, releases, EXP trainers, items & boosts |
+| `pes18_server/myclub_store/` | `MyClubStoreMixin` package (`constants.py`, `schema.py`, `economy.py`, `squad.py`, `actions.py`, `training.py`, `agents.py`, `auctions.py`, `auction_lists.py`, `custom_agents.py`, `recruit_pool.py`, `recruit_serializers.py`, `cpk_scanner.py`, `recruit_catalog.py`, `serializers.py`). Versioned SQLite schema (`myclub_schema_version` v6), transactional GP/Coins ledger & inbox, deterministic 22-player starter roster, contracts, releases, EXP trainers, Agents/Scouts/Managers/Loans/Auctions, custom Special Agents, and optional runtime SmokePatch/DP4 CPK scanner |
 | `pes18_server/room_store.py` | `RoomStoreMixin`. **In-memory** lobby membership, active rooms, NTL endpoints |
 
 ### Persistent vs. transient state
