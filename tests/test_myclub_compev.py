@@ -12,6 +12,7 @@ from pes18_server.database import Database
 from pes18_server.handlers import ClientSession, CommandDispatcher
 from pes18_server.msgpack_codec import packb, unpackb
 from pes18_server.myclub_store import MYCLUB_SCHEMA_VERSION
+from pes18_server.myclub_store.compev_banners import get_compev_default_asset
 
 
 class TestMyClubCompev(unittest.TestCase):
@@ -85,6 +86,15 @@ class TestMyClubCompev(unittest.TestCase):
         self.assertEqual([c["compe_id"] for c in cups], [5001, 5002, 5003])
         self.assertEqual([c["compe_kind"] for c in cups], ["ONEMATCH", "KO", "LEAGUE"])
         self.assertEqual(cups[0]["status"], "STARTED")
+        self.assertEqual(cups[0]["banner_file_name"], "compev_banner_5001")
+        for cid in (5001, 5002, 5003):
+            b_png = get_compev_default_asset(f"compev_banner_{cid}")
+            l_png = get_compev_default_asset(f"compev_logo_{cid}")
+            assert b_png is not None and l_png is not None
+            self.assertTrue(b_png.startswith(b"\x89PNG\r\n\x1a\n"))
+            self.assertTrue(l_png.startswith(b"\x89PNG\r\n\x1a\n"))
+            self.assertLessEqual(len(b_png), 256 * 1024)
+            self.assertLessEqual(len(l_png), 256 * 1024)
         # Verified in sub_140E84DD0 & sub_140E84D50: 0xFFFFFFFF disables max-match lockout
         self.assertEqual(cups[0]["add_limit_match_num_max"], 0xFFFFFFFF)
 
