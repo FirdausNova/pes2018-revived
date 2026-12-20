@@ -57,10 +57,10 @@ class MyClubVscomPhase4aTest(unittest.TestCase):
         self.assertEqual(info0["win_num"], 0)
         self.assertEqual(info0["division"], "D12")
 
-        # 2. Request COM opponent -> pid == 0xFFFFFFFF (native Team.bin COM club loader)
+        # 2. Request COM opponent -> pid == 0xFFFFFFFF (native Team.bin COM club loader), COM side AWAY
         opp = self._call("CMD_GET_MYCLUB_VSCOM_OPPONENT", {"is_coach_mode": "NO", "is_team_power_lv": "NO"})
         self.assertEqual(opp["pid"], 0xFFFFFFFF)
-        self.assertEqual(opp["side"], "HOME")
+        self.assertEqual(opp["side"], "AWAY")
         self.assertIn(opp["cpu_level"], CPU_LEVEL_ORDER)
         self.assertEqual(opp["cpu_level"], "NORMAL")
         self.assertGreater(opp["base_team_id"], 0)
@@ -75,16 +75,21 @@ class MyClubVscomPhase4aTest(unittest.TestCase):
         self._call("CMD_SET_MYCLUB_VSCOM_GAMERESULT", {"gameend_reason": "NORMAL_END", "is_interrupt": "YES"})
         self.assertEqual(self.db.ensure_myclub_profile(self.pid)["gp"], gp_before)
 
-        # 4. Record Win #1 (3-1) -> daily first win bonus + free scout
-        t_home = packb({"score": 3, "score_1st": 2, "score_2nd": 1})
-        t_away = packb({"score": 1, "score_1st": 0, "score_2nd": 1})
+        # 4. Record Win #1 (3-1) using real PES2018.exe wire format:
+        #    team=[user_team_id, opp_team_id], score=[packb(5 halves), packb(5 halves)], past_game_played_pid=pid
+        user_tid = int(self.db.ensure_myclub_profile(self.pid)["base_team_id"])
+        s_home = packb({"score_1st": 2, "score_2nd": 1, "score_ex1st": 0, "score_ex2nd": 0, "score_pk": 0})
+        s_away = packb({"score_1st": 0, "score_2nd": 1, "score_ex1st": 0, "score_ex2nd": 0, "score_pk": 0})
         res1 = self._call(
             "CMD_SET_MYCLUB_VSCOM_GAMERESULT",
             {
                 "cpu_level": "NORMAL",
                 "gameend_reason": "NORMAL_END",
                 "winner_side": "WINNER_HOME",
-                "team": [t_home, t_away],
+                "team": [user_tid, int(opp["base_team_id"])],
+                "score": [s_home, s_away],
+                "past_game_played_pid": self.pid,
+                "gameplayer_played_info_list": [packb({"gameplayer_id": 1001, "play_time": 90, "position": "CF"})],
                 "is_interrupt": "NO",
             },
         )
@@ -105,14 +110,21 @@ class MyClubVscomPhase4aTest(unittest.TestCase):
         bonus1_retry = self._call("CMD_GET_MYCLUB_GAME_BONUS")
         self.assertEqual(bonus1_retry["gp"], bonus1["gp"])
 
-        # 5. Record Win #2 (2-0) -> promotes CPU level NORMAL -> HARD & no second daily first-win bonus
+        # 5. Record Win #2 (0-2 with user as AWAY side) -> auto-detects user_is_away from team IDs,
+        #    promotes CPU level NORMAL -> HARD & no second daily first-win bonus
         self._call(
             "CMD_SET_MYCLUB_VSCOM_GAMERESULT",
             {
                 "cpu_level": "NORMAL",
                 "gameend_reason": "NORMAL_END",
-                "winner_side": "WINNER_HOME",
-                "team": [packb({"score": 2}), packb({"score": 0})],
+                "winner_side": "WINNER_AWAY",
+                "team": [int(opp["base_team_id"]), user_tid],
+                "score": [
+                    packb({"score_1st": 0, "score_2nd": 0, "score_ex1st": 0, "score_ex2nd": 0, "score_pk": 0}),
+                    packb({"score_1st": 1, "score_2nd": 1, "score_ex1st": 0, "score_ex2nd": 0, "score_pk": 0}),
+                ],
+                "past_game_played_pid": self.pid,
+                "gameplayer_played_info_list": [packb({"gameplayer_id": 1001, "play_time": 90, "position": "CF"})],
                 "is_interrupt": "NO",
             },
         )
@@ -173,27 +185,32 @@ class MyClubVscomPhase4aTest(unittest.TestCase):
     def test_login_flush_ignored_and_commentary_info_schema(self) -> None:
         """Login cleanup CMD_SET_MYCLUB_VSCOM_GAMERESULT must not record ghost DRAW/GP."""
         gp0 = self.db.ensure_myclub_profile(self.pid)["gp"]
-        empty_team = [packb({"score": 0}), packb({"score": 0})]
-        # 1. Login flush with default 0-0 team & WINNER_NONE (no active match, no played_info)
+        # 1. Login flush with default 0-0 score & WINNER_NONE (no active match, no played_info)
+        zero_score = [
+            packb({"score_1st": 0, "score_2nd": 0, "score_ex1st": 0, "score_ex2nd": 0, "score_pk": 0}),
+            packb({"score_1st": 0, "score_2nd": 0, "score_ex1st": 0, "score_ex2nd": 0, "score_pk": 0}),
+        ]
         self._call(
             "CMD_SET_MYCLUB_VSCOM_GAMERESULT",
             {
                 "gameend_reason": "NORMAL_END",
                 "winner_side": "WINNER_NONE",
-                "team": empty_team,
+                "team": [0, 0],
+                "score": zero_score,
                 "is_interrupt": "NO",
                 "past_game_played_pid": 0,
             },
         )
-        # 2. Past-match disconnect flush (past_game_played_pid != 0)
+        # 2. Interrupted match disconnect flush (is_interrupt == YES)
         self._call(
             "CMD_SET_MYCLUB_VSCOM_GAMERESULT",
             {
                 "gameend_reason": "NORMAL_END",
                 "winner_side": "WINNER_AWAY",
-                "team": [packb({"score": 0}), packb({"score": 3})],
-                "is_interrupt": "NO",
-                "past_game_played_pid": 99999,
+                "team": [108, 101],
+                "score": zero_score,
+                "is_interrupt": "YES",
+                "past_game_played_pid": self.pid,
             },
         )
         self.assertEqual(self.db.ensure_myclub_profile(self.pid)["gp"], gp0)
@@ -201,16 +218,17 @@ class MyClubVscomPhase4aTest(unittest.TestCase):
         self.assertEqual(st["match_num"], 0)
         self.assertEqual(st["draw_num"], 0)
 
-        # 3. Genuine 0-0 draw with played_info IS recorded
+        # 3. Genuine 0-0 draw with played_info & past_game_played_pid == pid IS recorded
         self._call(
             "CMD_SET_MYCLUB_VSCOM_GAMERESULT",
             {
                 "gameend_reason": "NORMAL_END",
                 "winner_side": "WINNER_NONE",
-                "team": empty_team,
+                "team": [108, 101],
+                "score": zero_score,
                 "gameplayer_played_info_list": [packb({"gameplayer_id": 1001, "play_time": 90, "position": "CB"})],
                 "is_interrupt": "NO",
-                "past_game_played_pid": 0,
+                "past_game_played_pid": self.pid,
             },
         )
         st_after = self.db.ensure_myclub_vscom_state(self.pid)

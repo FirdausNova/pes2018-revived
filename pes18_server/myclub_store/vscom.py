@@ -79,55 +79,85 @@ def _pick_group(pool: list[RecruitPlayer], group: str, count: int, used: set[int
     return chosen
 
 
-def _parse_team_scores(raw_team: Any) -> tuple[int, int]:
-    """Extract (home_score, away_score) from CMD_SET_MYCLUB_VSCOM_GAMERESULT `team` field."""
-    entries: list[dict[str, Any]] = []
-    if isinstance(raw_team, (bytes, bytearray)):
-        obj = unpackb(raw_team)
-        if isinstance(obj, dict):
-            entries.append(obj)
-    elif isinstance(raw_team, dict):
-        entries.append(raw_team)
-    elif isinstance(raw_team, (list, tuple)):
-        for item in raw_team:
-            obj = unpackb(item) if isinstance(item, (bytes, bytearray)) else item
-            if isinstance(obj, dict):
-                entries.append(obj)
-    if len(entries) >= 2:
-        return int(entries[0].get("score") or 0), int(entries[1].get("score") or 0)
-    if len(entries) == 1:
-        return int(entries[0].get("score") or 0), 0
+def _parse_team_ids(raw_team: Any) -> tuple[int, int]:
+    """Extract (home_team_id, away_team_id) from CMD_SET_MYCLUB_VSCOM_GAMERESULT `team` uint list."""
+    if isinstance(raw_team, (list, tuple)) and len(raw_team) >= 2:
+        t0, t1 = raw_team[0], raw_team[1]
+        if isinstance(t0, int) and isinstance(t1, int):
+            return int(t0), int(t1)
     return 0, 0
 
 
-def _compute_vscom_outcome(pid: int, st: dict[str, Any], req: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+def _score_from_entry(obj: dict[str, Any]) -> int:
+    if "score" in obj:
+        return int(obj.get("score") or 0)
+    return (
+        int(obj.get("score_1st") or 0)
+        + int(obj.get("score_2nd") or 0)
+        + int(obj.get("score_ex1st") or 0)
+        + int(obj.get("score_ex2nd") or 0)
+    )
+
+
+def _parse_vscom_scores(req: dict[str, Any]) -> tuple[int, int]:
+    """Extract (home_score, away_score) from `score` (real wire format) or `team` (fallback).
+
+    Verified in PES2018.exe sub_1418CC8D0 @ 0x1418CD28A..0x1418CD57E:
+    `req["score"]` is a 2-element list of packb({score_1st, score_2nd, score_ex1st, score_ex2nd, score_pk}).
+    """
+    for key in ("score", "team"):
+        raw = req.get(key)
+        entries: list[dict[str, Any]] = []
+        if isinstance(raw, (bytes, bytearray)):
+            obj = unpackb(raw)
+            if isinstance(obj, dict):
+                entries.append(obj)
+        elif isinstance(raw, dict):
+            entries.append(raw)
+        elif isinstance(raw, (list, tuple)):
+            for item in raw:
+                obj = unpackb(item) if isinstance(item, (bytes, bytearray)) else item
+                if isinstance(obj, dict):
+                    entries.append(obj)
+        if len(entries) >= 2:
+            return _score_from_entry(entries[0]), _score_from_entry(entries[1])
+        if len(entries) == 1:
+            return _score_from_entry(entries[0]), 0
+    return 0, 0
+
+
+def _resolve_vscom_result(req: dict[str, Any], user_team_id: int) -> tuple[str, int, int]:
+    """Return (game_res, user_goals, opp_goals) accounting for HOME/AWAY side."""
+    winner_side = str(req.get("winner_side") or "WINNER_NONE").strip().upper()
+    h_score, a_score = _parse_vscom_scores(req)
+    t_home, t_away = _parse_team_ids(req.get("team"))
+    user_is_away = bool(user_team_id > 0 and t_away == user_team_id and t_home != user_team_id)
+    user_goals, opp_goals = (a_score, h_score) if user_is_away else (h_score, a_score)
+    user_win = "WINNER_AWAY" if user_is_away else "WINNER_HOME"
+    opp_win = "WINNER_HOME" if user_is_away else "WINNER_AWAY"
+    if winner_side == user_win or (winner_side not in (user_win, opp_win) and user_goals > opp_goals):
+        return "WIN", user_goals, opp_goals
+    if winner_side == opp_win or (winner_side not in (user_win, opp_win) and user_goals < opp_goals):
+        return "LOSE", user_goals, opp_goals
+    return "DRAW", user_goals, opp_goals
+
+
+def _compute_vscom_outcome(
+    pid: int, st: dict[str, Any], req: dict[str, Any], user_team_id: int = 0
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """Compute updated VS COM stats, CPU difficulty ladder step, GP reward, and free Scout."""
     old_level = _normalize_cpu_level(req.get("cpu_level") or st["cpu_level"])
-    winner_side = str(req.get("winner_side") or "WINNER_NONE").strip().upper()
-    h_score, a_score = _parse_team_scores(req.get("team"))
-    if winner_side == "WINNER_HOME":
-        game_res = "WIN"
-    elif winner_side == "WINNER_AWAY":
-        game_res = "LOSE"
-    elif h_score > a_score:
-        game_res = "WIN"
-    elif h_score < a_score:
-        game_res = "LOSE"
-    else:
-        game_res = "DRAW"
-
+    game_res, user_goals, opp_goals = _resolve_vscom_result(req, user_team_id)
     streak = int(st["level_streak"])
     new_level = old_level
     if game_res == "WIN":
         streak = streak + 1 if streak > 0 else 1
         if streak >= 2:
-            new_level = _step_cpu_level(old_level, 1)
-            streak = 0
+            new_level, streak = _step_cpu_level(old_level, 1), 0
     elif game_res == "LOSE":
         streak = streak - 1 if streak < 0 else -1
         if streak <= -2:
-            new_level = _step_cpu_level(old_level, -1)
-            streak = 0
+            new_level, streak = _step_cpu_level(old_level, -1), 0
     else:
         streak = 0
 
@@ -135,16 +165,13 @@ def _compute_vscom_outcome(pid: int, st: dict[str, Any], req: dict[str, Any]) ->
     cont_win = (int(st["cont_win_num"]) + 1) if game_res == "WIN" else 0
     today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
     is_first_win = game_res == "WIN" and str(st["first_win_day"]) != today
-
     base_gp = 1200 if game_res == "WIN" else (700 if game_res == "DRAW" else 450)
-    rank_rate = _CPU_TIER_PROFILE[old_level][3]
-    team_rate = 110
+    rank_rate, team_rate = _CPU_TIER_PROFILE[old_level][3], 110
     gp_bonus_list = [
         {"bonus_kind": "TEAM_LEVEL", "bonus_rate": team_rate},
         {"bonus_kind": "GAME_RANK", "bonus_rate": rank_rate},
     ]
     gain_gp = int(round(base_gp * (team_rate / 100.0) * (rank_rate / 100.0))) + (3000 if is_first_win else 0)
-
     rng = random.Random(int(time.time() * 1000) ^ (pid << 4) ^ match_num)
     scout_skill = rng.choice(_SCOUT_REWARD_SKILLS)
     scout_grade = 4 if (game_res == "WIN" and old_level in ("VERYHARD", "HARDEST", "LEGEND")) else (
@@ -153,8 +180,7 @@ def _compute_vscom_outcome(pid: int, st: dict[str, Any], req: dict[str, Any]) ->
     scout_id = 6000 + (_SCOUT_REWARD_SKILLS.index(scout_skill) * 10) + scout_grade
     scout_row = {
         "agent_id": scout_id, "agent_type": "SCOUT", "skill": scout_skill, "grade": scout_grade,
-        "team_id": 0, "nation_id": 0, "count": 1, "target_level": 1,
-        "name": "", "sell_gp": scout_grade * 100, "bgm_id": 0,
+        "team_id": 0, "nation_id": 0, "count": 1, "target_level": 1, "name": "", "sell_gp": scout_grade * 100, "bgm_id": 0,
     }
     stats_next = {
         "cpu_level": new_level, "match_num": match_num,
@@ -162,13 +188,12 @@ def _compute_vscom_outcome(pid: int, st: dict[str, Any], req: dict[str, Any]) ->
         "draw_num": int(st["draw_num"]) + (1 if game_res == "DRAW" else 0),
         "lose_num": int(st["lose_num"]) + (1 if game_res == "LOSE" else 0),
         "cont_win_num": cont_win, "cont_win_max": max(int(st["cont_win_max"]), cont_win),
-        "goal": int(st["goal"]) + max(0, h_score), "lost_goal": int(st["lost_goal"]) + max(0, a_score),
+        "goal": int(st["goal"]) + max(0, user_goals), "lost_goal": int(st["lost_goal"]) + max(0, opp_goals),
         "level_streak": streak, "first_win_day": today if is_first_win else str(st["first_win_day"]),
     }
     bonus = {
         "gain_gp": gain_gp, "base_gp": base_gp, "gp_bonus_list": gp_bonus_list,
-        "game_res": game_res, "match_num": match_num,
-        "old_cpu_level": old_level, "new_cpu_level": new_level,
+        "game_res": game_res, "match_num": match_num, "old_cpu_level": old_level, "new_cpu_level": new_level,
         "is_first_win": "YES" if is_first_win else "NO",
         "is_cpu_match_ss_trophy": "YES" if (game_res == "WIN" and old_level in ("HARDEST", "LEGEND") and cont_win >= 6) else "NO",
         "scout": scout_row,
@@ -238,7 +263,7 @@ class MyClubVscomMixin:
         # pid == 0xFFFFFFFF (uint32 -> -1 signed) triggers authentic Team.bin COM club loader via base_team_id!
         cpu_pid = 0xFFFFFFFF
         return {
-            "side": "HOME",
+            "side": "AWAY",
             "cpu_level": cpu_level,
             "team_name": team_name[:32],
             "team_name_short": short_name,
@@ -254,9 +279,9 @@ class MyClubVscomMixin:
     def record_myclub_vscom_result(self, pid: int, req: dict[str, Any]) -> dict[str, Any]:
         """Atomically persist VS COM match result, CPU difficulty ladder, GP reward & free Scout."""
         pid = int(pid)
-        self.ensure_myclub_profile(pid)
+        prof = self.ensure_myclub_profile(pid)
         st = self.ensure_myclub_vscom_state(pid)
-        nxt, bonus = _compute_vscom_outcome(pid, st, req)
+        nxt, bonus = _compute_vscom_outcome(pid, st, req, user_team_id=int(prof.get("base_team_id") or 0))
         scout = bonus["scout"]
         gain_gp = int(bonus["gain_gp"])
         now = int(time.time())

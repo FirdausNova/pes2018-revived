@@ -9,7 +9,7 @@ from ..msgpack_codec import packb
 from ..myclub_store.constants import DEFAULT_COACH_ADAPTABILITY_RATE
 from ..myclub_store.recruit_serializers import pack_owned_agent
 from ..myclub_store.serializers import _default_player_concept
-from ..myclub_store.vscom import _parse_team_scores
+from ..myclub_store.vscom import _parse_team_ids, _parse_vscom_scores
 from .myclub import _pack_pes_pname
 from .session import ClientSession
 
@@ -127,17 +127,19 @@ class MyClubVscomHandlersMixin:
         is_interrupt = str(req.get("is_interrupt") or "NO").upper() == "YES"
         past_pid = int(req.get("past_game_played_pid") or 0)
         winner_side = str(req.get("winner_side") or "WINNER_NONE").strip().upper()
-        h_score, a_score = _parse_team_scores(req.get("team"))
+        h_score, a_score = _parse_vscom_scores(req)
+        t_home, t_away = _parse_team_ids(req.get("team"))
         played_info = req.get("gameplayer_played_info_list") or []
         played_count = len(played_info) if isinstance(played_info, (list, tuple)) else 0
         vscom_active = bool(session.extra.get("vscom_match_active"))
         cont_win = p.cont_win_num if p else 0
         log.info(
-            "CMD_SET_MYCLUB_VSCOM_GAMERESULT pid=%d reason=%s winner=%s interrupt=%s past_pid=%d score=%d-%d played=%d active=%s",
-            pid, reason, winner_side, is_interrupt, past_pid, h_score, a_score, played_count, vscom_active,
+            "CMD_SET_MYCLUB_VSCOM_GAMERESULT pid=%d reason=%s winner=%s interrupt=%s past_pid=%d teams=%d/%d score=%d-%d played=%d active=%s",
+            pid, reason, winner_side, is_interrupt, past_pid, t_home, t_away, h_score, a_score, played_count, vscom_active,
         )
-        # PES2018.exe sub_140E63590 also sends CMD_SET_MYCLUB_VSCOM_GAMERESULT on login
-        # with default 2-entry 0-0 team & WINNER_NONE to clear pending disconnects.
+        # PES2018.exe sub_140E63590 sends CMD_SET_MYCLUB_VSCOM_GAMERESULT on login with
+        # winner=WINNER_NONE, score=0-0, played=0, past_pid=0; completed matches send
+        # past_pid=<user_pid> & played>=11 (interrupt=YES only on mid-match disconnect flush).
         has_real_match = (
             winner_side in ("WINNER_HOME", "WINNER_AWAY")
             or h_score > 0
@@ -145,7 +147,7 @@ class MyClubVscomHandlersMixin:
             or played_count > 0
             or vscom_active
         )
-        if not is_interrupt and past_pid == 0 and has_real_match:
+        if not is_interrupt and has_real_match:
             session.extra["vscom_match_active"] = False
             res = self.db.record_myclub_vscom_result(pid, req)
             cont_win = int(res.get("cont_win_num") or 0)
