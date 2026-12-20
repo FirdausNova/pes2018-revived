@@ -369,3 +369,23 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
   - **`CMD_GET_MYCLUB_COMMENTARY_INFO`** (dec `sub_141993440`, `OnResponse` `sub_140E9FCC0`): req `match_category`, `team_spirit`, `team_power_level`; resp `team_spirit_prematch`, `team_power_level_prematch`, `total_match_num`, `cont_win_num`, `cont_win_max`, `coach_match_num`, `is_coach_norma_clear`, `coach_extended`, `gameplayer_extended_list`, `is_compe_winner`, `division_num` (13 uints), `division_stats` (`list[packb({division, win_num, lose_num, draw_num, promotion, demotion})]`), `get_player_result` (`list[packb({num, gameplayer_id})]`).
   - **Squad Gameplan Byte Size (`sub_140E7F490` -> `sub_140DE7D20` -> `sub_140DE7C60`)**: `gameplan_data_size` in both `CMD_GET_MYCLUB_SQUADLIST` and `CMD_GET_MYCLUB_SQUAD_GAMEPLAN` MUST be the **raw decoded byte length (`528`)**, NOT the Base64 string length (`704`). Returning `704` triggers `a2 != 528` rejection in `sub_140DE7C60`, causing PES 2018 to discard custom player positions and fall back to default `Coach.bin` slots.
   - **`CMD_SET_MYCLUB_VSCOM_GAMERESULT` Login Flush (`sub_140E63590` @ `0x140E63629`, live-verified)**: on login cleanup calls, client sends `past_game_played_pid = 0`, `is_interrupt = "NO"`, `winner_side = "WINNER_NONE"`, `score = 0-0`, and empty `gameplayer_played_info_list`; on real completed matches, client sends `past_game_played_pid = <user_pid>` and `len(gameplayer_played_info_list) >= 11` (and sets `is_interrupt = "YES"` only when flushing an interrupted match). Server ignores calls with `is_interrupt == "YES"` or no active/real match signals.
+
+### Phase 4b: Post-Match EXP, Stamina, Contract & Manager Norma (`PES2018.exe` IDA Pro Verified)
+- **`CMD_GET_MYCLUB_GAMEPLAYER_EXPERIENCE`** (dec `sub_1419D9540`, strings `0x14257FC38..0x14257FD98`): resp `exp_list` (`list[packb({gameplayer_id, exp_match, exp_info_prematch: pack_level_info, exp_info_postmatch: pack_level_info})]`), `exp_list_num`.
+- **`CMD_GET_MYCLUB_COACH_CONTRACT_NORMA`** (enc `sub_1419A6050`, dec `sub_1419A6590`, strings `0x142576868..0x1425768D8`): req `coach_unique_id`; resp `current_point_division`, `current_point_sim`, `current_point_vscom`, `norma_point_division`, `norma_point_sim`, `norma_point_vscom`, `is_contract_end` (`YES`/`NO`).
+- **Player Contract & Stamina**: `contract_term` is in match minutes (`90 = 1 match`, verified at `sub_140DFF600 @ 0x140DFF654` & `sub_140BE4210 @ 0x140BE42C9`); `tiredness` is `uint32` (`sub_1418D9710 @ 0x1418DA0BE`, `0` = full stamina bar). See [docs/MYCLUB_RULES.md](MYCLUB_RULES.md) for all progression formulas & idempotency rules.
+
+### myClub First-Time Onboarding, Intro Movie & Tutorial (`PES2018.exe` IDA Pro Verified Blueprint)
+- **7-State `progress_status` Enum** (`sub_1402BD580`, `qword_142FE3818..0x142FE3848`, strings `0x142548038..0x142548110`):
+  1. `0`: `PROGRESS_CREATE_TEAM` (`0x142548110`) — triggers the **myClub Intro Movie**, team base/name creation, starter manager selection, and starter loan player pick.
+  2. `1`: `PROGRESS_MEMBER_CHANGE` (`0x1425480F8`) — Tutorial Step 1: Squad Management / swapping a player.
+  3. `2`: `PROGRESS_CONTRACT_SPECIAL_AGENT` (`0x1425480C8`) — Tutorial Step 2: Free Tutorial Special Agent (`CMD_GET_MYCLUB_MARKET_AGENTLIST` request includes `is_tutorial = "YES"`, string `0x142550580`).
+  4. `3`: `PROGRESS_SCOUT_SETTING` (`0x1425480A0`) — Tutorial Step 3: Signing via Scout.
+  5. `4`: `PROGRESS_ACHIEVEMENT_LIST` (`0x142548080`) — Tutorial Step 4: Checking myClub Records / Achievements.
+  6. `5`: `PROGRESS_INFO_MYCLUB` (`0x142548068`) — Tutorial Step 5: Final tutorial summary info.
+  7. `6`: `PROGRESS_CONTINUE_MYCLUB` (`0x142548038`) — Tutorial completed; normal myClub Main Menu.
+- **4 Onboarding / Tutorial Commands**:
+  - **`CMD_GET_MYCLUB_DEFAULT_COACHLIST`** (`0x14259FBE0`, strings `0x14259F8F0..0x14259FBA8`): resp `default_coach_list` (`list[packb]` identical to `pack_market_coach`), `default_coach_list_num`.
+  - **`CMD_CREATE_MYCLUB_TEAM`** (`0x14259EBF8`, strings `0x14259ED10..0x14259EE50`): req `team_name`, `team_name_short`, `base_team_id`, `coach_id`, `rental_gameplayer_id`, `is_check_team_name`, `is_check_team_name_short`, `is_coach_texture_use`, `team_name_commentary_id`, `home_town` (`packb({nation_id, label, name})`); resp `{}`.
+  - **`CMD_SEND_MYCLUB_PROGRESS_STATUS`** (`0x1425A45C8`, strings `0x1425A46B8..0x1425A4728`): req `status` (current `PROGRESS_*`); resp `next_status` (next `PROGRESS_*` state).
+  - **`CMD_RESET_MYCLUB_TEAM`** (`0x14256AD18`, strings `0x14256AD14..0x14256AE40`): req `pid`; resp `{}` (resets `progress_status` back to `PROGRESS_CREATE_TEAM` to replay the intro movie and tutorial).
