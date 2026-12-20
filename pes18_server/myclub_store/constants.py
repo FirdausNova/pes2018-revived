@@ -80,8 +80,16 @@ STARTER_COACH_IDS: tuple[int, ...] = (2, 30, 52)
 
 PLAYER_LEVEL_MAX = 50
 
-# Cumulative XP curve for levels 1..50 (used by SERVER_ENV & GAMEPLAYERLIST)
+# Cumulative XP curve for levels 1..50 (server-side total XP thresholds)
 DEFAULT_LEVEL_NEED_EXP: tuple[int, ...] = tuple(
     0 if lvl == 1 else int(120 * (lvl - 1) * (lvl - 1))
+    for lvl in range(1, PLAYER_LEVEL_MAX + 1)
+)
+
+# Per-level step XP sent in wire `player_level_need_exp` (index i = XP needed for Lv.(i+1) -> Lv.(i+2))
+# Verified live in PES2018.exe Experience Points screen: client deducts step[lvl-1] per level-up.
+# Telescoping sum: sum(120 * (2*k - 1) for k=1..L-1) == 120 * (L-1)^2 == DEFAULT_LEVEL_NEED_EXP[L-1].
+DEFAULT_LEVEL_STEP_EXP: tuple[int, ...] = tuple(
+    int(120 * (2 * lvl - 1))
     for lvl in range(1, PLAYER_LEVEL_MAX + 1)
 )

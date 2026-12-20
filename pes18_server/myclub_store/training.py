@@ -173,9 +173,13 @@ class MyClubTrainingMixin:
                 return None
             exp_added = sum(int(t["base_exp"]) for t in trainers)
             pre_lvl, lvl_lim, pre_exp = int(p_row["level"]), int(p_row["level_limit"]), int(p_row["exp_total"])
-            _, pre_to_next = _compute_level_from_exp(pre_exp, lvl_lim)
-            post_exp = pre_exp + exp_added
-            post_lvl, post_to_next = _compute_level_from_exp(post_exp, lvl_lim)
+            cap = max(1, min(lvl_lim, len(DEFAULT_LEVEL_NEED_EXP)))
+            cap_exp = DEFAULT_LEVEL_NEED_EXP[cap - 1]
+            pre_lvl, pre_exp = min(pre_lvl, cap), min(pre_exp, cap_exp)
+            _, pre_to_next = _compute_level_from_exp(pre_exp, cap)
+            post_exp = min(cap_exp, pre_exp + exp_added)
+            exp_added = max(0, post_exp - pre_exp)
+            post_lvl, post_to_next = _compute_level_from_exp(post_exp, cap)
             self._conn.execute(
                 "UPDATE myclub_players SET level = ?, exp_total = ? WHERE pid = ? AND gameplayer_id = ?",
                 (post_lvl, post_exp, pid, gp_id),

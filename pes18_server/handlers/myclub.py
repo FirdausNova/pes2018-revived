@@ -6,7 +6,7 @@ import logging
 from typing import Any
 
 from ..msgpack_codec import packb
-from ..myclub_store import DEFAULT_LEVEL_NEED_EXP, PLAYER_LEVEL_MAX
+from ..myclub_store import DEFAULT_LEVEL_STEP_EXP, PLAYER_LEVEL_MAX
 from ..myclub_store.serializers import (
     pack_myclub_coach,
     pack_myclub_player,
@@ -59,7 +59,7 @@ class MyClubHandlersMixin:
         # player_level_max (uint), player_level_need_exp/license_out_* (list[uint])
         return {
             "player_level_max": PLAYER_LEVEL_MAX,
-            "player_level_need_exp": list(DEFAULT_LEVEL_NEED_EXP),
+            "player_level_need_exp": list(DEFAULT_LEVEL_STEP_EXP),
             "license_out_player_list": [],
             "license_out_coach_list": [],
         }

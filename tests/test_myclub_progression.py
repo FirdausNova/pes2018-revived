@@ -11,7 +11,7 @@ from pes18_server.config import RESULT_OK, ServerConfig
 from pes18_server.database import Database
 from pes18_server.handlers import ClientSession, CommandDispatcher
 from pes18_server.msgpack_codec import packb, unpackb
-from pes18_server.myclub_store import MYCLUB_SCHEMA_VERSION
+from pes18_server.myclub_store import DEFAULT_LEVEL_NEED_EXP, DEFAULT_LEVEL_STEP_EXP, MYCLUB_SCHEMA_VERSION
 
 
 def _score_blob(s1: int, s2: int = 0) -> bytes:
@@ -243,6 +243,39 @@ class MyClubProgressionPhase4bTest(unittest.TestCase):
         )
         norma2 = self._call("CMD_GET_MYCLUB_COACH_CONTRACT_NORMA", {"coach_unique_id": coach_uid})
         self.assertEqual(norma2["is_contract_end"], "YES")
+
+    def test_max_level_30_clamped_zero_exp_and_step_table_matches_client(self) -> None:
+        """Lv.30/30 players must receive exp_match=0 (never Lv.31/30) and step table matches cumulative."""
+        # Verify telescoping identity: sum(step[0..L-2]) == DEFAULT_LEVEL_NEED_EXP[L-1]
+        for lvl in range(1, len(DEFAULT_LEVEL_NEED_EXP) + 1):
+            self.assertEqual(sum(DEFAULT_LEVEL_STEP_EXP[: lvl - 1]), DEFAULT_LEVEL_NEED_EXP[lvl - 1])
+        env = self._call("CMD_GET_MYCLUB_SERVER_ENV")
+        self.assertEqual(env["player_level_need_exp"][:3], [120, 360, 600])
+
+        squad = self.db.list_myclub_squads(self.pid)[0]
+        starters = [int(x) for x in squad["member_ids"][:11]]
+        maxed_id = starters[10]
+        with self.db._conn:
+            self.db._conn.execute(
+                "UPDATE myclub_players SET level = 30, level_limit = 30, exp_total = ? WHERE pid = ? AND gameplayer_id = ?",
+                (DEFAULT_LEVEL_NEED_EXP[29], self.pid, maxed_id),
+            )
+        opp = self._call("CMD_GET_MYCLUB_VSCOM_OPPONENT", {"is_coach_mode": "NO", "is_team_power_lv": "NO"})
+        self._call(
+            "CMD_SET_MYCLUB_VSCOM_GAMERESULT",
+            self._build_match_req(int(opp["base_team_id"]), starters, home_g=3, away_g=0, goal_ids=[maxed_id] * 3),
+        )
+        exp_by_id = {
+            unpackb(e)["gameplayer_id"]: unpackb(e)
+            for e in self._call("CMD_GET_MYCLUB_GAMEPLAYER_EXPERIENCE")["exp_list"]
+        }
+        m_exp = exp_by_id[maxed_id]
+        self.assertEqual(m_exp["exp_match"], 0)
+        post = unpackb(m_exp["exp_info_postmatch"])
+        self.assertEqual(post["level"], 30)
+        self.assertEqual(post["level_limit"], 30)
+        self.assertEqual(post["exp_total"], DEFAULT_LEVEL_NEED_EXP[29])
+        self.assertEqual(post["exp_to_next_level"], 0)
 
 
 if __name__ == "__main__":

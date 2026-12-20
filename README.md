@@ -6,7 +6,7 @@ Private server emulator for **Pro Evolution Soccer 2018 (PC x64, Patch 1.05.00, 
 
 ## Status
 
-**Online Mode Progress: `80.6%` overall weighted (`5 / 8` modes `100%` Live)** — `████████░░` · `5 Live` · `2 Partial` · `1 Planned`
+**Online Mode Progress: `81.2%` overall weighted (`5 / 8` modes `100%` Live)** — `████████░░` · `5 Live` · `2 Partial` · `1 Planned`
 
 | Mode | Progress | Status | Scope / Notes |
 |---|---:|---|---|
@@ -16,7 +16,7 @@ Private server emulator for **Pro Evolution Soccer 2018 (PC x64, Patch 1.05.00, 
 | Online Competition (Qualifier & Playoff) | `100%` | Live | 28 `COMPLG` cmds, Top-16 knockout playoff brackets, Custom Cup & PNG Banner/Logo Editor |
 | PES LEAGUE (1v1) | `100%` | Live | 16 `PESLEAGUE` cmds, dynamic banners, Balanced Stats 1v1, persistent rankings |
 | Online Co-op | `55%` | Partial (`OPEN-06`) | Menu, Clans, rooms, Casual/VS COM matching & `Lltcp ch=0/1/5`; blocked at `ch=14/15` kickoff |
-| myClub | `80%` | Partial (Phases 1–4a Live) | Menu, 22-player starter roster, Team Spirit, GP/Coins ledger, Inbox, renewals, release, Lock/Unlock, EXP trainers, squad CRUD & 528B gameplan save, Top/Special Agents & Ball-Spin Roulette, Scouts/Simulator, Managers, Loans, Auction House, SmokePatch/DP4 CPK scanner, `/admin` visual Agent Editor & VS COM matches (`VSCOM_OPPONENT`, `GAME_BONUS`, `COMMENTARY_INFO`); Phase 4b–4e queued |
+| myClub | `85%` | Partial (Phases 1–4b Live) | Menu, 22-player starter roster, Team Spirit, GP/Coins ledger, Inbox, renewals, release, Lock/Unlock, EXP trainers, squad CRUD & 528B gameplan save, Top/Special Agents & Ball-Spin Roulette, Scouts/Simulator, Managers, Loans, Auction House, SmokePatch/DP4 CPK scanner, `/admin` visual Agent Editor, VS COM matches & atomic post-match progression (GP, EXP/level-up, stamina, `-90`m contracts, Manager Norma, Team Spirit); Onboarding/Intro Movie & Phase 4c–4e queued |
 | Team Play Lobby (11v11) | `10%` | Planned | Lobby entry (`Team Play 1` `MULTI`) listed; 22-slot room & `Lltcp` relay match sync pending |
 
 See [docs/MILESTONES.md](docs/MILESTONES.md) for per-mode details and the reverse-engineering roadmap, and [docs/ISSUES.md](docs/ISSUES.md) for open/resolved issues.

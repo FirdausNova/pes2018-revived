@@ -44,10 +44,10 @@ This document defines the server-authoritative economy, post-match progression, 
 
 ## 3. Player EXP & Level-Up Curve
 
-### Binary-Verified (`PES2018.exe` IDA Pro Hex-Rays)
-- `CMD_GET_MYCLUB_SERVER_ENV` (`sub_141945E1E`): serves `player_level_max = 50` and the 50-entry cumulative `player_level_need_exp` table (`DEFAULT_LEVEL_NEED_EXP`).
+### Binary-Verified (`PES2018.exe` IDA Pro Hex-Rays & Live Experience Screen)
+- `CMD_GET_MYCLUB_SERVER_ENV` (`sub_141945E1E`) & `CMD_GET_MYCLUB_GAMEPLAYERLIST`: serve `player_level_max = 50` and `player_level_need_exp`, where **`player_level_need_exp[lvl - 1]` is the per-level step XP needed for `Lv. lvl -> Lv. (lvl + 1)`** (`DEFAULT_LEVEL_STEP_EXP = 120 * (2*lvl - 1)`, whose telescoping sum equals `DEFAULT_LEVEL_NEED_EXP[L-1] = 120 * (L-1)^2`).
 - `CMD_SET_MYCLUB_VSCOM_GAMERESULT` (`sub_1418CC8D0` @ `0x14254BE40..0x14254BF90`): client sends `gameplayer_played_info_list` (`list[packb({gameplayer_id, play_time, position})]`), `goal_player_list` (`list[uint]`), and `assist_player_list` (`list[uint]`).
-- `CMD_GET_MYCLUB_GAMEPLAYER_EXPERIENCE` (`sub_1419D9540` @ `0x14257FC38..0x14257FD98`): returns `exp_list` of `packb({gameplayer_id, exp_match, exp_info_prematch, exp_info_postmatch})` and `exp_list_num`. Each `exp_info_*` struct matches `pack_level_info(level, level_limit, exp_total, exp_to_next_level)`.
+- `CMD_GET_MYCLUB_GAMEPLAYER_EXPERIENCE` (`sub_1419D9540` @ `0x14257FC38..0x14257FD98`): returns `exp_list` of `packb({gameplayer_id, exp_match, exp_info_prematch, exp_info_postmatch})` and `exp_list_num`. If a player is already at `level >= level_limit` (e.g. `Lv. 30 / 30`), **`exp_match` MUST be `0`** — sending `exp_match > 0` with `exp_to_next_level == 0` causes `PES2018.exe` to animate an overflow past the cap (`Lv. 31 / 30`).
 
 ### Server Design Choice (Assumption)
 - **Eligible players**: Owned players present in `gameplayer_played_info_list` with `play_time > 0` (fallback: first 11 members of the user's active main squad if the request omits `gameplayer_played_info_list`).

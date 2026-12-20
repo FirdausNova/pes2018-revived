@@ -12,6 +12,7 @@ from .constants import (
     CONTRACT_MINUTES_PER_MATCH,
     DEFAULT_COACH_ADAPTABILITY_RATE,
     DEFAULT_COACH_CONTRACT_TERM,
+    DEFAULT_LEVEL_NEED_EXP,
 )
 from .training import _compute_level_from_exp
 
@@ -112,9 +113,17 @@ class MyClubProgressionMixin:
                 scaled = max(45, int(round(base_exp * (mins / 90.0))))
                 exp_gain = int(round((scaled + g_cnt * 60 + a_cnt * 40) * (rank_rate / 100.0)))
                 pre_lvl, lvl_lim, pre_exp = int(r["level"]), int(r["level_limit"]), int(r["exp_total"])
-                _, pre_to_next = _compute_level_from_exp(pre_exp, lvl_lim)
-                post_exp = pre_exp + exp_gain
-                post_lvl, post_to_next = _compute_level_from_exp(post_exp, lvl_lim)
+                cap = max(1, min(lvl_lim, len(DEFAULT_LEVEL_NEED_EXP)))
+                cap_exp = DEFAULT_LEVEL_NEED_EXP[cap - 1]
+                pre_lvl = min(pre_lvl, cap)
+                pre_exp = min(pre_exp, cap_exp)
+                _, pre_to_next = _compute_level_from_exp(pre_exp, cap)
+                if pre_lvl >= cap or pre_exp >= cap_exp:
+                    exp_gain, post_exp, post_lvl, post_to_next = 0, cap_exp, cap, 0
+                else:
+                    post_exp = min(cap_exp, pre_exp + exp_gain)
+                    exp_gain = post_exp - pre_exp
+                    post_lvl, post_to_next = _compute_level_from_exp(post_exp, cap)
                 new_contract = max(0, int(r["contract_term"]) - CONTRACT_MINUTES_PER_MATCH)
                 drain = max(5, int(round(20 * (mins / 90.0))))
                 new_tired = min(100, int(r["tiredness"]) + drain)
