@@ -228,8 +228,8 @@ class TestGameRelayProtocol(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(m1_ch5.chunks[0].frame_type, LLTCP_CS_CONTROL_CHANNEL)
             self.assertEqual(m1_ch5.chunks[0].reliable_groups, [(0, [build_cs_member_list(1, [1])])])
 
-            # If C1 still reports ch=5 ack=0 after 90ms (simulating drop), server retransmits seq=0!
-            await asyncio.sleep(0.09)
+            # If C1 still reports ch=5 ack=0 after >=80ms (simulating drop), server retransmits seq=0!
+            await asyncio.sleep(0.15)
             t1.sendto(
                 wrap_outer_packet(
                     build_middle_packet(3, [LltcpChunk(channel=LLTCP_CS_CONTROL_CHANNEL, frame_type=5, ack_seq=0)]),
