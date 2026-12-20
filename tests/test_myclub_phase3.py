@@ -48,9 +48,9 @@ class MyClubPhase3Test(unittest.TestCase):
         self.assertEqual(resp["result"], RESULT_OK)
         return resp
 
-    def test_schema_v6_and_starter_agents_seeded(self) -> None:
+    def test_schema_v7_and_starter_agents_seeded(self) -> None:
         self.assertEqual(self.db.get_myclub_schema_version(), MYCLUB_SCHEMA_VERSION)
-        self.assertEqual(MYCLUB_SCHEMA_VERSION, 6)
+        self.assertEqual(MYCLUB_SCHEMA_VERSION, 7)
         resp = self._call("CMD_GET_MYCLUB_AGENTLIST")
         self.assertGreaterEqual(resp["agent_list_num"], 6)
         items = [unpackb(b) for b in resp["agent_list"]]

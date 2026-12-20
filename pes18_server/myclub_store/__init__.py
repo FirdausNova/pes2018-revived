@@ -37,6 +37,7 @@ from .economy import MyClubEconomyMixin, deterministic_starter_selection
 from .schema import MyClubSchemaMixin
 from .squad import MyClubSquadMixin
 from .training import MyClubTrainingMixin
+from .vscom import MyClubVscomMixin
 
 __all__ = [
     "CONTRACT_MINUTES_PER_MATCH",
@@ -78,5 +79,6 @@ class MyClubStoreMixin(
     MyClubCustomAgentsMixin,
     MyClubAuctionsMixin,
     MyClubAuctionListsMixin,
+    MyClubVscomMixin,
 ):
     """Combined myClub persistence mixin composed into Database."""

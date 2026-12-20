@@ -48,7 +48,6 @@ class MyClubHandlersMixin:
             "CMD_GET_MYCLUB_SERVER_ENV": self._cmd_get_myclub_server_env,
             "CMD_REQWATCH_MYCLUB_AUCTION_REFUNDED_GP": self._cmd_reqwatch_myclub_auction_refunded_gp,
             "CMD_GET_MYCLUB_SPECIAL_COACH_DATA_LIST": self._cmd_get_myclub_special_coach_data_list,
-            "CMD_SET_MYCLUB_VSCOM_GAMERESULT": self._cmd_set_myclub_vscom_gameresult,
             "CMD_GET_MYCLUB_USER_INFO": self._cmd_get_myclub_user_info,
             "CMD_GET_MYCLUB_GAMEPLAYERLIST": self._cmd_get_myclub_gameplayerlist,
             "CMD_GET_MYCLUB_COACHLIST": self._cmd_get_myclub_coachlist,
@@ -76,35 +75,6 @@ class MyClubHandlersMixin:
     ) -> dict[str, Any]:
         # Verified in PES2018.exe sub_1419A079B: special_coach_list (array of packb)
         return {"special_coach_list": []}
-
-    def _cmd_set_myclub_vscom_gameresult(
-        self, session: ClientSession, req: dict[str, Any]
-    ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_1418CE970..0x1418CFD44
-        p = self._resolve_session_player(session, req)
-        pid = p.pid if p else int(req.get("pid") or 0)
-        name = p.name if p else ""
-        rating = p.rating if p else 400
-        reason = str(req.get("gameend_reason") or "NORMAL_END")
-        return {
-            "player_data": packb(
-                {
-                    "pid": pid,
-                    "pes_pname": _pack_pes_pname(name, pid),
-                    "rating_type": "RATING",
-                    "rating": rating,
-                    "oldrating": rating,
-                    "rating_boost_type": "NONE",
-                    "rating_boost_rate": 100,
-                    "rating_compe": rating,
-                    "team_id": 0,
-                    "side": "HOME",
-                    "contWin_num": p.cont_win_num if p else 0,
-                    "is_first": "NO",
-                }
-            ),
-            "gameend_reason": reason,
-        }
 
     def _cmd_get_myclub_user_info(
         self, session: ClientSession, req: dict[str, Any]
