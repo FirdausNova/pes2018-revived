@@ -9,6 +9,7 @@ from ..msgpack_codec import packb
 from ..myclub_store.constants import DEFAULT_COACH_ADAPTABILITY_RATE
 from ..myclub_store.recruit_serializers import pack_owned_agent
 from ..myclub_store.serializers import _default_player_concept
+from ..myclub_store.vscom import _parse_team_scores
 from .myclub import _pack_pes_pname
 from .session import ClientSession
 
@@ -25,6 +26,7 @@ class MyClubVscomHandlersMixin:
             "CMD_SET_MYCLUB_VSCOM_GAMERESULT": self._cmd_set_myclub_vscom_gameresult,
             "CMD_GET_MYCLUB_GAME_BONUS": self._cmd_get_myclub_game_bonus,
             "CMD_GET_MYCLUB_SQUAD_BONUS_TARGET_PLAYERLIST": self._cmd_get_myclub_squad_bonus_target_playerlist,
+            "CMD_GET_MYCLUB_COMMENTARY_INFO": self._cmd_get_myclub_commentary_info,
         }
 
     def _cmd_get_myclub_com_match_info(
@@ -84,6 +86,7 @@ class MyClubVscomHandlersMixin:
         coach_id = int(opp["coach_id"])
         cpu_pid = int(opp["cpu_pid"])
         team_name = str(opp["team_name"])
+        session.extra["vscom_match_active"] = True
         return {
             "side": str(opp["side"]),
             "cpu_level": str(opp["cpu_level"]),
@@ -122,10 +125,28 @@ class MyClubVscomHandlersMixin:
         rating = p.rating if p else 400
         reason = str(req.get("gameend_reason") or "NORMAL_END")
         is_interrupt = str(req.get("is_interrupt") or "NO").upper() == "YES"
+        past_pid = int(req.get("past_game_played_pid") or 0)
+        winner_side = str(req.get("winner_side") or "WINNER_NONE").strip().upper()
+        h_score, a_score = _parse_team_scores(req.get("team"))
+        played_info = req.get("gameplayer_played_info_list") or []
+        played_count = len(played_info) if isinstance(played_info, (list, tuple)) else 0
+        vscom_active = bool(session.extra.get("vscom_match_active"))
         cont_win = p.cont_win_num if p else 0
-        # Client also calls CMD_SET_MYCLUB_VSCOM_GAMERESULT on login with empty team/winner_side
-        # to clear any interrupted match; only record real completed matches.
-        if not is_interrupt and (req.get("team") or req.get("winner_side")):
+        log.info(
+            "CMD_SET_MYCLUB_VSCOM_GAMERESULT pid=%d reason=%s winner=%s interrupt=%s past_pid=%d score=%d-%d played=%d active=%s",
+            pid, reason, winner_side, is_interrupt, past_pid, h_score, a_score, played_count, vscom_active,
+        )
+        # PES2018.exe sub_140E63590 also sends CMD_SET_MYCLUB_VSCOM_GAMERESULT on login
+        # with default 2-entry 0-0 team & WINNER_NONE to clear pending disconnects.
+        has_real_match = (
+            winner_side in ("WINNER_HOME", "WINNER_AWAY")
+            or h_score > 0
+            or a_score > 0
+            or played_count > 0
+            or vscom_active
+        )
+        if not is_interrupt and past_pid == 0 and has_real_match:
+            session.extra["vscom_match_active"] = False
             res = self.db.record_myclub_vscom_result(pid, req)
             cont_win = int(res.get("cont_win_num") or 0)
             log.info(
@@ -192,4 +213,27 @@ class MyClubVscomHandlersMixin:
             "gameplayer_id_list": ids,
             "gameplayer_id_list_num": len(ids),
             "need_player_num": need_num,
+        }
+
+    def _cmd_get_myclub_commentary_info(
+        self, session: ClientSession, req: dict[str, Any]
+    ) -> dict[str, Any]:
+        # Verified in PES2018.exe dec sub_141993440 / OnResponse sub_140E9FCC0
+        p = self._resolve_session_player(session, req)
+        pid = p.pid if p else int(req.get("pid") or 0)
+        st = self.db.ensure_myclub_vscom_state(pid)
+        return {
+            "team_spirit_prematch": int(req.get("team_spirit") or 70),
+            "team_power_level_prematch": int(req.get("team_power_level") or 1),
+            "total_match_num": int(st["match_num"]),
+            "cont_win_num": int(st["cont_win_num"]),
+            "cont_win_max": int(st["cont_win_max"]),
+            "coach_match_num": int(st["match_num"]),
+            "is_coach_norma_clear": "NO",
+            "coach_extended": "NO",
+            "gameplayer_extended_list": [],
+            "is_compe_winner": "NO",
+            "division_num": [0] * 13,
+            "division_stats": [],
+            "get_player_result": [],
         }

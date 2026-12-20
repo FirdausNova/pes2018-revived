@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..msgpack_codec import packb
-from ..myclub_store.serializers import pack_myclub_item
+from ..myclub_store.serializers import pack_myclub_item, raw_gameplan_byte_size
 from .session import ClientSession
 
 
@@ -92,7 +92,7 @@ class MyClubMenuHandlersMixin:
         pid = p.pid if p else int(req.get("pid") or 0)
         squad_id = int(req.get("squad_id") or 0)
         gp_data = self.db.get_myclub_squad_gameplan(pid, squad_id)
-        return {"gameplan_data_size": len(gp_data), "gameplan_data": gp_data}
+        return {"gameplan_data_size": raw_gameplan_byte_size(gp_data), "gameplan_data": gp_data}
 
     def _cmd_set_myclub_main_squad(
         self, session: ClientSession, req: dict[str, Any]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import os
 import tempfile
 import unittest
@@ -142,6 +143,92 @@ class MyClubVscomPhase4aTest(unittest.TestCase):
         self.assertEqual(st["cpu_level"], "HARD")
         self.assertEqual(st["match_num"], 2)
         self.assertEqual(st["goal"], 5)
+
+    def test_squad_gameplan_raw_byte_size_528_not_base64_704(self) -> None:
+        """PES2018.exe sub_140DE7C60 requires raw 528 bytes, NOT 704-char Base64 length."""
+        raw_gp = bytes(range(256)) * 2 + bytes(16)
+        self.assertEqual(len(raw_gp), 528)
+        b64_gp = base64.b64encode(raw_gp).decode("ascii")
+        self.assertEqual(len(b64_gp), 704)
+
+        squads0 = self._call("CMD_GET_MYCLUB_SQUADLIST")["squad_list"]
+        sq0 = unpackb(squads0[0])
+        sq_id = int(sq0["squad_id"])
+        self._call(
+            "CMD_SET_MYCLUB_SQUAD_GAMEPLAN",
+            {
+                "squad_id": sq_id,
+                "gameplan_data": b64_gp,
+                "gameplan_data_size": 528,
+            },
+        )
+        sq1 = unpackb(self._call("CMD_GET_MYCLUB_SQUADLIST")["squad_list"][0])
+        self.assertEqual(sq1["gameplan_data_size"], 528)
+        self.assertEqual(sq1["gameplan_data"], b64_gp)
+
+        gp_resp = self._call("CMD_GET_MYCLUB_SQUAD_GAMEPLAN", {"squad_id": sq_id})
+        self.assertEqual(gp_resp["gameplan_data_size"], 528)
+        self.assertEqual(gp_resp["gameplan_data"], b64_gp)
+
+    def test_login_flush_ignored_and_commentary_info_schema(self) -> None:
+        """Login cleanup CMD_SET_MYCLUB_VSCOM_GAMERESULT must not record ghost DRAW/GP."""
+        gp0 = self.db.ensure_myclub_profile(self.pid)["gp"]
+        empty_team = [packb({"score": 0}), packb({"score": 0})]
+        # 1. Login flush with default 0-0 team & WINNER_NONE (no active match, no played_info)
+        self._call(
+            "CMD_SET_MYCLUB_VSCOM_GAMERESULT",
+            {
+                "gameend_reason": "NORMAL_END",
+                "winner_side": "WINNER_NONE",
+                "team": empty_team,
+                "is_interrupt": "NO",
+                "past_game_played_pid": 0,
+            },
+        )
+        # 2. Past-match disconnect flush (past_game_played_pid != 0)
+        self._call(
+            "CMD_SET_MYCLUB_VSCOM_GAMERESULT",
+            {
+                "gameend_reason": "NORMAL_END",
+                "winner_side": "WINNER_AWAY",
+                "team": [packb({"score": 0}), packb({"score": 3})],
+                "is_interrupt": "NO",
+                "past_game_played_pid": 99999,
+            },
+        )
+        self.assertEqual(self.db.ensure_myclub_profile(self.pid)["gp"], gp0)
+        st = self.db.ensure_myclub_vscom_state(self.pid)
+        self.assertEqual(st["match_num"], 0)
+        self.assertEqual(st["draw_num"], 0)
+
+        # 3. Genuine 0-0 draw with played_info IS recorded
+        self._call(
+            "CMD_SET_MYCLUB_VSCOM_GAMERESULT",
+            {
+                "gameend_reason": "NORMAL_END",
+                "winner_side": "WINNER_NONE",
+                "team": empty_team,
+                "gameplayer_played_info_list": [packb({"gameplayer_id": 1001, "play_time": 90, "position": "CB"})],
+                "is_interrupt": "NO",
+                "past_game_played_pid": 0,
+            },
+        )
+        st_after = self.db.ensure_myclub_vscom_state(self.pid)
+        self.assertEqual(st_after["match_num"], 1)
+        self.assertEqual(st_after["draw_num"], 1)
+
+        # 4. CMD_GET_MYCLUB_COMMENTARY_INFO schema
+        comm = self._call(
+            "CMD_GET_MYCLUB_COMMENTARY_INFO",
+            {"match_category": 1, "team_spirit": 78, "team_power_level": 3},
+        )
+        self.assertEqual(comm["team_spirit_prematch"], 78)
+        self.assertEqual(comm["team_power_level_prematch"], 3)
+        self.assertEqual(comm["total_match_num"], 1)
+        self.assertEqual(len(comm["division_num"]), 13)
+        self.assertEqual(comm["is_coach_norma_clear"], "NO")
+        self.assertEqual(comm["division_stats"], [])
+        self.assertEqual(comm["get_player_result"], [])
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from typing import Any
 
 from ..msgpack_codec import packb
@@ -123,6 +124,23 @@ def pack_myclub_coach(row: dict[str, Any]) -> bytes:
     )
 
 
+def raw_gameplan_byte_size(gp_data: str) -> int:
+    """Return raw decoded byte length of a myClub squad Base64 gameplan blob.
+
+    Verified in PES2018.exe sub_140E7F490 -> sub_140DE7D20 -> sub_140DE7C60:
+    client strictly requires `gameplan_data_size == 528` (decoded bytes) for a
+    saved 704-char Base64 gameplan; sending Base64 char length (704) causes
+    the client to reject the blob and snap positions back to Coach.bin defaults.
+    """
+    text = (gp_data or "").strip()
+    if not text:
+        return 0
+    try:
+        return len(base64.b64decode(text, validate=True))
+    except Exception:
+        return len(text)
+
+
 def pack_myclub_squad(
     squad_row: dict[str, Any],
     player_by_id: dict[int, dict[str, Any]],
@@ -159,7 +177,7 @@ def pack_myclub_squad(
             "is_entry_compe": "NO",
             "coach_id_list": coach_ids,
             "coach_unique_id_list": coach_uids,
-            "gameplan_data_size": len(gp_data),
+            "gameplan_data_size": raw_gameplan_byte_size(gp_data),
             "gameplan_data": gp_data,
         }
     )
