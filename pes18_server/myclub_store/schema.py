@@ -67,6 +67,8 @@ class MyClubSchemaMixin:
                     self._migrate_myclub_v7(now)
                 if current < 8:
                     self._migrate_myclub_v8(now)
+                if current < 9:
+                    self._migrate_myclub_v9(now)
 
     def _migrate_myclub_v3(self, now: int) -> None:
         """v3: add coach adaptability_rate, multi-coach squad slots, items, staff & extras."""
@@ -179,5 +181,13 @@ class MyClubSchemaMixin:
             self._conn.execute("ALTER TABLE myclub_vscom_state ADD COLUMN last_exp_json TEXT NOT NULL DEFAULT ''")
         self._conn.execute(
             "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (8, ?)",
+            (now,),
+        )
+
+    def _migrate_myclub_v9(self, now: int) -> None:
+        """v9: seed Phase 4c VS COM Challenge Cup (COMPEV) catalog."""
+        self._seed_compev_catalog_in_tx(now)
+        self._conn.execute(
+            "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (9, ?)",
             (now,),
         )

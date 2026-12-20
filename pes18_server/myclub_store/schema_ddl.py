@@ -256,4 +256,33 @@ CREATE TABLE IF NOT EXISTS myclub_match_dedup (
     pid INTEGER NOT NULL,
     created_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS myclub_compev_catalog (
+    compe_id INTEGER PRIMARY KEY,
+    compe_mode TEXT NOT NULL DEFAULT 'EVENT_COM_COMPE',
+    compe_kind TEXT NOT NULL DEFAULT 'KO',
+    compe_license TEXT NOT NULL DEFAULT 'NO_LICENSE',
+    compe_name TEXT NOT NULL,
+    cpu_level TEXT NOT NULL DEFAULT 'NORMAL',
+    clear_match_num INTEGER NOT NULL DEFAULT 3,
+    clear_win_point INTEGER NOT NULL DEFAULT 9,
+    first_reward_gp INTEGER NOT NULL DEFAULT 10000,
+    repeat_reward_gp INTEGER NOT NULL DEFAULT 2000,
+    opponents_json TEXT NOT NULL DEFAULT '[]',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS myclub_compev_entries (
+    pid INTEGER NOT NULL,
+    compe_id INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PROGRESS',
+    result TEXT NOT NULL DEFAULT 'NORESULT',
+    is_active INTEGER NOT NULL DEFAULT 0,
+    cpu_level TEXT NOT NULL DEFAULT 'NORMAL',
+    cleared_count INTEGER NOT NULL DEFAULT 0,
+    match_history_json TEXT NOT NULL DEFAULT '[]',
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (pid, compe_id)
+);
 """

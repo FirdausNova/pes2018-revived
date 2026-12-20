@@ -6,6 +6,7 @@ from .actions import MyClubActionsMixin
 from .agents import MyClubAgentsMixin
 from .auction_lists import MyClubAuctionListsMixin
 from .auctions import MyClubAuctionsMixin
+from .compev import MyClubCompevMixin
 from .custom_agents import MyClubCustomAgentsMixin
 from .constants import (
     CONTRACT_MINUTES_PER_MATCH,
@@ -84,5 +85,6 @@ class MyClubStoreMixin(
     MyClubAuctionListsMixin,
     MyClubVscomMixin,
     MyClubProgressionMixin,
+    MyClubCompevMixin,
 ):
     """Combined myClub persistence mixin composed into Database."""
