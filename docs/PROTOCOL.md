@@ -392,7 +392,7 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
 
 ### Phase 4c: VS COM Challenge Cup (`COMPEV`, 10 Commands — `PES2018.exe` IDA Pro Verified)
 - **Verified Enums**:
-  - `compe_mode` (`sub_1402B70C0`): `EVENT_COM_COMPE` (VS COM Challenge Cup), `EVENT_COMPE` (Online Challenge Cup).
+  - `compe_mode` (live-verified & `sub_1402B70C0`): PES2018.exe sends **`COM`** for VS COM Challenge Cup (`CMD_JOIN_COMPEV_MODE`, `CMD_GET_COMPEV_MYENTRY_COMPEID`, `CMD_GET_COMPEV_LIST`); also supports `EVENT_COM_COMPE` / `VSCOM_COMPE` aliases (`EVENT_COMPE` for Online Challenge Cup).
   - `compe_kind` (`sub_1402B5750`, `sub_1418C7DD0`, `0..3`): `ONEMATCH`, `KO`, `LEAGUE`, `COMEVENT`.
   - `compe_license` (`sub_1418C7DB0`, `0..4`): `NO_LICENSE`, `UEFA_CHAMPIONS_LEAGUE`, `COPA_BRIDGESTONE_LIBERTADORES`, `COPA_BRIDGESTONE_LIBERTADORES_NEXT`, `OTHER`.
   - `entry_type` (`sub_1418C7DC0`, `0..6`): `NONE`, `PART`, `PERFECT`, `NATIONAL`, `CLUB`, `TEAMSPIRIT`, `TEAMSTRENGTH`, `COACH`.

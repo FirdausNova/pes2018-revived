@@ -8,8 +8,9 @@ import time
 from typing import Any
 
 # All PES2018.exe VS COM Challenge Cup compe_mode wire aliases -> canonical catalog key
+# Live-verified: PES2018.exe sends compe_mode="COM" for VS COM Challenge Cup!
 _VSCOM_COMPE_MODES = frozenset({
-    "", "NONE", "NOSET",
+    "", "NONE", "NOSET", "COM", "VSCOM", "COM_COOP",
     "EVENT_COM_COMPE", "VSCOM_COMPE", "MYCLUB_VSCOM_COMPE", "MYCLUB_COM_COMPE",
 })
 

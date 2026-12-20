@@ -88,8 +88,8 @@ class TestMyClubCompev(unittest.TestCase):
         # Verified in sub_140E84DD0 & sub_140E84D50: 0xFFFFFFFF disables max-match lockout
         self.assertEqual(cups[0]["add_limit_match_num_max"], 0xFFFFFFFF)
 
-        # PES2018.exe VS COM wire mode aliases (VSCOM_COMPE, MYCLUB_VSCOM_COMPE, MYCLUB_COM_COMPE) must also list cups
-        for alias in ("VSCOM_COMPE", "MYCLUB_VSCOM_COMPE", "MYCLUB_COM_COMPE"):
+        # Live-verified PES2018.exe wire mode "COM" + VS COM aliases must all list cups
+        for alias in ("COM", "VSCOM_COMPE", "MYCLUB_VSCOM_COMPE", "MYCLUB_COM_COMPE"):
             al = self._call("CMD_GET_COMPEV_LIST", {"compe_list_kind": "NOW_PLAY", "compe_mode": alias})
             self.assertEqual(al["compe_num"], 3)
 
