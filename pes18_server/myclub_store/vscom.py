@@ -276,16 +276,27 @@ class MyClubVscomMixin:
             "is_team_power_lv": bool(is_team_power_lv),
         }
 
-    def record_myclub_vscom_result(self, pid: int, req: dict[str, Any]) -> dict[str, Any]:
-        """Atomically persist VS COM match result, CPU difficulty ladder, GP reward & free Scout."""
+    def record_myclub_vscom_result(
+        self, pid: int, req: dict[str, Any], match_key: str | None = None
+    ) -> dict[str, Any]:
+        """Atomically persist VS COM result, GP, Scout, EXP/stamina/contracts & coach norma."""
         pid = int(pid)
         prof = self.ensure_myclub_profile(pid)
         st = self.ensure_myclub_vscom_state(pid)
         nxt, bonus = _compute_vscom_outcome(pid, st, req, user_team_id=int(prof.get("base_team_id") or 0))
-        scout = bonus["scout"]
-        gain_gp = int(bonus["gain_gp"])
-        now = int(time.time())
+        scout, gain_gp, now = bonus["scout"], int(bonus["gain_gp"]), int(time.time())
+        rank_rate = _CPU_TIER_PROFILE[bonus["old_cpu_level"]][3]
         with self._conn:
+            if match_key:
+                if self._conn.execute("SELECT 1 FROM myclub_match_dedup WHERE match_key = ?", (match_key,)).fetchone():
+                    cached = self.claim_myclub_game_bonus(pid)
+                    cached["cont_win_num"] = int(st["cont_win_num"])
+                    cached["deduplicated"] = True
+                    return cached
+                self._conn.execute(
+                    "INSERT INTO myclub_match_dedup (match_key, pid, created_at) VALUES (?, ?, ?)",
+                    (match_key, pid, now),
+                )
             cur_gp = int(self._conn.execute("SELECT gp FROM myclub_profiles WHERE pid = ?", (pid,)).fetchone()["gp"])
             new_gp = cur_gp + gain_gp
             self._conn.execute("UPDATE myclub_profiles SET gp = ?, updated_at = ? WHERE pid = ?", (new_gp, now, pid))
@@ -295,31 +306,23 @@ class MyClubVscomMixin:
                 (pid, gain_gp, f"vscom_match:{bonus['game_res']}:{bonus['old_cpu_level']}", now),
             )
             self._conn.execute(
-                """
-                INSERT INTO myclub_owned_agents
-                    (pid, agent_id, agent_type, skill, grade, team_id, nation_id, count, target_level, name, sell_gp, bgm_id)
-                VALUES (?, ?, 'SCOUT', ?, ?, 0, 0, 1, 1, '', ?, 0)
-                ON CONFLICT(pid, agent_id, agent_type, skill, grade, team_id, nation_id)
-                DO UPDATE SET count = count + 1
-                """,
+                "INSERT INTO myclub_owned_agents (pid, agent_id, agent_type, skill, grade, team_id, nation_id, count, target_level, name, sell_gp, bgm_id) "
+                "VALUES (?, ?, 'SCOUT', ?, ?, 0, 0, 1, 1, '', ?, 0) "
+                "ON CONFLICT(pid, agent_id, agent_type, skill, grade, team_id, nation_id) DO UPDATE SET count = count + 1",
                 (pid, int(scout["agent_id"]), str(scout["skill"]), int(scout["grade"]), int(scout["sell_gp"])),
             )
+            exp_entries = self._apply_postmatch_progression_in_tx(pid, req, bonus["game_res"], rank_rate)
             self._conn.execute(
-                """
-                UPDATE myclub_vscom_state
-                SET cpu_level = ?, match_num = ?, win_num = ?, draw_num = ?, lose_num = ?,
-                    cont_win_num = ?, cont_win_max = ?, goal = ?, lost_goal = ?, level_streak = ?,
-                    first_win_day = ?, last_bonus_json = ?, bonus_claimed = 0, updated_at = ?
-                WHERE pid = ?
-                """,
+                "UPDATE myclub_vscom_state SET cpu_level=?, match_num=?, win_num=?, draw_num=?, lose_num=?, "
+                "cont_win_num=?, cont_win_max=?, goal=?, lost_goal=?, level_streak=?, first_win_day=?, "
+                "last_bonus_json=?, last_exp_json=?, bonus_claimed=0, updated_at=? WHERE pid=?",
                 (
                     nxt["cpu_level"], nxt["match_num"], nxt["win_num"], nxt["draw_num"], nxt["lose_num"],
                     nxt["cont_win_num"], nxt["cont_win_max"], nxt["goal"], nxt["lost_goal"], nxt["level_streak"],
-                    nxt["first_win_day"], json.dumps(bonus), now, pid,
+                    nxt["first_win_day"], json.dumps(bonus), json.dumps(exp_entries), now, pid,
                 ),
             )
-        bonus["gp"] = new_gp
-        bonus["cont_win_num"] = nxt["cont_win_num"]
+        bonus["gp"], bonus["cont_win_num"], bonus["deduplicated"] = new_gp, nxt["cont_win_num"], False
         return bonus
 
     def claim_myclub_game_bonus(self, pid: int) -> dict[str, Any]:

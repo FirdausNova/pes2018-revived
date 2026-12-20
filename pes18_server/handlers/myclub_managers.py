@@ -82,15 +82,10 @@ class MyClubManagersHandlersMixin:
 
     def _cmd_get_myclub_coach_contract_norma(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified in PES2018.exe enc sub_1419A6050 / dec sub_1419A6590
-        return {
-            "current_point_division": 0,
-            "current_point_sim": 0,
-            "current_point_vscom": 0,
-            "norma_point_division": 15,
-            "norma_point_sim": 15,
-            "norma_point_vscom": 15,
-            "is_contract_end": "NO",
-        }
+        p = self._resolve_session_player(session, req)
+        pid = p.pid if p else int(req.get("pid") or 0)
+        cuid = int(req.get("coach_unique_id") or 0)
+        return self.db.get_myclub_coach_contract_norma(pid, cuid)
 
     def _build_rental_list_response(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         p = self._resolve_session_player(session, req)

@@ -65,6 +65,8 @@ class MyClubSchemaMixin:
                     self._migrate_myclub_v6(now)
                 if current < 7:
                     self._migrate_myclub_v7(now)
+                if current < 8:
+                    self._migrate_myclub_v8(now)
 
     def _migrate_myclub_v3(self, now: int) -> None:
         """v3: add coach adaptability_rate, multi-coach squad slots, items, staff & extras."""
@@ -160,5 +162,22 @@ class MyClubSchemaMixin:
         """v7: record Phase 4a myclub_vscom_state migration (table created via MYCLUB_SCHEMA_DDL)."""
         self._conn.execute(
             "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (7, ?)",
+            (now,),
+        )
+
+    def _migrate_myclub_v8(self, now: int) -> None:
+        """v8: add Phase 4b player affinity, coach norma points, last_exp_json & match dedup."""
+        p_cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(myclub_players)").fetchall()}
+        if "affinity" not in p_cols:
+            self._conn.execute("ALTER TABLE myclub_players ADD COLUMN affinity INTEGER NOT NULL DEFAULT 80")
+        c_cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(myclub_coaches)").fetchall()}
+        for col in ("current_point_division", "current_point_sim", "current_point_vscom"):
+            if col not in c_cols:
+                self._conn.execute(f"ALTER TABLE myclub_coaches ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0")
+        v_cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(myclub_vscom_state)").fetchall()}
+        if "last_exp_json" not in v_cols:
+            self._conn.execute("ALTER TABLE myclub_vscom_state ADD COLUMN last_exp_json TEXT NOT NULL DEFAULT ''")
+        self._conn.execute(
+            "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (8, ?)",
             (now,),
         )

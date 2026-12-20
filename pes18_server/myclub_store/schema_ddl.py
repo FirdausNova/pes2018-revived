@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS myclub_players (
     goals INTEGER NOT NULL DEFAULT 0,
     assists INTEGER NOT NULL DEFAULT 0,
     is_protected INTEGER NOT NULL DEFAULT 0,
+    affinity INTEGER NOT NULL DEFAULT 80,
     PRIMARY KEY (pid, gameplayer_id)
 );
 
@@ -57,7 +58,10 @@ CREATE TABLE IF NOT EXISTS myclub_coaches (
     contract_term INTEGER NOT NULL DEFAULT 25,
     management INTEGER NOT NULL DEFAULT 420,
     adaptability INTEGER NOT NULL DEFAULT 75,
-    adaptability_rate INTEGER NOT NULL DEFAULT 100000
+    adaptability_rate INTEGER NOT NULL DEFAULT 100000,
+    current_point_division INTEGER NOT NULL DEFAULT 0,
+    current_point_sim INTEGER NOT NULL DEFAULT 0,
+    current_point_vscom INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS myclub_squads (
@@ -242,7 +246,14 @@ CREATE TABLE IF NOT EXISTS myclub_vscom_state (
     level_streak INTEGER NOT NULL DEFAULT 0,
     first_win_day TEXT NOT NULL DEFAULT '',
     last_bonus_json TEXT NOT NULL DEFAULT '',
+    last_exp_json TEXT NOT NULL DEFAULT '',
     bonus_claimed INTEGER NOT NULL DEFAULT 1,
     updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS myclub_match_dedup (
+    match_key TEXT PRIMARY KEY,
+    pid INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
 );
 """

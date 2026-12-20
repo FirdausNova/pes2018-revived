@@ -34,6 +34,7 @@ from .constants import (
     VALID_PROGRESS_STATUSES,
 )
 from .economy import MyClubEconomyMixin, deterministic_starter_selection
+from .progression import MyClubProgressionMixin
 from .schema import MyClubSchemaMixin
 from .squad import MyClubSquadMixin
 from .training import MyClubTrainingMixin
@@ -80,5 +81,6 @@ class MyClubStoreMixin(
     MyClubAuctionsMixin,
     MyClubAuctionListsMixin,
     MyClubVscomMixin,
+    MyClubProgressionMixin,
 ):
     """Combined myClub persistence mixin composed into Database."""

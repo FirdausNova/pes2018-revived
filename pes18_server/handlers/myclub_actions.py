@@ -7,6 +7,7 @@ from typing import Any
 from ..msgpack_codec import packb, unpackb
 from ..myclub_store.constants import EXTEND_SLOT_COINS, EXTEND_SLOT_GP
 from ..myclub_store.serializers import (
+    pack_level_info,
     pack_myclub_coach,
     pack_myclub_player,
     pack_myclub_squad,
@@ -57,8 +58,21 @@ class MyClubActionsHandlersMixin:
     def _cmd_get_myclub_gameplayer_experience(
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_1419D9540
-        return {"exp_list": [], "exp_list_num": 0}
+        # Verified in PES2018.exe sub_1419D9540 (0x14257FC38..0x14257FD98)
+        pid = self._pid(session, req)
+        entries = self.db.get_myclub_last_match_experience(pid) if pid > 0 else []
+        packed = [
+            packb(
+                {
+                    "gameplayer_id": int(e["gameplayer_id"]),
+                    "exp_match": int(e["exp_match"]),
+                    "exp_info_prematch": pack_level_info(*e["pre"]),
+                    "exp_info_postmatch": pack_level_info(*e["post"]),
+                }
+            )
+            for e in entries
+        ]
+        return {"exp_list": packed, "exp_list_num": len(packed)}
 
     def _cmd_extend_myclub_gameplayer(
         self, session: ClientSession, req: dict[str, Any]

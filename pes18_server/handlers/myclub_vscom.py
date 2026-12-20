@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import secrets
+import time
 from typing import Any
 
 from ..msgpack_codec import packb
@@ -87,6 +90,7 @@ class MyClubVscomHandlersMixin:
         cpu_pid = int(opp["cpu_pid"])
         team_name = str(opp["team_name"])
         session.extra["vscom_match_active"] = True
+        session.extra["vscom_match_token"] = f"vscom:{pid}:{int(time.time() * 1000)}:{secrets.token_hex(4)}"
         return {
             "side": str(opp["side"]),
             "cpu_level": str(opp["cpu_level"]),
@@ -148,12 +152,22 @@ class MyClubVscomHandlersMixin:
             or vscom_active
         )
         if not is_interrupt and has_real_match:
+            tok = str(session.extra.get("vscom_match_token") or f"vscom:{pid}:direct")
+            fp_src = repr((
+                winner_side,
+                req.get("team"),
+                req.get("score"),
+                req.get("goal_player_list"),
+                req.get("assist_player_list"),
+                req.get("gameplayer_played_info_list"),
+            )).encode("utf-8")
+            match_key = f"{tok}:{hashlib.sha1(fp_src).hexdigest()[:16]}"
             session.extra["vscom_match_active"] = False
-            res = self.db.record_myclub_vscom_result(pid, req)
+            res = self.db.record_myclub_vscom_result(pid, req, match_key=match_key)
             cont_win = int(res.get("cont_win_num") or 0)
             log.info(
-                "myClub VS COM result pid=%d res=%s lvl=%s->%s gain_gp=%d",
-                pid, res["game_res"], res["old_cpu_level"], res["new_cpu_level"], res["gain_gp"],
+                "myClub VS COM result pid=%d res=%s lvl=%s->%s gain_gp=%d dup=%s",
+                pid, res["game_res"], res["old_cpu_level"], res["new_cpu_level"], res["gain_gp"], res.get("deduplicated", False),
             )
         return {
             "player_data": packb(

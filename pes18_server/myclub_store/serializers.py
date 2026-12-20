@@ -19,23 +19,24 @@ from .constants import (
 from .recruit_catalog import get_player_cost, get_player_default_ovr
 
 
-def _default_player_concept() -> bytes:
+def _default_player_concept(affinity: int = 80) -> bytes:
+    val = max(0, min(99, int(affinity)))
     return packb(
         {
-            "transition_counter": 80,
-            "transition_possession": 80,
-            "build_up_long": 80,
-            "build_up_short": 80,
-            "attacking_area_side": 80,
-            "attacking_area_center": 80,
-            "mobility_fix": 80,
-            "mobility_float": 80,
-            "defence_type_forecheck": 80,
-            "defence_type_retreat": 80,
-            "press_rule_net_defence": 80,
-            "press_rule_seal_off": 80,
-            "first_df_aggressive": 80,
-            "first_df_safety": 80,
+            "transition_counter": val,
+            "transition_possession": val,
+            "build_up_long": val,
+            "build_up_short": val,
+            "attacking_area_side": val,
+            "attacking_area_center": val,
+            "mobility_fix": val,
+            "mobility_float": val,
+            "defence_type_forecheck": val,
+            "defence_type_retreat": val,
+            "press_rule_net_defence": val,
+            "press_rule_seal_off": val,
+            "first_df_aggressive": val,
+            "first_df_safety": val,
         }
     )
 
@@ -82,7 +83,7 @@ def pack_myclub_player(row: dict[str, Any]) -> bytes:
             "contract_term": int(row["contract_term"]),
             "gameplayer_cost": player_cost,
             "rating": default_ovr,
-            "concept": _default_player_concept(),
+            "concept": _default_player_concept(int(row.get("affinity") or 80)),
             "is_rental": "NO",
             "sell_gp": DEFAULT_PLAYER_SELL_GP,
             "contract_gp": DEFAULT_PLAYER_CONTRACT_GP,
@@ -115,9 +116,9 @@ def pack_myclub_coach(row: dict[str, Any]) -> bytes:
             "sell_gp": DEFAULT_COACH_SELL_GP,
             "contract_gp": DEFAULT_COACH_CONTRACT_GP,
             "contract_pes_point": DEFAULT_COACH_CONTRACT_COINS,
-            "current_point_division": 0,
-            "current_point_sim": 0,
-            "current_point_vscom": 0,
+            "current_point_division": int(row.get("current_point_division") or 0),
+            "current_point_sim": int(row.get("current_point_sim") or 0),
+            "current_point_vscom": int(row.get("current_point_vscom") or 0),
             "is_use_variable_formation": "NO",
             "is_coach_texture_use": "NO",
         }
