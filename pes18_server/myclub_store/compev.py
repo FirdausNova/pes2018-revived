@@ -7,34 +7,32 @@ import sqlite3
 import time
 from typing import Any
 
+# All PES2018.exe VS COM Challenge Cup compe_mode wire aliases -> canonical catalog key
+_VSCOM_COMPE_MODES = frozenset({
+    "", "NONE", "NOSET",
+    "EVENT_COM_COMPE", "VSCOM_COMPE", "MYCLUB_VSCOM_COMPE", "MYCLUB_COM_COMPE",
+})
+
+
+def _canon_compev_mode(raw: Any) -> str:
+    m = str(raw or "").strip().upper()
+    return "EVENT_COM_COMPE" if m in _VSCOM_COMPE_MODES else m
+
+
 # Seeded VS COM Challenge Cups (EVENT_COM_COMPE)
 DEFAULT_COMPEV_CUPS: tuple[dict[str, Any], ...] = (
     {
-        "compe_id": 5001,
-        "compe_mode": "EVENT_COM_COMPE",
-        "compe_kind": "ONEMATCH",
-        "compe_license": "NO_LICENSE",
-        "compe_name": "Step-Up Trial (VS COM)",
-        "cpu_level": "NORMAL",
-        "clear_match_num": 1,
-        "clear_win_point": 3,
-        "first_reward_gp": 10000,
-        "repeat_reward_gp": 2000,
-        "opponents": [
-            {"team_id": 101, "name": "ARSENAL FC", "short": "ARS", "cpu_level": "NORMAL"},
-        ],
+        "compe_id": 5001, "compe_mode": "EVENT_COM_COMPE", "compe_kind": "ONEMATCH",
+        "compe_license": "NO_LICENSE", "compe_name": "Step-Up Trial (VS COM)",
+        "cpu_level": "NORMAL", "clear_match_num": 1, "clear_win_point": 3,
+        "first_reward_gp": 10000, "repeat_reward_gp": 2000,
+        "opponents": [{"team_id": 101, "name": "ARSENAL FC", "short": "ARS", "cpu_level": "NORMAL"}],
     },
     {
-        "compe_id": 5002,
-        "compe_mode": "EVENT_COM_COMPE",
-        "compe_kind": "KO",
-        "compe_license": "NO_LICENSE",
-        "compe_name": "European Champions Challenge",
-        "cpu_level": "HARD",
-        "clear_match_num": 3,
-        "clear_win_point": 9,
-        "first_reward_gp": 25000,
-        "repeat_reward_gp": 5000,
+        "compe_id": 5002, "compe_mode": "EVENT_COM_COMPE", "compe_kind": "KO",
+        "compe_license": "NO_LICENSE", "compe_name": "European Champions Challenge",
+        "cpu_level": "HARD", "clear_match_num": 3, "clear_win_point": 9,
+        "first_reward_gp": 25000, "repeat_reward_gp": 5000,
         "opponents": [
             {"team_id": 101, "name": "ARSENAL FC", "short": "ARS", "cpu_level": "NORMAL"},
             {"team_id": 120, "name": "JUVENTUS FC", "short": "JUV", "cpu_level": "HARD"},
@@ -42,16 +40,10 @@ DEFAULT_COMPEV_CUPS: tuple[dict[str, Any], ...] = (
         ],
     },
     {
-        "compe_id": 5003,
-        "compe_mode": "EVENT_COM_COMPE",
-        "compe_kind": "LEAGUE",
-        "compe_license": "NO_LICENSE",
-        "compe_name": "Superstar Legends Cup",
-        "cpu_level": "VERYHARD",
-        "clear_match_num": 3,
-        "clear_win_point": 6,
-        "first_reward_gp": 40000,
-        "repeat_reward_gp": 8000,
+        "compe_id": 5003, "compe_mode": "EVENT_COM_COMPE", "compe_kind": "LEAGUE",
+        "compe_license": "NO_LICENSE", "compe_name": "Superstar Legends Cup",
+        "cpu_level": "VERYHARD", "clear_match_num": 3, "clear_win_point": 6,
+        "first_reward_gp": 40000, "repeat_reward_gp": 8000,
         "opponents": [
             {"team_id": 172, "name": "ATLETICO MADRID", "short": "ATM", "cpu_level": "HARD"},
             {"team_id": 114, "name": "PARIS SG", "short": "PSG", "cpu_level": "VERYHARD"},
@@ -126,9 +118,7 @@ class MyClubCompevMixin:
 
     def list_myclub_compev_cups(self, pid: int, compe_mode: str = "EVENT_COM_COMPE") -> list[dict[str, Any]]:
         pid = int(pid)
-        mode = str(compe_mode or "EVENT_COM_COMPE").strip().upper()
-        if mode in ("", "NONE"):
-            mode = "EVENT_COM_COMPE"
+        mode = _canon_compev_mode(compe_mode)
         rows = self._conn.execute(
             "SELECT * FROM myclub_compev_catalog WHERE enabled = 1 AND compe_mode = ? ORDER BY compe_id ASC",
             (mode,),
@@ -175,7 +165,8 @@ class MyClubCompevMixin:
         return d
 
     def get_myclub_compev_myentry(self, pid: int, compe_mode: str = "EVENT_COM_COMPE") -> dict[str, Any]:
-        mode = str(compe_mode or "EVENT_COM_COMPE").strip().upper()
+        raw_mode = str(compe_mode or "EVENT_COM_COMPE").strip().upper() or "EVENT_COM_COMPE"
+        mode = _canon_compev_mode(raw_mode)
         row = self._conn.execute(
             """
             SELECT e.compe_id, e.cpu_level, c.compe_mode
@@ -187,9 +178,9 @@ class MyClubCompevMixin:
             (int(pid), mode),
         ).fetchone()
         if row is None:
-            return {"compe_mode": mode, "compe_id": 0, "compe_cpu_level": "NORMAL"}
+            return {"compe_mode": raw_mode, "compe_id": 0, "compe_cpu_level": "NORMAL"}
         return {
-            "compe_mode": str(row["compe_mode"]),
+            "compe_mode": raw_mode,
             "compe_id": int(row["compe_id"]),
             "compe_cpu_level": str(row["cpu_level"] or "NORMAL"),
         }
@@ -267,7 +258,7 @@ class MyClubCompevMixin:
 
     def leave_myclub_compev(self, pid: int, compe_mode: str = "EVENT_COM_COMPE") -> None:
         pid = int(pid)
-        mode = str(compe_mode or "").strip().upper()
+        mode = _canon_compev_mode(compe_mode) if str(compe_mode or "").strip() else ""
         with self._conn:
             if mode:
                 self._conn.execute(

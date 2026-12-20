@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from typing import Any
 
 from ..msgpack_codec import packb
 from ..myclub_store.serializers import pack_myclub_present
 from .session import ClientSession
+
+log = logging.getLogger("pes18.myclub.compev")
 
 
 def _pack_compev_info(cup: dict[str, Any], now: int) -> bytes:
@@ -38,7 +41,9 @@ def _pack_compev_info(cup: dict[str, Any], now: int) -> bytes:
             "add_limit_rating_max": 9999,
             "is_squad_bonus": "NO",
             "add_limit_match_num_min": 0,
-            "add_limit_match_num_max": 0,
+            # Verified in PES2018.exe sub_140E84DD0 & sub_140E84D50:
+            # 0xFFFFFFFF (-1 as int32) disables max-match-count lock; 0 blocks players with >=1 match!
+            "add_limit_match_num_max": 0xFFFFFFFF,
             "is_cleared": str(cup.get("is_cleared") or "NO"),
             "is_coop_match": "NO",
             "entry_base_team_list": [],
@@ -111,7 +116,9 @@ class MyClubCompevHandlersMixin:
 
     def _cmd_join_compev_mode(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified in PES2018.exe 0x142562908: req compe_mode; resp {}
-        session.extra["compev_mode"] = str(req.get("compe_mode") or "EVENT_COM_COMPE")
+        mode = str(req.get("compe_mode") or "EVENT_COM_COMPE")
+        session.extra["compev_mode"] = mode
+        log.info("[%s] CMD_JOIN_COMPEV_MODE compe_mode=%s", session.peer, mode)
         return {}
 
     def _cmd_leave_compev_mode(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
@@ -137,6 +144,10 @@ class MyClubCompevHandlersMixin:
             else self.db.list_myclub_compev_cups(pid, mode)
         )
         packed = [_pack_compev_info(c, now) for c in cups]
+        log.info(
+            "[%s] CMD_GET_COMPEV_LIST pid=%d kind=%s mode=%s -> %d cups",
+            session.peer, pid, kind, mode, len(packed),
+        )
         return {"compe_list_kind": kind, "compe_num": len(packed), "compe_list": packed}
 
     def _cmd_get_compev_info(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
