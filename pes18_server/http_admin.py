@@ -8,6 +8,7 @@ from typing import Any
 
 from .admin_ui import render_admin_page
 from .database import Database
+from .http_security import validate_png_image
 
 
 class AdminHttpHandlersMixin:
@@ -166,6 +167,9 @@ class AdminHttpHandlersMixin:
         except ValueError:
             compe_id = 0
         kind = params.get("kind", "banner")
+        valid_png, png_msg = validate_png_image(body)
+        if not valid_png:
+            return 400, "application/json", json.dumps({"ok": False, "message": png_msg}).encode("utf-8")
         ok, info = self.db.set_competition_asset(compe_id, kind, body)
         status = 200 if ok else 400
         return status, "application/json", json.dumps({"ok": ok, "message": info}).encode("utf-8")

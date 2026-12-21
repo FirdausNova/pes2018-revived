@@ -7,6 +7,7 @@ All build-dependent constants below were verified directly against:
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -189,6 +190,10 @@ class ServerConfig:
     dlc_dir: str = "dlc"
     pes_game_dir: str = ""
     log_level: str = "INFO"
+    admin_token: str = ""
+    admin_localhost_only: bool = False
+    http_rate_limit_rpm: int = 0
+    max_tcp_connections_per_ip: int = 0
 
     version: str = "1.05.00"
     patch_version: str = "1.05.00"
@@ -219,6 +224,10 @@ class ServerConfig:
             db_path=srv.get("db_path", "pes18_revived.db"),
             dlc_dir=srv.get("dlc_dir", "dlc"),
             log_level=srv.get("log_level", "INFO"),
+            admin_token=str(os.environ.get("PES18_ADMIN_TOKEN") or srv.get("admin_token", "")),
+            admin_localhost_only=bool(srv.get("admin_localhost_only", False)),
+            http_rate_limit_rpm=max(0, int(srv.get("http_rate_limit_rpm", 0) or 0)),
+            max_tcp_connections_per_ip=max(0, int(srv.get("max_tcp_connections_per_ip", 0) or 0)),
             version=str(game.get("version", "1.05.00")),
             patch_version=str(game.get("patch_version", "1.05.00")),
             dlc_version=str(game.get("dlc_version", "4.00")),

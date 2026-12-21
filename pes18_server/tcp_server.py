@@ -212,6 +212,15 @@ class Pes18TcpServer:
     ) -> None:
         peer_info = writer.get_extra_info("peername")
         peer = f"{peer_info[0]}:{peer_info[1]}" if peer_info else "unknown"
+        peer_ip = str(peer_info[0]) if peer_info else "unknown"
+        max_per_ip = int(getattr(self.cfg, "max_tcp_connections_per_ip", 0) or 0)
+        if max_per_ip > 0:
+            active_same_ip = sum(1 for p in self.active_sessions if p.rsplit(":", 1)[0] == peer_ip)
+            if active_same_ip >= max_per_ip:
+                log.warning("[%s] TCP connection cap reached (%d/%d for IP %s)", peer, active_same_ip, max_per_ip, peer_ip)
+                writer.close()
+                await writer.wait_closed()
+                return
         session = ClientSession(peer=peer)
         assembler = MioMessageAssembler()
         buf = bytearray()

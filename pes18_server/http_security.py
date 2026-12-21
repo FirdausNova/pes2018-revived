@@ -1,0 +1,165 @@
+"""HTTP security helpers: optional Admin/API auth, PNG upload validation & per-IP rate limiting."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import html
+import json
+import struct
+import time
+import urllib.parse
+from collections import deque
+from typing import Any
+
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+_LOOPBACK_IPS = frozenset({"127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost"})
+
+
+def validate_png_image(
+    data: bytes,
+    *,
+    max_bytes: int = 256 * 1024,
+    max_width: int = 2048,
+    max_height: int = 2048,
+) -> tuple[bool, str]:
+    """Verify raw bytes are a real PNG with sane dimensions for PES 2018 UtilDlImg."""
+    if not data or len(data) < 24:
+        return False, "Empty or truncated PNG file"
+    if len(data) > max_bytes:
+        return False, f"PNG exceeds {max_bytes // 1024} KB limit ({len(data)} bytes)"
+    if data[:8] != PNG_SIGNATURE or data[12:16] != b"IHDR":
+        return False, "Invalid PNG file (missing PNG signature or IHDR header)"
+    width, height = struct.unpack_from(">II", data, 16)
+    if width < 1 or height < 1 or width > max_width or height > max_height:
+        return False, f"Invalid PNG dimensions {width}x{height} (max {max_width}x{max_height})"
+    return True, f"{width}x{height} PNG ({len(data)} bytes)"
+
+
+class SlidingWindowRateLimiter:
+    """In-memory per-IP sliding 60-second request limiter with automatic stale IP eviction."""
+
+    def __init__(self, max_rpm: int = 0) -> None:
+        self.max_rpm = max(0, int(max_rpm))
+        self._hits: dict[str, deque[float]] = {}
+        self._last_sweep = 0.0
+
+    def allow(self, ip: str, now: float | None = None) -> tuple[bool, int]:
+        if self.max_rpm <= 0:
+            return True, 0
+        ts = time.monotonic() if now is None else now
+        cutoff = ts - 60.0
+        if ts - self._last_sweep >= 60.0:
+            self._last_sweep = ts
+            for k in list(self._hits.keys()):
+                q = self._hits[k]
+                while q and q[0] <= cutoff:
+                    q.popleft()
+                if not q:
+                    self._hits.pop(k, None)
+        q = self._hits.setdefault(ip or "unknown", deque())
+        while q and q[0] <= cutoff:
+            q.popleft()
+        if len(q) >= self.max_rpm:
+            retry = max(1, int(60.0 - (ts - q[0])) + 1)
+            return False, retry
+        q.append(ts)
+        return True, 0
+
+
+def _sign_admin_cookie(token: str) -> str:
+    return hmac.new(token.encode("utf-8"), b"pes18_revived_admin_session_v1", hashlib.sha256).hexdigest()
+
+
+def _extract_cookie(headers: dict[str, str], name: str) -> str:
+    raw = headers.get("cookie", "")
+    for part in raw.split(";"):
+        if "=" in part:
+            k, v = part.split("=", 1)
+            if k.strip() == name:
+                return v.strip()
+    return ""
+
+
+def _render_login_page(error: str = "") -> bytes:
+    err_html = f"<p style='color:#b91c1c;background:#fee2e2;padding:8px 10px;border-radius:5px'>{html.escape(error)}</p>" if error else ""
+    body = f"""<!doctype html><html><head><meta charset="utf-8"><title>PES 2018 Revived — Admin Login</title>
+<style>body{{font-family:system-ui,sans-serif;background:#f4f6f9;display:flex;justify-content:center;padding-top:80px}}
+.box{{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:24px;width:360px;box-shadow:0 2px 6px rgba(0,0,0,.06)}}
+input{{width:100%;box-sizing:border-box;padding:8px 10px;margin:8px 0 14px;border:1px solid #c5ccd6;border-radius:4px}}
+button{{width:100%;padding:9px;background:#1a73e8;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600}}</style>
+</head><body><div class="box"><h2 style="margin-top:0">Admin Panel Login</h2>{err_html}
+<form method="POST" action="/admin/login"><label>Admin Token</label>
+<input type="password" name="token" autofocus required placeholder="Enter admin_token">
+<button type="submit">Sign In</button></form></div></body></html>"""
+    return body.encode("utf-8")
+
+
+class SecurityHttpMixin:
+    """Optional Admin/API auth & sliding-window HTTP rate limiting for Pes18HttpServer."""
+
+    cfg: Any
+    _rate_limiter: SlidingWindowRateLimiter
+
+    def _security_exact_routes(self) -> dict[tuple[str, str], Any]:
+        return {
+            ("GET", "/admin/login"): self._handle_admin_login_get,
+            ("POST", "/admin/login"): self._handle_admin_login_post,
+            ("POST", "/admin/logout_admin"): self._handle_admin_logout_cookie,
+        }
+
+    @staticmethod
+    def _is_protected_path(path: str) -> bool:
+        if path in ("/admin/login",):
+            return False
+        return path == "/admin" or path.startswith("/admin/") or path.startswith("/api/")
+
+    def _is_authenticated(self, headers: dict[str, str]) -> bool:
+        token = str(getattr(self.cfg, "admin_token", "") or "").strip()
+        if not token:
+            return True
+        auth = headers.get("authorization", "")
+        if auth.lower().startswith("bearer "):
+            if hmac.compare_digest(auth[7:].strip(), token):
+                return True
+        api_key = headers.get("x-api-key", "").strip()
+        if api_key and hmac.compare_digest(api_key, token):
+            return True
+        cookie_val = _extract_cookie(headers, "pes18_admin")
+        expected = _sign_admin_cookie(token)
+        return bool(cookie_val) and hmac.compare_digest(cookie_val, expected)
+
+    def _check_http_security(
+        self, peer_ip: str, path: str, headers: dict[str, str]
+    ) -> tuple[int, str, bytes] | None:
+        ok, retry_after = self._rate_limiter.allow(peer_ip)
+        if not ok:
+            hdr = f"application/json; charset=utf-8\r\nRetry-After: {retry_after}"
+            return 429, hdr, json.dumps({"ok": False, "error": "Rate limit exceeded"}).encode("utf-8")
+        if not self._is_protected_path(path):
+            return None
+        if getattr(self.cfg, "admin_localhost_only", False) and peer_ip not in _LOOPBACK_IPS:
+            if path.startswith("/api/"):
+                return 403, "application/json; charset=utf-8", json.dumps({"ok": False, "error": "Admin/API restricted to localhost"}).encode("utf-8")
+            return 403, "text/plain; charset=utf-8", b"Forbidden: Admin panel restricted to localhost"
+        if not self._is_authenticated(headers):
+            if path.startswith("/api/") or path in ("/admin/upload_banner", "/admin/dlc/upload"):
+                return 401, "application/json; charset=utf-8\r\nWWW-Authenticate: Bearer", json.dumps({"ok": False, "error": "Unauthorized"}).encode("utf-8")
+            return 303, "text/plain\r\nLocation: /admin/login", b"Login required"
+        return None
+
+    def _handle_admin_login_get(self, params: dict[str, Any]) -> tuple[int, str, bytes]:
+        return 200, "text/html; charset=utf-8", _render_login_page(str(params.get("err") or ""))
+
+    def _handle_admin_login_post(self, params: dict[str, Any]) -> tuple[int, str, bytes]:
+        expected = str(getattr(self.cfg, "admin_token", "") or "").strip()
+        supplied = str(params.get("token") or "").strip()
+        if not expected or hmac.compare_digest(supplied, expected):
+            sig = _sign_admin_cookie(expected) if expected else "open"
+            hdr = f"text/plain\r\nSet-Cookie: pes18_admin={sig}; HttpOnly; SameSite=Lax; Path=/\r\nLocation: /admin"
+            return 303, hdr, b"Authenticated"
+        return 303, f"text/plain\r\nLocation: /admin/login?err={urllib.parse.quote_plus('Invalid admin token')}", b"Invalid token"
+
+    def _handle_admin_logout_cookie(self, _params: dict[str, Any]) -> tuple[int, str, bytes]:
+        hdr = "text/plain\r\nSet-Cookie: pes18_admin=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0\r\nLocation: /admin/login"
+        return 303, hdr, b"Signed out"

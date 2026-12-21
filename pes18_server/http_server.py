@@ -24,6 +24,7 @@ from .http_admin_myclub import AdminMyClubHttpMixin
 from .http_api import ApiHttpHandlersMixin
 from .http_liveform import LiveFormHttpMixin
 from .http_portal import PortalHttpHandlersMixin
+from .http_security import SecurityHttpMixin, SlidingWindowRateLimiter
 from .http_store import StoreHttpHandlersMixin
 from .liveform_store import LiveFormStore
 from .myclub_store.compev_banners import get_compev_default_asset
@@ -41,6 +42,7 @@ class Pes18HttpServer(
     ApiHttpHandlersMixin,
     LiveFormHttpMixin,
     PortalHttpHandlersMixin,
+    SecurityHttpMixin,
     StoreHttpHandlersMixin,
 ):
     def __init__(self, cfg: ServerConfig, db: Database, tcp_server: Any | None = None, dlc_store: DlcStore | None = None) -> None:
@@ -49,6 +51,7 @@ class Pes18HttpServer(
         self.tcp_server = tcp_server
         self.dlc_store = dlc_store or DlcStore(cfg.dlc_dir)
         self.liveform_store = LiveFormStore(self.dlc_store.dlc_dir)
+        self._rate_limiter = SlidingWindowRateLimiter(getattr(cfg, "http_rate_limit_rpm", 0))
         self._server: asyncio.AbstractServer | None = None
         self._msgid_routes = {
             "CMD_AUTH_STEAM": self._handle_auth_steam,
@@ -71,6 +74,7 @@ class Pes18HttpServer(
             **self._admin_myclub_routes(),
             **self._api_exact_routes(),
             **self._liveform_exact_routes(),
+            **self._security_exact_routes(),
         }
         self._suffix_routes = (
             ("/ntl/api/gateinfo.php", self._handle_gateinfo),
@@ -145,15 +149,16 @@ class Pes18HttpServer(
                 await self._send_response(writer, 413, "text/plain", b"Payload too large")
                 return
 
-            if content_len == 0:
-                parsed_path = urllib.parse.urlsplit(target).path
-                if await self._try_stream_dlc(writer, method, parsed_path):
-                    return
-            body = (
-                await asyncio.wait_for(reader.readexactly(content_len), timeout=HTTP_READ_TIMEOUT)
-                if content_len > 0
-                else b""
-            )
+            peer = writer.get_extra_info("peername")
+            peer_ip = str(peer[0]) if peer else ""
+            parsed_path = urllib.parse.urlsplit(target).path
+            blocked = self._check_http_security(peer_ip, parsed_path, headers)
+            if blocked is not None:
+                await self._send_response(writer, *blocked)
+                return
+            if content_len == 0 and await self._try_stream_dlc(writer, method, parsed_path):
+                return
+            body = await asyncio.wait_for(reader.readexactly(content_len), timeout=HTTP_READ_TIMEOUT) if content_len > 0 else b""
             status, ctype, resp_body = self._route(method, target, body)
             await self._send_response(writer, status, ctype, resp_body)
         except (asyncio.IncompleteReadError, asyncio.TimeoutError, ConnectionResetError):
