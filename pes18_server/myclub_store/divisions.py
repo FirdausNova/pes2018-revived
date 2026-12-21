@@ -333,7 +333,8 @@ class MyClubDivisionsMixin:
             """
             SELECT home_pid, away_pid, home_team_id, away_team_id, winner_side, match_category
             FROM matches
-            WHERE home_pid = ? OR away_pid = ?
+            WHERE (home_pid = ? OR away_pid = ?)
+              AND (match_category = 'VSCOM' OR match_category LIKE 'MYCLUB%')
             ORDER BY id DESC LIMIT ?
             """,
             (pid, pid, max(1, int(limit) * 2)),

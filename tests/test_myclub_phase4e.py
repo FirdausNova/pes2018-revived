@@ -136,7 +136,19 @@ class TestMyClubPhase4e(unittest.TestCase):
         self.assertTrue((get_compev_default_asset("compev_banner_5101") or b"").startswith(b"\x89PNG"))
         self.assertTrue((get_compev_default_asset("compev_logo_5102") or b"").startswith(b"\x89PNG"))
 
-        # 3. VS COM match populates game_result_wdl (club emblem + WIN), com_result_list, and LAST 20 RESULTS
+        # 3. Non-myClub matches (RANK_MATCH / FREE_MATCH_1VS1) must NOT leak into myClub LAST 20 RESULTS
+        with self.db._conn:
+            self.db._conn.execute(
+                """
+                INSERT INTO matches (match_id, room_id, played_at, home_pid, away_pid, home_name, away_name,
+                    home_team_id, away_team_id, home_score, away_score, winner_side, match_category)
+                VALUES ('non_mc_1', 1, 1700000000, ?, 999, 'Phase4e', 'Other', 108, 109, 2, 1, 'WINNER_HOME', 'RANK_MATCH')
+                """,
+                (self.pid,),
+            )
+        self.assertEqual(len(self._call("CMD_GET_MYCLUB_MAINMENU_INFO")["game_result_wdl"]), 0)
+        self.assertEqual(self._call("CMD_GET_GAMERESULTS", {"game_res_type": "MYCLUB"})["rlist_num"], 0)
+        # VS COM match populates game_result_wdl (club emblem + WIN), com_result_list, and LAST 20 RESULTS
         self._call(
             "CMD_SET_MYCLUB_VSCOM_GAMERESULT",
             {
@@ -154,7 +166,7 @@ class TestMyClubPhase4e(unittest.TestCase):
         self.assertEqual(wdl0["game_result"], "WIN")
         self.assertEqual(menu1["com_result_list_num"], 1)
         self.assertEqual(unpackb(menu1["com_result_list"][0])["team_id"], 101)
-        hist = self._call("CMD_GET_GAMERESULTS", {"game_res_type": "ALL"})
+        hist = self._call("CMD_GET_GAMERESULTS", {"game_res_type": "MYCLUB"})
         self.assertEqual(hist["rlist_num"], 1)
         h0 = unpackb(hist["rlist"][0])
         self.assertEqual(h0["team"], [108, 101])

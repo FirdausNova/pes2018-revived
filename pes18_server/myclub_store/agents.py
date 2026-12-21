@@ -12,7 +12,7 @@ from .constants import (
     DEFAULT_LEVEL_NEED_EXP,
     DEFAULT_PLAYER_CONTRACT_TERM,
 )
-from .recruit_catalog import get_active_recruit_players
+from .recruit_catalog import get_active_coach_ids, get_active_recruit_players
 from .recruit_pool import (
     LOAN_PLAYER_BY_ID,
     LOAN_PLAYERS,
@@ -299,7 +299,12 @@ class MyClubAgentsMixin:
         pid = int(pid)
         self.ensure_myclub_profile(pid)
         owned = {int(r["coach_id"]) for r in self._conn.execute("SELECT coach_id FROM myclub_coaches WHERE pid = ?", (pid,)).fetchall()}
-        return [(c, int(c["coach_id"]) in owned) for c in MARKET_COACHES]
+        active_cids = get_active_coach_ids()
+        return [
+            (c, int(c["coach_id"]) in owned)
+            for c in MARKET_COACHES
+            if not active_cids or int(c["coach_id"]) in active_cids
+        ]
 
     def is_myclub_market_coach_available(self, pid: int, coach_id: int) -> bool:
         pid, coach_id = int(pid), int(coach_id)

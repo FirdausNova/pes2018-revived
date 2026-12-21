@@ -90,7 +90,7 @@ class MyClubOnboardingMixin:
             for tbl in _RESET_TABLES:
                 self._conn.execute(f"DELETE FROM {tbl} WHERE pid = ?", (pid,))
             self._conn.execute(
-                "DELETE FROM matches WHERE (home_pid = ? OR away_pid = ?) AND match_category = 'VSCOM'",
+                "DELETE FROM matches WHERE (home_pid = ? OR away_pid = ?) AND (match_category = 'VSCOM' OR match_category LIKE 'MYCLUB%')",
                 (pid, pid),
             )
             self._conn.execute(

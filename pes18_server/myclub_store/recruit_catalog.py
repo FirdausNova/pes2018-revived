@@ -22,10 +22,15 @@ _ACTIVE_TEAMS: dict[int, str] = {}
 _ACTIVE_NATIONS: dict[int, str] = {}
 _ACTIVE_SOURCE: str = "Built-in DP4 Curated Pool (87 players)"
 _ACTIVE_COACH_COUNT: int = len(MARKET_COACHES)
+_ACTIVE_COACH_IDS: frozenset[int] = frozenset()
 
 
 def get_active_recruit_players() -> tuple[RecruitPlayer, ...]:
     return _ACTIVE_PLAYERS
+
+
+def get_active_coach_ids() -> frozenset[int]:
+    return _ACTIVE_COACH_IDS
 
 
 def get_player_default_ovr(gameplayer_id: int) -> int:
@@ -153,7 +158,7 @@ def get_catalog_status() -> dict[str, Any]:
 def activate_local_cpk_catalog(pes_game_dir: str | None = None) -> dict[str, Any]:
     """Scan local SmokePatch/DP4 CPK if available and activate full player/club/nation pool."""
     global _ACTIVE_PLAYERS, _ACTIVE_BY_ID, _ACTIVE_OVR_BY_ID, _ACTIVE_COST_BY_ID
-    global _ACTIVE_TEAMS, _ACTIVE_NATIONS, _ACTIVE_SOURCE, _ACTIVE_COACH_COUNT
+    global _ACTIVE_TEAMS, _ACTIVE_NATIONS, _ACTIVE_SOURCE, _ACTIVE_COACH_COUNT, _ACTIVE_COACH_IDS
     from .cpk_scanner import resolve_local_cpk_path, scan_local_cpk_players
 
     cpk_path = resolve_local_cpk_path(pes_game_dir)
@@ -186,6 +191,7 @@ def activate_local_cpk_catalog(pes_game_dir: str | None = None) -> dict[str, Any
     _ACTIVE_NATIONS = dict(nations_by_id)
     label = "SmokePatch X20" if "smkdb" in cpk_path.name.lower() else "PES 2018 DP4"
     _ACTIVE_SOURCE = f"{label} ({cpk_path.name})"
+    _ACTIVE_COACH_IDS = frozenset(int(c) for c in coach_ids)
     _ACTIVE_COACH_COUNT = len(coach_ids) or len(MARKET_COACHES)
     return get_catalog_status()
 
@@ -193,7 +199,7 @@ def activate_local_cpk_catalog(pes_game_dir: str | None = None) -> dict[str, Any
 def reset_recruit_catalog_to_builtin() -> None:
     """Restore deterministic built-in 87-player fallback pool (used in tests)."""
     global _ACTIVE_PLAYERS, _ACTIVE_BY_ID, _ACTIVE_OVR_BY_ID, _ACTIVE_COST_BY_ID
-    global _ACTIVE_TEAMS, _ACTIVE_NATIONS, _ACTIVE_SOURCE, _ACTIVE_COACH_COUNT
+    global _ACTIVE_TEAMS, _ACTIVE_NATIONS, _ACTIVE_SOURCE, _ACTIVE_COACH_COUNT, _ACTIVE_COACH_IDS
     _ACTIVE_PLAYERS = RECRUIT_PLAYERS
     _ACTIVE_BY_ID = {p.gameplayer_id: p for p in RECRUIT_PLAYERS}
     _ACTIVE_OVR_BY_ID = dict(PLAYER_DEFAULT_OVR_BY_ID)
@@ -202,3 +208,4 @@ def reset_recruit_catalog_to_builtin() -> None:
     _ACTIVE_NATIONS = {}
     _ACTIVE_SOURCE = "Built-in DP4 Curated Pool (87 players)"
     _ACTIVE_COACH_COUNT = len(MARKET_COACHES)
+    _ACTIVE_COACH_IDS = frozenset()

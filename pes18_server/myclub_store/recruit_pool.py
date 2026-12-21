@@ -189,7 +189,7 @@ MARKET_COACHES: tuple[dict[str, Any], ...] = (
     {"coach_id": 52, "management": 810, "overall": 87, "adaptability": 86, "gp": 25000, "pes_point": 620},
     {"coach_id": 100751, "management": 800, "overall": 86, "adaptability": 86, "gp": 24000, "pes_point": 600},
     {"coach_id": 262360, "management": 840, "overall": 89, "adaptability": 88, "gp": 29000, "pes_point": 720},
-    {"coach_id": 493405, "management": 830, "overall": 88, "adaptability": 87, "gp": 27000, "pes_point": 680},
+    {"coach_id": 362884, "management": 830, "overall": 88, "adaptability": 87, "gp": 27000, "pes_point": 680},
     {"coach_id": 362381, "management": 790, "overall": 85, "adaptability": 85, "gp": 22000, "pes_point": 560},
     {"coach_id": 262194, "management": 760, "overall": 83, "adaptability": 83, "gp": 19000, "pes_point": 480},
     {"coach_id": 131212, "management": 750, "overall": 83, "adaptability": 84, "gp": 18000, "pes_point": 450},
