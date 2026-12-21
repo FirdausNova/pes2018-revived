@@ -18,6 +18,7 @@ from .constants import (
     DEFAULT_PLAYER_SELL_GP,
 )
 from .recruit_catalog import get_player_cost, get_player_default_ovr
+from .starter_managers import STARTER_MANAGERS_BY_ID
 
 
 def _default_player_concept(affinity: int = 80) -> bytes:
@@ -101,16 +102,21 @@ def pack_myclub_player(row: dict[str, Any]) -> bytes:
 
 def pack_myclub_coach(row: dict[str, Any]) -> bytes:
     """Serialize one myclub_coaches row matching CMD_GET_MYCLUB_COACHLIST (0x14199C03B)."""
-    concept = _default_coach_concept()
+    cid = int(row["coach_id"])
+    starter = STARTER_MANAGERS_BY_ID.get(cid)
+    off_c = starter["off_concept"] if starter else _default_coach_concept()
+    def_c = starter["def_concept"] if starter else off_c
+    form_data = str(starter["formation_data"]) if starter else ""
+    overall = int(starter["overall"]) if starter else 75
     return packb(
         {
             "coach_unique_id": int(row["coach_unique_id"]),
-            "coach_id": int(row["coach_id"]),
+            "coach_id": cid,
             "contract_term": int(row["contract_term"]),
-            "offensive_main_concept": concept,
-            "defensive_main_concept": concept,
-            "formation_data": "",
-            "overall": 75,
+            "offensive_main_concept": off_c,
+            "defensive_main_concept": def_c,
+            "formation_data": form_data,
+            "overall": overall,
             "management": int(row["management"]),
             "adaptability": int(row["adaptability"]),
             "adaptability_rate": int(row.get("adaptability_rate") or DEFAULT_COACH_ADAPTABILITY_RATE),

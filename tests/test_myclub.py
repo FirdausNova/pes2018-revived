@@ -132,7 +132,8 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
                 self.assertEqual(ref["refunded_gp_list"], [])
 
                 sc = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_SPECIAL_COACH_DATA_LIST", "rqid": 3, "pid": pid})
-                self.assertEqual(sc["special_coach_list"], [])
+                self.assertEqual(len(sc["special_coach_list"]), 4)
+                self.assertEqual(unpackb(sc["special_coach_list"][0])["coach_name"], "SABATINI")
 
                 proc = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_PROCURABLE_GAMEPLAYERLIST", "rqid": 4, "pid": pid})
                 self.assertEqual(len(proc["gameplayer_list"]), proc["gameplayer_list_num"])

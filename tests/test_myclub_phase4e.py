@@ -196,10 +196,15 @@ class TestMyClubPhase4e(unittest.TestCase):
         self.assertEqual(u0["gp"], 10000)
         self.assertEqual(self._call("CMD_GET_MYCLUB_GAMEPLAYERLIST")["gameplayer_list_num"], 0)
 
-        # 2. Default coach selection + Create Team wizard with chosen Loan Star
+        # 2. Special Coach registration + Authentic 4 starter managers (Sabatini, Aramburu, Fischer, Roldan)
+        spec_c = self._call("CMD_GET_MYCLUB_SPECIAL_COACH_DATA_LIST")["special_coach_list"]
+        self.assertEqual([unpackb(b)["coach_name"] for b in spec_c], ["SABATINI", "ARAMBURU", "FISCHER", "ROLDAN"])
         dcoaches = self._call("CMD_GET_MYCLUB_DEFAULT_COACHLIST")
-        self.assertGreaterEqual(dcoaches["default_coach_list_num"], 3)
-        sel_cid = unpackb(dcoaches["default_coach_list"][0])["coach_id"]
+        self.assertEqual(dcoaches["default_coach_list_num"], 4)
+        dc0 = unpackb(dcoaches["default_coach_list"][0])
+        self.assertEqual((dc0["coach_id"], dc0["management"], dc0["overall"], dc0["adaptability"]), (900001, 280, 68, 65))
+        self.assertTrue(len(dc0["formation_data"]) > 100)
+        sel_cid = dc0["coach_id"]
         self._call(
             "CMD_CREATE_MYCLUB_TEAM",
             {

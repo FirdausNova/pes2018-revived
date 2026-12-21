@@ -21,18 +21,19 @@ log = logging.getLogger("pes18.myclub.onboarding")
 
 def _pack_default_coach(entry: dict[str, Any]) -> bytes:
     """Serialize one default_coach_list entry matching PES2018.exe 0x14259F750."""
-    concept = _default_coach_concept()
+    off_c = entry.get("off_concept") or _default_coach_concept()
+    def_c = entry.get("def_concept") or off_c
     return packb(
         {
             "coach_id": int(entry["coach_id"]),
             "pes_point": 0,
-            "overall": int(entry.get("overall") or 75),
-            "offensive_main_concept": concept,
-            "defensive_main_concept": concept,
-            "formation_data": "",
+            "overall": int(entry.get("overall") or 68),
+            "offensive_main_concept": off_c,
+            "defensive_main_concept": def_c,
+            "formation_data": str(entry.get("formation_data") or ""),
             "is_locked": "NO",
-            "management": int(entry.get("management") or 420),
-            "adaptability": int(entry.get("adaptability") or 75),
+            "management": int(entry.get("management") or 280),
+            "adaptability": int(entry.get("adaptability") or 65),
             "adaptability_rate": 100000,
             "is_use_variable_formation": "NO",
         }

@@ -22,6 +22,7 @@ from .constants import (
 )
 from .economy import deterministic_starter_selection
 from .recruit_pool import MARKET_COACHES
+from .starter_managers import DEFAULT_STARTER_MANAGERS, STARTER_MANAGERS_BY_ID
 
 # 7-day rolling Daily Login Bonus campaign (present_type, title, amount)
 DAILY_LOGIN_BONUS_SCHEDULE: tuple[tuple[str, str, int], ...] = (
@@ -74,22 +75,8 @@ class MyClubOnboardingMixin:
     _conn: sqlite3.Connection
 
     def list_myclub_default_coaches(self) -> list[dict[str, Any]]:
-        """Return starter manager choices for CMD_GET_MYCLUB_DEFAULT_COACHLIST."""
-        by_id = {int(c["coach_id"]): dict(c) for c in MARKET_COACHES}
-        chosen: list[dict[str, Any]] = []
-        seen: set[int] = set()
-        for cid in STARTER_COACH_IDS:
-            if cid in by_id and cid not in seen:
-                chosen.append(by_id[cid])
-                seen.add(cid)
-        for c in MARKET_COACHES:
-            cid = int(c["coach_id"])
-            if cid not in seen:
-                chosen.append(dict(c))
-                seen.add(cid)
-            if len(chosen) >= 6:
-                break
-        return chosen
+        """Return the 4 authentic PES 2018 starter managers (Sabatini, Aramburu, Fischer, Roldan)."""
+        return [dict(m) for m in DEFAULT_STARTER_MANAGERS]
 
     def reset_myclub_team(self, pid: int) -> dict[str, Any]:
         """Atomically wipe myClub club data & set progress_status=PROGRESS_CREATE_TEAM (preserves Coins)."""
@@ -183,9 +170,11 @@ class MyClubOnboardingMixin:
         base_tid = int(base_team_id) if int(base_team_id or 0) > 0 else DEFAULT_BASE_TEAM_ID
         default_cid, player_ids = deterministic_starter_selection(pid)
         sel_cid = int(coach_id) if int(coach_id or 0) > 0 else default_cid
-        coach_meta = next((c for c in MARKET_COACHES if int(c["coach_id"]) == sel_cid), None)
-        mgmt = int(coach_meta["management"]) if coach_meta else 420
-        adapt = int(coach_meta["adaptability"]) if coach_meta else 75
+        coach_meta = STARTER_MANAGERS_BY_ID.get(sel_cid) or next(
+            (c for c in MARKET_COACHES if int(c["coach_id"]) == sel_cid), None
+        )
+        mgmt = int(coach_meta["management"]) if coach_meta else 280
+        adapt = int(coach_meta["adaptability"]) if coach_meta else 65
 
         with self._conn:
             squad_id, total_players = self._provision_created_squad_in_tx(
