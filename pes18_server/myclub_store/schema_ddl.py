@@ -357,6 +357,13 @@ CREATE TABLE IF NOT EXISTS myclub_custom_news (
     created_at INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS myclub_news_reads (
+    pid INTEGER NOT NULL,
+    announce_id INTEGER NOT NULL,
+    read_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (pid, announce_id)
+);
+
 CREATE TABLE IF NOT EXISTS myclub_cloud_matches (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     pid INTEGER NOT NULL,

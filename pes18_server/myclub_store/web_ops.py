@@ -101,36 +101,44 @@ class MyClubWebOpsMixin:
             cur = self._conn.execute("DELETE FROM myclub_inbox WHERE present_id = ?", (int(present_id),))
             return cur.rowcount > 0
 
-    def list_myclub_custom_news(
-        self, kind: str | None = None, include_disabled: bool = False
-    ) -> list[dict[str, Any]]:
-        clauses: list[str] = []
-        params: list[Any] = []
+    def list_myclub_custom_news(self, kind: str | None = None, include_disabled: bool = False) -> list[dict[str, Any]]:
+        clauses, params = [], []
         if kind:
             clauses.append("kind = ?")
             params.append(str(kind).strip().upper())
         if not include_disabled:
             clauses.append("enabled = 1")
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-        rows = self._conn.execute(
-            f"SELECT * FROM myclub_custom_news {where} ORDER BY announce_id DESC",
-            params,
-        ).fetchall()
+        rows = self._conn.execute(f"SELECT * FROM myclub_custom_news {where} ORDER BY announce_id DESC", params).fetchall()
         return [dict(r) for r in rows]
 
-    def get_active_myclub_urgent_announcement(self) -> dict[str, Any] | None:
-        now = int(time.time())
+    def get_active_myclub_urgent_announcement(
+        self, pid: int = 0, mark_read: bool = False
+    ) -> dict[str, Any] | None:
+        now, pid = int(time.time()), int(pid or 0)
         row = self._conn.execute(
             """
-            SELECT * FROM myclub_custom_news
-            WHERE kind = 'URGENT' AND enabled = 1
-              AND (begin_date <= 0 OR begin_date <= ?)
-              AND (end_date <= 0 OR end_date >= ?)
-            ORDER BY announce_id DESC LIMIT 1
+            SELECT n.* FROM myclub_custom_news n
+            WHERE n.kind = 'URGENT' AND n.enabled = 1
+              AND (n.begin_date <= 0 OR n.begin_date <= ?)
+              AND (n.end_date <= 0 OR n.end_date >= ?)
+              AND (? <= 0 OR NOT EXISTS (
+                  SELECT 1 FROM myclub_news_reads r WHERE r.pid = ? AND r.announce_id = n.announce_id
+              ))
+            ORDER BY n.announce_id DESC LIMIT 1
             """,
-            (now, now),
+            (now, now, pid, pid),
         ).fetchone()
-        return dict(row) if row is not None else None
+        if row is None:
+            return None
+        out = dict(row)
+        if mark_read and pid > 0:
+            with self._conn:
+                self._conn.execute(
+                    "INSERT OR IGNORE INTO myclub_news_reads (pid, announce_id, read_at) VALUES (?, ?, ?)",
+                    (pid, int(out["announce_id"]), now),
+                )
+        return out
 
     def create_myclub_custom_news(self, data: dict[str, Any]) -> tuple[bool, int | str]:
         kind = str(data.get("kind") or "EVENT").strip().upper()
@@ -184,9 +192,10 @@ class MyClubWebOpsMixin:
         return True, f"Updated news #{aid}"
 
     def delete_myclub_custom_news(self, announce_id: int) -> bool:
+        aid = int(announce_id)
         with self._conn:
-            cur = self._conn.execute("DELETE FROM myclub_custom_news WHERE announce_id = ?", (int(announce_id),))
-            return cur.rowcount > 0
+            self._conn.execute("DELETE FROM myclub_news_reads WHERE announce_id = ?", (aid,))
+            return self._conn.execute("DELETE FROM myclub_custom_news WHERE announce_id = ?", (aid,)).rowcount > 0
 
     def update_myclub_club_profile(
         self,
@@ -247,14 +256,9 @@ class MyClubWebOpsMixin:
                 (pid, ht_nat, ht_lbl, ht_nm),
             )
         return True, {
-            "pid": pid,
-            "team_name": new_name,
-            "team_name_short": new_short,
-            "base_team_id": new_tid,
-            "base_team_name": get_team_name(new_tid),
-            "hometown_nation_id": ht_nat,
-            "hometown_label": ht_lbl,
-            "hometown_name": ht_nm,
+            "pid": pid, "team_name": new_name, "team_name_short": new_short,
+            "base_team_id": new_tid, "base_team_name": get_team_name(new_tid),
+            "hometown_nation_id": ht_nat, "hometown_label": ht_lbl, "hometown_name": ht_nm,
         }
 
     def update_account_player_profile(
@@ -370,16 +374,7 @@ class MyClubWebOpsMixin:
                 (pid, f"Cloud Match Bonus ({wins}W-{draws}D-{losses}L)", reward_gp, now),
             )
             pres = {
-                "present_id": int(cur.lastrowid or 0),
-                "title": f"Cloud Match Bonus ({wins}W-{draws}D-{losses}L)",
-                "item_type": "GP",
-                "amount": reward_gp,
-                "created_at": now,
+                "present_id": int(cur.lastrowid or 0), "title": f"Cloud Match Bonus ({wins}W-{draws}D-{losses}L)",
+                "item_type": "GP", "amount": reward_gp, "created_at": now,
             }
-            return {
-                "match_num": len(rows),
-                "win_num": wins,
-                "lose_num": losses,
-                "draw_num": draws,
-                "bonus_present": pres,
-            }
+            return {"match_num": len(rows), "win_num": wins, "lose_num": losses, "draw_num": draws, "bonus_present": pres}

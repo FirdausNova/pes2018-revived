@@ -114,8 +114,10 @@ class MyClubInboxHandlersMixin:
     def _cmd_get_urgent_announcement(
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_141919019..0x14191973A
-        ann = self.db.get_active_myclub_urgent_announcement()
+        # Verified in PES2018.exe sub_141919019..0x14191973A (only 1 command exists; mark read server-side)
+        p = self._resolve_session_player(session, req)
+        pid = p.pid if p else int(req.get("pid") or 0)
+        ann = self.db.get_active_myclub_urgent_announcement(pid=pid, mark_read=True)
         if ann is not None:
             return {
                 "is_announcement": "YES",
@@ -124,7 +126,7 @@ class MyClubInboxHandlersMixin:
                         "online_mode": str(req.get("online_mode") or "MYCLUB"),
                         "announcement_type": str(req.get("announcement_type") or "URGENT"),
                         "announcement_id": int(ann["announce_id"]),
-                        "read_check": "NO",
+                        "read_check": "YES",
                         "title": str(ann["title"] or ""),
                         "body": str(ann["body"] or ""),
                     }

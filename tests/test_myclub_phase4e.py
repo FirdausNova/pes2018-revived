@@ -335,6 +335,9 @@ class TestMyClubPhase4e(unittest.TestCase):
         urg = self._call("CMD_GET_URGENT_ANNOUNCEMENT")
         self.assertEqual(urg["is_announcement"], "YES")
         self.assertEqual(unpackb(urg["announcement_data"])["title"], "Jump Start Campaign")
+        # Second fetch for same player must NOT repeat popup (marked read server-side)
+        urg2 = self._call("CMD_GET_URGENT_ANNOUNCEMENT")
+        self.assertEqual(urg2["is_announcement"], "NO")
 
         # 4. Catalog, Online Info, Admin UI & Cloud Match Bonus (10 matches -> Inbox GP, idempotent!)
         sc_cat, _, body_cat = http._route("GET", "/api/catalog/status", b"")
