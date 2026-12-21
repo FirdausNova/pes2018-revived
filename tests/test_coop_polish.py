@@ -208,7 +208,14 @@ class TestCoopPolish(ServerTestCase):
             self.assertEqual(len(conf1["all_elected_playerlist"]), 18)
             td1 = unpackb(unpackb(conf1["my_team"])["team_data"])
             self.assertEqual(td1["member_num"], 18)
-            self.assertTrue(all(unpackb(m)["parameters"] == "" for m in td1["member_list"]))
+            for m in td1["member_list"]:
+                p_str = unpackb(m)["parameters"]
+                self.assertNotEqual(p_str, "NotImplement")
+                vals = [int(x) for x in p_str.split(",")]
+                self.assertEqual(len(vals), 94)
+                self.assertGreaterEqual(vals[44], 150)  # height cm (no Slenderman)
+                self.assertGreaterEqual(vals[45], 40)   # weight kg
+                self.assertGreaterEqual(vals[14], 40)   # abilities >= 40 (no OVR 40 bug)
         finally:
             self.dispatcher.cleanup_session(s1)
             self.dispatcher.cleanup_session(s2)

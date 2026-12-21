@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .player_params import clear_player_params_map, get_player_params_csv
 from .recruit_pool import (
     MARKET_COACHES,
     PLAYER_COST_BY_ID,
@@ -209,3 +210,4 @@ def reset_recruit_catalog_to_builtin() -> None:
     _ACTIVE_SOURCE = "Built-in DP4 Curated Pool (87 players)"
     _ACTIVE_COACH_COUNT = len(MARKET_COACHES)
     _ACTIVE_COACH_IDS = frozenset()
+    clear_player_params_map()

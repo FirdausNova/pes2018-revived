@@ -21,6 +21,8 @@ from typing import Any
 
 from ..msgpack_codec import packb, unpackb
 from ..myclub_store.constants import STARTER_GK_IDS, STARTER_OUTFIELD_IDS
+from ..myclub_store.player_params import get_player_params_csv
+from ..myclub_store.recruit_catalog import get_player_default_ovr
 from ..myclub_store.serializers import raw_gameplan_byte_size
 from .session import ClientSession
 
@@ -227,8 +229,7 @@ class MyClubCoopHandlersMixin:
         chosen = self._elect_coop_squad_entries(member_pids, room_key)
 
         def _ovr(gpid: int) -> int:
-            cat = self.db.get_catalog_player(gpid) if hasattr(self.db, "get_catalog_player") else None
-            return int(cat.get("ovr") or 75) if isinstance(cat, dict) else 75
+            return int(get_player_default_ovr(gpid) or 75)
 
         team_members = [
             packb(
@@ -236,7 +237,12 @@ class MyClubCoopHandlersMixin:
                     "gameplayer_id": int(c["gameplayer_id"]),
                     "uniform_number": pos,
                     "player_level": int(c.get("player_level") or 30),
-                    "parameters": _clean_coop_params(c.get("parameters")),
+                    "parameters": _clean_coop_params(c.get("parameters"))
+                    or get_player_params_csv(
+                        int(c["gameplayer_id"]),
+                        fallback_pos=0 if int(c["gameplayer_id"]) in STARTER_GK_IDS else 5,
+                        fallback_ovr=_ovr(int(c["gameplayer_id"])),
+                    ),
                 }
             )
             for pos, (_, c) in enumerate(chosen, start=1)
