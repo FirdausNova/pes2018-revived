@@ -212,15 +212,22 @@ class CoopClansHandlersMixin(CoopSocialHandlersMixin):
         *,
         viewer_pid: int,
         followed_pids: set[int] | None = None,
+        is_pending_list: bool = False,
     ) -> bytes:
-        # Verified in PES2018.exe 0x1425AF750 / 0x1425AFBD0 & 0x1425461F4 ("ENTRY"/"INVITE")
+        # Verified in PES2018.exe 0x140E4B3F0 & 0x142DB66F8 (2x4 UI action matrix):
+        #   type   : "JOIN" (0) or "INVITE" (1) — sending "ENTRY" parses to invalid (2) and blocks Accept!
+        #   status : "PENDING" (0 -> Accept/Reject dialog in REQUEST_LIST),
+        #            "REQUEST" (1 -> Cancel dialog in PENDING_LIST),
+        #            "ACCEPT" (2) / "REJECT" (3) -> Confirm result dialog.
         kind = str(row.get("kind") or "INVITE")
         other_pid = int(row["owner_pid"]) if int(row["target_pid"]) == viewer_pid else int(row["target_pid"])
         prof = self.db.get_or_create_coop_profile(other_pid) if other_pid > 0 else {}
+        raw_status = str(row.get("status") or "PENDING")
+        wire_status = "REQUEST" if (is_pending_list and raw_status == "PENDING") else raw_status
         return packb(
             {
-                "type": "INVITE" if kind == "INVITE" else "ENTRY",
-                "status": str(row.get("status") or "PENDING"),
+                "type": "INVITE" if kind == "INVITE" else "JOIN",
+                "status": wire_status,
                 "is_new": str(row.get("is_new") or "NO"),
                 "appliciant_user_id": self._pack_coop_user_info(other_pid),
                 "is_coop_beginner": str(prof.get("is_coop_beginner") or "NO"),
@@ -241,7 +248,10 @@ class CoopClansHandlersMixin(CoopSocialHandlersMixin):
         pid = self._resolve_coop_pid(session, req)
         rows = self.db.get_clan_pending_for_pid(pid) if pid > 0 else []
         followed = self.db.get_followed_pids(pid) if pid > 0 else set()
-        items = [self._pack_clan_request_entry(r, viewer_pid=pid, followed_pids=followed) for r in rows]
+        items = [
+            self._pack_clan_request_entry(r, viewer_pid=pid, followed_pids=followed, is_pending_list=True)
+            for r in rows
+        ]
         return {"pending_info_list": items, "pending_info_list_num": len(items)}
 
     def _cmd_invite_clan(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:

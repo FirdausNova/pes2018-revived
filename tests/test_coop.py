@@ -405,13 +405,18 @@ class TestOnlineCoop(ServerTestCase):
             mmode = self.dispatcher.dispatch(s2, {"msgid": "CMD_GET_CLAN_MEMBER_MODE", "rqid": 10, "pid": p1})
             self.assertEqual(mmode["clan_member_num"], 1)
 
-            # 5. Entry request type='ENTRY' + CMD_REJECT_CLAN_REQUEST with packed request_list
+            # 5. Entry request wire enums: type='JOIN', REQUEST_LIST status='PENDING', PENDING_LIST status='REQUEST'
             self.dispatcher.dispatch(s2, {"msgid": "CMD_ENTRY_CLAN", "rqid": 11, "target_pid": p1})
             reqs = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_CLAN_REQUEST_LIST", "rqid": 9})
             self.assertEqual(reqs["request_info_list_num"], 1)
             req_entry = unpackb(reqs["request_info_list"][0])
-            self.assertEqual(req_entry["type"], "ENTRY")
+            self.assertEqual(req_entry["type"], "JOIN")
             self.assertEqual(req_entry["status"], "PENDING")
+            pends = self.dispatcher.dispatch(s2, {"msgid": "CMD_GET_CLAN_PENDING_LIST", "rqid": 12})
+            self.assertEqual(pends["pending_info_list_num"], 1)
+            pend_entry = unpackb(pends["pending_info_list"][0])
+            self.assertEqual(pend_entry["type"], "JOIN")
+            self.assertEqual(pend_entry["status"], "REQUEST")
             self.dispatcher.dispatch(
                 s1, {"msgid": "CMD_REJECT_CLAN_REQUEST", "rqid": 10, "request_list": reqs["request_info_list"]}
             )
