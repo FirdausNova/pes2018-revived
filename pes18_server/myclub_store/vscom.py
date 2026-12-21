@@ -230,7 +230,8 @@ class MyClubVscomMixin:
         pid = int(pid)
         self.ensure_myclub_profile(pid)
         st = self.ensure_myclub_vscom_state(pid)
-        cpu_level = _normalize_cpu_level(st["cpu_level"])
+        cup_opp = self.get_active_compev_opponent(pid)
+        cpu_level = _normalize_cpu_level(cup_opp["cpu_level"] if cup_opp else st["cpu_level"])
         min_r, max_r, p_lvl, _ = _CPU_TIER_PROFILE[cpu_level]
         rng = random.Random(int(time.time() * 1000) ^ (pid << 8) ^ int(st["match_num"]))
 
@@ -254,8 +255,11 @@ class MyClubVscomMixin:
             rem = [p for p in all_players if p.gameplayer_id not in used]
             squad_players.extend(rem[: 18 - len(squad_players)])
 
-        tier_clubs = _COM_CLUBS_BY_TIER.get(cpu_level) or _COM_CLUBS_BY_TIER["NORMAL"]
-        club_id, fallback_name, short_name = rng.choice(tier_clubs)
+        if cup_opp:
+            club_id, fallback_name, short_name = cup_opp["team_id"], cup_opp["name"], cup_opp["short"]
+        else:
+            tier_clubs = _COM_CLUBS_BY_TIER.get(cpu_level) or _COM_CLUBS_BY_TIER["NORMAL"]
+            club_id, fallback_name, short_name = rng.choice(tier_clubs)
         cpk_name = get_team_name(club_id)
         team_name = cpk_name if not cpk_name.startswith("Club #") else fallback_name
         coach_id = int(rng.choice(MARKET_COACHES)["coach_id"])
@@ -312,6 +316,9 @@ class MyClubVscomMixin:
                 (pid, int(scout["agent_id"]), str(scout["skill"]), int(scout["grade"]), int(scout["sell_gp"])),
             )
             exp_entries = self._apply_postmatch_progression_in_tx(pid, req, bonus["game_res"], rank_rate)
+            u_g = nxt["goal"] - int(st["goal"])
+            o_g = nxt["lost_goal"] - int(st["lost_goal"])
+            self._advance_active_compev_in_tx(pid, bonus["game_res"], u_g, o_g, now)
             self._conn.execute(
                 "UPDATE myclub_vscom_state SET cpu_level=?, match_num=?, win_num=?, draw_num=?, lose_num=?, "
                 "cont_win_num=?, cont_win_max=?, goal=?, lost_goal=?, level_streak=?, first_win_day=?, "

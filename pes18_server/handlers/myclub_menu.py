@@ -174,6 +174,7 @@ class MyClubMenuHandlersMixin:
         p = self._resolve_session_player(session, req)
         pid = p.pid if p else int(req.get("pid") or 0)
         inbox = self.db.list_myclub_inbox(pid, unclaimed_only=True) if pid > 0 else []
+        ex_ch, ex_ch_nc = self.db.get_myclub_compev_menu_flags(pid) if pid > 0 else ("NO", "NO")
         return {
             "com_countWin_num": 0,
             "com_match_num": 0,
@@ -190,8 +191,8 @@ class MyClubMenuHandlersMixin:
             "resume_match": "NO",
             "exist_compe": "NO",
             "exist_compe_joinnable": "NO",
-            "exist_vscom_challenge": "NO",
-            "exist_vscom_challenge_not_cleared": "NO",
+            "exist_vscom_challenge": ex_ch,
+            "exist_vscom_challenge_not_cleared": ex_ch_nc,
             "exist_online_challenge": "NO",
             "exist_online_challenge_not_cleared": "NO",
             "is_free_enable": "YES",

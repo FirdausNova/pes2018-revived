@@ -389,3 +389,22 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
   - **`CMD_CREATE_MYCLUB_TEAM`** (`0x14259EBF8`, strings `0x14259ED10..0x14259EE50`): req `team_name`, `team_name_short`, `base_team_id`, `coach_id`, `rental_gameplayer_id`, `is_check_team_name`, `is_check_team_name_short`, `is_coach_texture_use`, `team_name_commentary_id`, `home_town` (`packb({nation_id, label, name})`); resp `{}`.
   - **`CMD_SEND_MYCLUB_PROGRESS_STATUS`** (`0x1425A45C8`, strings `0x1425A46B8..0x1425A4728`): req `status` (current `PROGRESS_*`); resp `next_status` (next `PROGRESS_*` state).
   - **`CMD_RESET_MYCLUB_TEAM`** (`0x14256AD18`, strings `0x14256AD14..0x14256AE40`): req `pid`; resp `{}` (resets `progress_status` back to `PROGRESS_CREATE_TEAM` to replay the intro movie and tutorial).
+
+### Phase 4c: VS COM Challenge Cup (`COMPEV`, 10 Commands — `PES2018.exe` IDA Pro Verified)
+- **Verified Enums**:
+  - `compe_mode` (live-verified & `sub_1402B70C0`): PES2018.exe sends **`COM`** for VS COM Challenge Cup (`CMD_JOIN_COMPEV_MODE`, `CMD_GET_COMPEV_MYENTRY_COMPEID`, `CMD_GET_COMPEV_LIST`); also supports `EVENT_COM_COMPE` / `VSCOM_COMPE` aliases (`EVENT_COMPE` for Online Challenge Cup).
+  - `compe_kind` (`sub_1402B5750`, `sub_1418C7DD0`, `0..3`): `ONEMATCH`, `KO`, `LEAGUE`, `COMEVENT`.
+  - `compe_license` (`sub_1418C7DB0`, `0..4`): `NO_LICENSE`, `UEFA_CHAMPIONS_LEAGUE`, `COPA_BRIDGESTONE_LIBERTADORES`, `COPA_BRIDGESTONE_LIBERTADORES_NEXT`, `OTHER`.
+  - `entry_type` (`sub_1418C7DC0`, `0..6`): `NONE`, `PART`, `PERFECT`, `NATIONAL`, `CLUB`, `TEAMSPIRIT`, `TEAMSTRENGTH`, `COACH`.
+  - `compe_log.status` (`sub_1418C7E00`): `PROGRESS`, `END`.
+  - `compe_log.result` (`sub_1402B5870`, `sub_1418C7DF0`): `NORESULT`, `FINISHWIN`, `FINISHLOSE`.
+  - `match_history[].win_lose` (`sub_1418C7F30`): `WIN`, `DRAW`, `LOSE`, `FORFEITEDGAME`, `RESULTRETURNWAIT`.
+- **10 `COMPEV` Commands** (`pes18_server/handlers/myclub_compev.py`, `pes18_server/myclub_store/compev.py`, schema `v9`):
+  - **`CMD_JOIN_COMPEV_MODE`** (`0x142562908`) / **`CMD_LEAVE_COMPEV_MODE`** (`0x142572BA8`): req `compe_mode`; resp `{}`.
+  - **`CMD_GET_COMPEV_MYENTRY_COMPEID`** (dec `sub_141968120`, `OnResponse` `sub_140E93030`): req `compe_mode`; resp `compe_mode`, `compe_id` (`0` if not entered), `compe_cpu_level`.
+  - **`CMD_GET_COMPEV_LIST`** (dec `sub_141941E50`, `OnResponse` `sub_140E85140`): req `compe_list_kind`, `compe_mode`; resp `compe_list_kind`, `compe_num`, `compe_list` (`list[packb(compe_info)]`). Active cups returned for `NOW_PLAY`; `OLD_ALL`/`OLD_MY`/`SCHEDULE` return `[]`.
+  - **`CMD_GET_COMPEV_INFO`** (dec `sub_141934E40`, `OnResponse` `sub_140E80E00`): req `compe_id`; resp `compe_data` (`packb({compe_info, clear_match_num, clear_win_point, ad_file_name, logo_file_name, event_compe_reward_list: [packb({cleared_count, compe_reward: pack_myclub_present})], event_compe_reward_info, usable_ball_id})`).
+  - **`CMD_JOIN_COMPEV`** (`0x142560D58`) / **`CMD_LEAVE_COMPEV`** (`0x142570F18`) / **`CMD_REENTRY_COMPEV`** (`0x142576ED8`): join, abandon, or re-enter a Challenge Cup (re-entry clears `match_history` & resets `status="PROGRESS", result="NORESULT"` while preserving `cleared_count`).
+  - **`CMD_GET_COMPEV_MAINMENU_INFO`** (dec `sub_1419665E0`, `OnResponse` `sub_140E92600`): req `target_pid`, `compe_id`; resp `compe_log` (`packb({status, result, match_history: [packb({division_point, enemy_team_id, home_score, away_score, enemy_side, enemy_name, is_finished_match, win_lose, enemy_cpu_level})], cleared_count})`).
+  - **`CMD_SYNC_COMPEV_PROGRESS`** (`0x142579448`): req `target_pid`, `room_id`; resp `{}`.
+  - **Match Execution Reuse**: VS COM Challenge Cup matches run through `CMD_GET_MYCLUB_VSCOM_OPPONENT` (serving the active cup's scheduled opponent) and `CMD_SET_MYCLUB_VSCOM_GAMERESULT` (atomically advancing `match_history`, evaluating `ONEMATCH`/`KO`/`LEAGUE` completion, and delivering First-Time / Repeat Clear GP rewards to `myclub_inbox` inside the same deduplicated transaction).

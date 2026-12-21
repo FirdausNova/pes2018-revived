@@ -22,6 +22,7 @@ from .dlc_store import DlcStore, MAX_LIVEUPDATE_BYTES
 from .http_admin import AdminHttpHandlersMixin
 from .http_admin_myclub import AdminMyClubHttpMixin
 from .http_portal import PortalHttpHandlersMixin
+from .myclub_store.compev_banners import get_compev_default_asset
 
 log = logging.getLogger("pes18.http")
 
@@ -348,6 +349,8 @@ class Pes18HttpServer(AdminHttpHandlersMixin, AdminMyClubHttpMixin, PortalHttpHa
         raw = self.db.get_competition_asset_by_filename(fname)
         if raw is None:
             raw = self.db.get_pesleague_default_banner(fname)
+        if raw is None:
+            raw = get_compev_default_asset(fname)
         if raw is None:
             log.info("HTTP comp asset fname=%r -> 404 Not Found", fname)
             return 404, "text/plain", b"Banner Not Found"
