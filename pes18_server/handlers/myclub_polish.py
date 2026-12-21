@@ -23,14 +23,14 @@ def pack_myclub_achievement_list(rows: list[dict[str, Any]]) -> list[bytes]:
                         {
                             "present_id": aid * 100 + idx,
                             "title": f"{r['title']} Lv.{idx}",
-                            "item_type": "GP",
-                            "amount": int(reward_gp),
+                            "item_type": "PES_POINT",
+                            "amount": int(reward_coins),
                             "created_at": now,
                         }
                     ),
                 }
             )
-            for idx, (target_v, reward_gp) in enumerate(r["milestones"], start=1)
+            for idx, (target_v, reward_coins) in enumerate(r["milestones"], start=1)
         ]
         out.append(
             packb(
@@ -82,7 +82,7 @@ class MyClubPolishHandlersMixin:
                                 {
                                     "present_id": int(c["achievement_id"]) * 100 + int(c["received_level"]),
                                     "title": str(c["title"]),
-                                    "item_type": "GP",
+                                    "item_type": str(c.get("item_type") or "PES_POINT"),
                                     "amount": int(c["amount"]),
                                     "created_at": int(c["created_at"]),
                                 }

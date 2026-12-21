@@ -40,7 +40,7 @@ This document defines the server-authoritative economy, post-match progression, 
 | Daily First Win of the Day | `+1,500 GP` once per UTC calendar day (`YYYY-MM-DD`) on `WIN` |
 | Onboarding & Welcome Gifts | `0 GP` after Reset Team (Coins preserved), `2,500 GP` Welcome Inbox, `1` Silver+ Welcome Special Agent + `3` modest 3★ Scouts, `1×` each starter item |
 | Daily Login Bonus (7-day cycle) | `1,000 GP -> 20 Coins -> 1,500 GP -> 20 Coins -> 2,000 GP -> 30 Coins -> 3,000 GP` (`7,500 GP + 70 Coins` / week) |
-| Challenge Cups & Records | VS COM Cups `5,000 / 10,000 / 15,000 GP` (repeat `500 / 1,000 / 1,500 GP`), Online Cups `5,000 / 10,000 GP`, Records `500..5,000 GP` |
+| Challenge Cups & Records | VS COM Cups `5,000 / 10,000 / 15,000 GP` (repeat `500 / 1,000 / 1,500 GP`), Online Cups `5,000 / 10,000 GP`, Records `50 / 100 / 200 myClub Coins` (`PES_POINT`, matching Konami PES 2018) |
 | Free Scout Reward | 1 Scout per completed match: `grade = 4` (Win vs `VERYHARD+`), `3` (Win), `2` (Draw), `1` (Loss) |
 | Legend & Dummy Separation | Classified from CPK binary tables (`Team.bin` `ttype==2` Classic teams, `SpecialPlayerAssignment.bin` `kind==5` EXTRA Legends, DP4 42 Legend IDs); Legends are excluded from all Scouts, Top Agents, and regular Special Agents (available via `LEAGUE_LEGENDS` / custom Box Draws in `/admin`), while ML NewFace/Default/Montage/PES United dummies are excluded completely |
 | CPU Difficulty Ladder | 2 consecutive `WIN`s promote 1 tier; 2 consecutive `LOSE`s demote 1 tier; `DRAW` resets streak |

@@ -16,18 +16,18 @@ from .constants import (
 )
 from .training import _compute_level_from_exp
 
-# Authentic Konami PES 2018 myClub Records/Achievements scale (500..5,000 GP)
+# Authentic Konami PES 2018 myClub Records/Achievements rewards (myClub Coins: 50 / 100 / 200)
 MYCLUB_ACHIEVEMENT_DEFS: tuple[tuple[str, str, tuple[tuple[int, int], ...]], ...] = (
-    ("PLAY_VSCOM_MATCH", "VS COM Matches", ((1, 500), (5, 1500), (20, 5000))),
-    ("JOIN_VSCOM_COMPE", "VS COM Challenge Cup", ((1, 1000), (3, 3000))),
-    ("PLAY_RANK_MATCH", "myClub Divisions Matches", ((1, 1000), (5, 2500), (20, 5000))),
-    ("PLAY_RANK_MATCH_COACH", "myClub Divisions (SIM)", ((1, 500), (5, 2000))),
-    ("GET_PLAYER_BY_TOP_AGENT", "Top Agent Signings", ((1, 500), (5, 2000))),
-    ("GET_PLAYER_BY_SPECIAL_AGENT", "Special Agent Signings", ((1, 500), (5, 2000))),
-    ("GET_PLAYER_BY_SCOUT", "Scout Signings", ((1, 500), (5, 2000))),
-    ("GET_COACH", "Managers Signed", ((1, 500), (3, 1500))),
-    ("EXTEND_PLAYER_CONTRACT", "Contract Renewals", ((1, 500), (10, 2000))),
-    ("RECV_PRESENT", "Inbox Claims", ((1, 500), (5, 1500))),
+    ("PLAY_VSCOM_MATCH", "VS COM Matches", ((1, 50), (5, 100), (20, 200))),
+    ("JOIN_VSCOM_COMPE", "VS COM Challenge Cup", ((1, 50), (3, 100))),
+    ("PLAY_RANK_MATCH", "myClub Divisions Matches", ((1, 50), (5, 100), (20, 200))),
+    ("PLAY_RANK_MATCH_COACH", "myClub Divisions (SIM)", ((1, 50), (5, 100))),
+    ("GET_PLAYER_BY_TOP_AGENT", "Top Agent Signings", ((1, 50), (5, 100))),
+    ("GET_PLAYER_BY_SPECIAL_AGENT", "Special Agent Signings", ((1, 50), (5, 100))),
+    ("GET_PLAYER_BY_SCOUT", "Scout Signings", ((1, 50), (5, 100))),
+    ("GET_COACH", "Managers Signed", ((1, 50), (3, 100))),
+    ("EXTEND_PLAYER_CONTRACT", "Contract Renewals", ((1, 50), (10, 100))),
+    ("RECV_PRESENT", "Inbox Claims", ((1, 50), (5, 100))),
 )
 _ACHIEVEMENT_MAP = {cat: (title, miles) for cat, title, miles in MYCLUB_ACHIEVEMENT_DEFS}
 
@@ -164,14 +164,16 @@ class MyClubAchievementsMixin:
     def claim_myclub_achievements(
         self, pid: int, category: str = "", claim_all: bool = False
     ) -> list[dict[str, Any]]:
-        """Atomically claim eligible myClub achievement milestone GP rewards."""
+        """Atomically claim eligible myClub Records milestone Coin rewards."""
         pid = int(pid)
         items = self.list_myclub_achievements(pid)
         target_cat = str(category or "").strip().upper()
         now = int(time.time())
         claimed: list[dict[str, Any]] = []
         with self._conn:
-            cur_gp = int(self._conn.execute("SELECT gp FROM myclub_profiles WHERE pid = ?", (pid,)).fetchone()["gp"])
+            cur_coins = int(
+                self._conn.execute("SELECT pes_point FROM myclub_profiles WHERE pid = ?", (pid,)).fetchone()["pes_point"]
+            )
             total_added = 0
             for item in items:
                 cat = str(item["category"])
@@ -181,21 +183,22 @@ class MyClubAchievementsMixin:
                 val = int(item["value"])
                 recv = int(item["received_level"])
                 new_recv = recv
-                for lvl_idx, (target_v, reward_gp) in enumerate(miles, start=1):
+                for lvl_idx, (target_v, reward_coins) in enumerate(miles, start=1):
                     if lvl_idx <= recv or val < target_v:
                         continue
                     new_recv = lvl_idx
-                    total_added += int(reward_gp)
+                    total_added += int(reward_coins)
                     self._conn.execute(
-                        "INSERT INTO myclub_economy_ledger (pid, delta_gp, delta_coins, reason, created_at) VALUES (?, ?, 0, ?, ?)",
-                        (pid, int(reward_gp), f"achievement:{cat}:lv{lvl_idx}", now),
+                        "INSERT INTO myclub_economy_ledger (pid, delta_gp, delta_coins, reason, created_at) VALUES (?, 0, ?, ?, ?)",
+                        (pid, int(reward_coins), f"achievement:{cat}:lv{lvl_idx}", now),
                     )
                     claimed.append(
                         {
                             "achievement_id": int(item["achievement_id"]),
                             "category": cat,
                             "title": f"{item['title']} Lv.{lvl_idx}",
-                            "amount": int(reward_gp),
+                            "item_type": "PES_POINT",
+                            "amount": int(reward_coins),
                             "received_level": lvl_idx,
                             "received_all": lvl_idx >= len(miles),
                             "created_at": now,
@@ -212,9 +215,12 @@ class MyClubAchievementsMixin:
                         (pid, cat, val, new_recv, now),
                     )
             if total_added > 0:
-                new_gp = cur_gp + total_added
-                self._conn.execute("UPDATE myclub_profiles SET gp = ?, updated_at = ? WHERE pid = ?", (new_gp, now, pid))
-                self._conn.execute("UPDATE players SET gp = ? WHERE pid = ?", (new_gp, pid))
+                new_coins = cur_coins + total_added
+                self._conn.execute(
+                    "UPDATE myclub_profiles SET pes_point = ?, updated_at = ? WHERE pid = ?",
+                    (new_coins, now, pid),
+                )
+                self._conn.execute("UPDATE players SET pes_point = ? WHERE pid = ?", (new_coins, pid))
             self._finish_records_tutorial_in_tx(pid, now)
         return claimed
 

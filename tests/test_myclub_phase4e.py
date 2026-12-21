@@ -55,23 +55,25 @@ class TestMyClubPhase4e(unittest.TestCase):
         self.assertIn("PLAY_VSCOM_MATCH", cats)
         self.assertIn("JOIN_VSCOM_COMPE", cats)
 
-        # Increment PLAY_VSCOM_MATCH to 1 -> becomes claimable (500 GP)
+        # Increment PLAY_VSCOM_MATCH to 1 -> becomes claimable (50 myClub Coins, matching Konami PES 2018)
         self._call("CMD_SET_MYCLUB_ACHIEVEMENT", {"achievement_category": "PLAY_VSCOM_MATCH"})
         self._call("CMD_SEND_MYCLUB_READ_ACHIEVEMENTLIST", {"achievement_category_list": ["PLAY_VSCOM_MATCH"]})
         lst1 = [unpackb(b) for b in self._call("CMD_GET_MYCLUB_ACHIEVEMENTLIST")["achievement_list"]]
         vs_row = next(r for r in lst1 if r["achievement_category"] == "PLAY_VSCOM_MATCH")
         self.assertEqual(vs_row["value"], 1)
         self.assertEqual(vs_row["is_new"], "NO")
+        m0_pres = unpackb(unpackb(vs_row["milestone_list"][0])["present"])
+        self.assertEqual((m0_pres["present_type"], m0_pres["count"]), ("PES_POINT", 50))
 
-        gp_before = self.db.ensure_myclub_profile(self.pid)["gp"]
+        coins_before = self.db.ensure_myclub_profile(self.pid)["pes_point"]
         recv = self._call("CMD_RECV_MYCLUB_ACHIEVEMENT_BONUS", {"achievement_category": "PLAY_VSCOM_MATCH", "is_all": "NO"})
         self.assertEqual(len(recv["recv_achievement_list"]), 1)
-        self.assertEqual(self.db.ensure_myclub_profile(self.pid)["gp"], gp_before + 500)
+        self.assertEqual(self.db.ensure_myclub_profile(self.pid)["pes_point"], coins_before + 50)
 
         # Second claim on same milestone must be idempotent (0 rewards)
         recv2 = self._call("CMD_RECV_MYCLUB_ACHIEVEMENT_BONUS", {"achievement_category": "PLAY_VSCOM_MATCH", "is_all": "NO"})
         self.assertEqual(len(recv2["recv_achievement_list"]), 0)
-        self.assertEqual(self.db.ensure_myclub_profile(self.pid)["gp"], gp_before + 500)
+        self.assertEqual(self.db.ensure_myclub_profile(self.pid)["pes_point"], coins_before + 50)
 
     def test_coach_contract_update_special_training_coins_wishlist_and_myclub_complg(self) -> None:
         # 1. Coach free Norma contract extension
@@ -274,6 +276,59 @@ class TestMyClubPhase4e(unittest.TestCase):
         self.assertEqual(lb2["is_bonus"], "NO")
         feed = self._call("CMD_GET_MYCLUB_EVENT_FEED")
         self.assertGreaterEqual(len(feed["news_info"]), 2)
+
+    def test_web_rest_api_club_switch_custom_inbox_and_custom_news(self) -> None:
+        import json as _json
+        from pes18_server.http_server import Pes18HttpServer
+
+        http = Pes18HttpServer(self.cfg, self.db)
+
+        # 1. Change myClub Club (logo/kits/name) & base player profile from Web JSON API
+        sc, _, body = http._route(
+            "POST", "/api/myclub/club",
+            _json.dumps({"pid": self.pid, "base_team_id": 101, "team_name": "Web Arsenal FC", "team_name_short": "ARS"}).encode(),
+        )
+        self.assertEqual(sc, 200)
+        self.assertEqual(_json.loads(body)["club"]["base_team_id"], 101)
+        u = self._call("CMD_GET_MYCLUB_USER_INFO")
+        self.assertEqual((u["base_team_id"], u["team_name"], u["team_name_short"]), (101, "Web Arsenal FC", "ARS"))
+
+        sc_a, _, body_a = http._route("GET", f"/api/account?pid={self.pid}", b"")
+        self.assertEqual(sc_a, 200)
+        self.assertEqual(_json.loads(body_a)["account"]["team_name"], "Web Arsenal FC")
+
+        # 2. Custom Inbox gift via JSON API (broadcast & single) -> visible in CMD_GET_MYCLUB_PRESENTLIST
+        sc_in, _, body_in = http._route(
+            "POST", "/api/myclub/inbox/send",
+            _json.dumps({"pid": "all", "title": "Jump Start Bonus", "item_type": "COINS", "amount": 100}).encode(),
+        )
+        self.assertEqual(sc_in, 200)
+        self.assertEqual(_json.loads(body_in)["delivered_count"], 1)
+        plist = [unpackb(b) for b in self._call("CMD_GET_MYCLUB_PRESENTLIST")["present_list"]]
+        self.assertTrue(any(p["title"] == "Jump Start Bonus" and p["present_type"] == "PES_POINT" and p["count"] == 100 for p in plist))
+
+        # 3. Custom myClub EVENT ticker + URGENT popup via JSON API -> live TCP commands return them!
+        http._route(
+            "POST", "/api/myclub/news/create",
+            _json.dumps({"kind": "EVENT", "title": "Ticker", "body": "Custom Event Ticker Live!"}).encode(),
+        )
+        http._route(
+            "POST", "/api/myclub/news/create",
+            _json.dumps({"kind": "URGENT", "title": "Jump Start Campaign", "body": "10,000 GP Everyday!"}).encode(),
+        )
+        ev = [unpackb(b) for b in self._call("CMD_GET_MYCLUB_EVENT_FEED")["news_info"]]
+        self.assertEqual(ev[0]["text"], "Custom Event Ticker Live!")
+        urg = self._call("CMD_GET_URGENT_ANNOUNCEMENT")
+        self.assertEqual(urg["is_announcement"], "YES")
+        self.assertEqual(unpackb(urg["announcement_data"])["title"], "Jump Start Campaign")
+
+        # 4. Catalog & Online Info endpoints respond cleanly
+        sc_cat, _, body_cat = http._route("GET", "/api/catalog/status", b"")
+        self.assertEqual(sc_cat, 200)
+        self.assertTrue(_json.loads(body_cat)["ok"])
+        sc_inf, _, body_inf = http._route("GET", "/api/info", b"")
+        self.assertEqual(sc_inf, 200)
+        self.assertGreaterEqual(_json.loads(body_inf)["count"], 1)
 
 
 if __name__ == "__main__":

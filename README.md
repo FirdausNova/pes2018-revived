@@ -77,6 +77,7 @@ Point the 8 Konami domains to your server's IP address (`<SERVER_IP>`, e.g., `12
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Module map, request flow, dependency rules, and testing strategy
 - [docs/PROTOCOL.md](docs/PROTOCOL.md) — Protocol specification, crypto, WatchList pushes, `UtilDlImg` / AFP textures, and `PES2018.exe` RE notes
 - [docs/MYCLUB_RULES.md](docs/MYCLUB_RULES.md) — myClub economy, post-match progression, idempotency, and Legend separation rules
+- [docs/API.md](docs/API.md) — HTTP JSON REST API for Web Portals (Accounts, Change myClub Club, Custom Inbox, Custom News & Catalog)
 - [docs/CUSTOM_PATCHES.md](docs/CUSTOM_PATCHES.md) — PES 2018 engine rules for using any custom CPK patch (licensing, `DpFileList.bin`, LiveUpdate, and P2P sync)
 - [docs/MILESTONES.md](docs/MILESTONES.md) — Development milestones & reverse-engineering roadmap
 - [docs/ISSUES.md](docs/ISSUES.md) — Open & resolved issue tracker

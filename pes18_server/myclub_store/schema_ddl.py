@@ -343,4 +343,16 @@ CREATE TABLE IF NOT EXISTS myclub_login_bonus (
     day_index INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS myclub_custom_news (
+    announce_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL DEFAULT 'EVENT',
+    category TEXT NOT NULL DEFAULT 'CAMPAIGN',
+    title TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    begin_date INTEGER NOT NULL DEFAULT 0,
+    end_date INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL DEFAULT 0
+);
 """

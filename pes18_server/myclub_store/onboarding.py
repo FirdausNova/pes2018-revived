@@ -276,8 +276,31 @@ class MyClubOnboardingMixin:
         return {"items": items, "today_bonus_number": day_idx, "is_bonus": is_bonus}
 
     def list_myclub_event_feed(self) -> list[dict[str, Any]]:
-        """Build live server event ticker entries for CMD_GET_MYCLUB_EVENT_FEED."""
+        """Build live server event ticker entries for CMD_GET_MYCLUB_EVENT_FEED (DB-backed with defaults)."""
         now = int(time.time())
+        custom = self._conn.execute(
+            """
+            SELECT * FROM myclub_custom_news
+            WHERE kind = 'EVENT' AND enabled = 1
+              AND (begin_date <= 0 OR begin_date <= ?)
+              AND (end_date <= 0 OR end_date >= ?)
+            ORDER BY announce_id DESC
+            """,
+            (now, now),
+        ).fetchall()
+        if custom:
+            return [
+                {
+                    "kind": "EVENT",
+                    "announce_id": int(r["announce_id"]),
+                    "begin_date": int(r["begin_date"] or (now - 3600)),
+                    "end_date": int(r["end_date"] or (now + 7 * 86400)),
+                    "match_num": 0,
+                    "text": str(r["body"] or r["title"] or ""),
+                    "category": str(r["category"] or "CAMPAIGN"),
+                }
+                for r in custom
+            ]
         return [
             {
                 "kind": "EVENT",
@@ -294,7 +317,7 @@ class MyClubOnboardingMixin:
                 "begin_date": now - 3600,
                 "end_date": now + 7 * 86400,
                 "match_num": 1,
-                "text": "VS COM & Online Challenge Cups open now — earn up to 40,000 GP First-Time Rewards!",
+                "text": "VS COM & Online Challenge Cups open now — earn up to 15,000 GP First-Time Rewards!",
                 "category": "COMPE",
             },
         ]

@@ -44,6 +44,7 @@ from .schema import MyClubSchemaMixin
 from .squad import MyClubSquadMixin
 from .training import MyClubTrainingMixin
 from .vscom import MyClubVscomMixin
+from .web_ops import MyClubWebOpsMixin
 
 __all__ = [
     "CONTRACT_MINUTES_PER_MATCH",
@@ -95,5 +96,6 @@ class MyClubStoreMixin(
     MyClubDivisionsMixin,
     MyClubAchievementsMixin,
     MyClubOnboardingMixin,
+    MyClubWebOpsMixin,
 ):
     """Combined myClub persistence mixin composed into Database."""

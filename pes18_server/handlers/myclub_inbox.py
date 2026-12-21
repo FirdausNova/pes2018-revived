@@ -115,6 +115,21 @@ class MyClubInboxHandlersMixin:
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
         # Verified in PES2018.exe sub_141919019..0x14191973A
+        ann = self.db.get_active_myclub_urgent_announcement()
+        if ann is not None:
+            return {
+                "is_announcement": "YES",
+                "announcement_data": packb(
+                    {
+                        "online_mode": str(req.get("online_mode") or "MYCLUB"),
+                        "announcement_type": str(req.get("announcement_type") or "URGENT"),
+                        "announcement_id": int(ann["announce_id"]),
+                        "read_check": "NO",
+                        "title": str(ann["title"] or ""),
+                        "body": str(ann["body"] or ""),
+                    }
+                ),
+            }
         return {
             "is_announcement": "NO",
             "announcement_data": packb(
