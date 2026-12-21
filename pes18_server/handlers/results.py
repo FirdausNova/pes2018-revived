@@ -336,7 +336,7 @@ class ResultsHandlersMixin:
                         ),
                         "name": pname,
                         "side": side,
-                        "is_com": "NO",
+                        "is_com": "YES" if pid == 0 else "NO",
                         "cpu_level": "NORMAL",
                         "is_beginner": "NO",
                         "is_follow": "NO",

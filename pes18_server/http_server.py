@@ -22,6 +22,7 @@ from .dlc_store import DlcStore, MAX_LIVEUPDATE_BYTES
 from .http_admin import AdminHttpHandlersMixin
 from .http_admin_myclub import AdminMyClubHttpMixin
 from .http_portal import PortalHttpHandlersMixin
+from .http_store import StoreHttpHandlersMixin
 from .myclub_store.compev_banners import get_compev_default_asset
 
 log = logging.getLogger("pes18.http")
@@ -31,7 +32,7 @@ MAX_HTTP_BODY = 256 * 1024
 HTTP_READ_TIMEOUT = 15.0
 
 
-class Pes18HttpServer(AdminHttpHandlersMixin, AdminMyClubHttpMixin, PortalHttpHandlersMixin):
+class Pes18HttpServer(AdminHttpHandlersMixin, AdminMyClubHttpMixin, PortalHttpHandlersMixin, StoreHttpHandlersMixin):
     def __init__(
         self,
         cfg: ServerConfig,
@@ -55,6 +56,7 @@ class Pes18HttpServer(AdminHttpHandlersMixin, AdminMyClubHttpMixin, PortalHttpHa
             "CMD_GET_MYCLUB_RANKING": self._handle_myclub_ranking,
             "CMD_GET_MYCLUB_RANKING_BYID": self._handle_myclub_ranking,
             "CMD_GET_MYCLUB_RANKING_BYID_CLIENT": self._handle_myclub_ranking,
+            **self._store_msgid_routes(),
         }
         self._exact_routes = {
             ("GET", "/"): self._handle_portal_page,
@@ -79,6 +81,7 @@ class Pes18HttpServer(AdminHttpHandlersMixin, AdminMyClubHttpMixin, PortalHttpHa
             ("/rank_byid", self._handle_ranking),
             ("/rank", self._handle_ranking),
             ("get_trial_url_list.php", self._handle_trial_url_list),
+            *self._store_suffix_routes(),
         )
 
     async def start(self) -> None:

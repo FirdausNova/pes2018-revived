@@ -46,8 +46,8 @@ class TestMyClubPhase4e(unittest.TestCase):
         return resp
 
     def test_achievements_list_set_read_claim_and_idempotency(self) -> None:
-        self.assertEqual(MYCLUB_SCHEMA_VERSION, 11)
-        self.assertEqual(self.db.get_myclub_schema_version(), 11)
+        self.assertEqual(MYCLUB_SCHEMA_VERSION, 12)
+        self.assertEqual(self.db.get_myclub_schema_version(), 12)
 
         lst0 = self._call("CMD_GET_MYCLUB_ACHIEVEMENTLIST")
         self.assertEqual(lst0["achievement_list_num"], 10)
@@ -111,6 +111,80 @@ class TestMyClubPhase4e(unittest.TestCase):
         names = [unpackb(b)["compe_name"] for b in mc_comps["compe_list"]]
         self.assertIn("myClub Open Cup", names)
         self.assertIn("myClub SIM Championship", names)
+
+    def test_unlock_modes_online_challenge_wdl_and_store_flow(self) -> None:
+        import json as _json
+        from pes18_server.http_server import Pes18HttpServer
+        from pes18_server.myclub_store.compev_banners import get_compev_default_asset
+
+        # 1. Main menu unlocks Friendly Match (all 3 enable flags YES) + Competitions + Online Challenge Cup
+        menu0 = self._call("CMD_GET_MYCLUB_MAINMENU_INFO")
+        self.assertEqual(menu0["is_free_enable"], "YES")
+        self.assertEqual(menu0["is_coop_enable"], "YES")
+        self.assertEqual(menu0["is_pesleague_enable"], "YES")
+        self.assertEqual(menu0["exist_compe"], "YES")
+        self.assertEqual(menu0["exist_compe_joinnable"], "YES")
+        self.assertEqual(menu0["exist_online_challenge"], "YES")
+        self.assertEqual(menu0["exist_online_challenge_not_cleared"], "YES")
+
+        # 2. Online Challenge Cup live wire compe_mode="EVENT" returns 2 cups + PNG banners/logos
+        self._call("CMD_JOIN_COMPEV_MODE", {"compe_mode": "EVENT"})
+        ev_list = self._call("CMD_GET_COMPEV_LIST", {"compe_list_kind": "NOW_PLAY", "compe_mode": "EVENT"})
+        self.assertEqual(ev_list["compe_num"], 2)
+        ev_ids = [unpackb(b)["compe_id"] for b in ev_list["compe_list"]]
+        self.assertEqual(ev_ids, [5101, 5102])
+        self.assertTrue((get_compev_default_asset("compev_banner_5101") or b"").startswith(b"\x89PNG"))
+        self.assertTrue((get_compev_default_asset("compev_logo_5102") or b"").startswith(b"\x89PNG"))
+
+        # 3. VS COM match populates game_result_wdl (club emblem + WIN), com_result_list, and LAST 20 RESULTS
+        self._call(
+            "CMD_SET_MYCLUB_VSCOM_GAMERESULT",
+            {
+                "cpu_level": "NORMAL",
+                "winner_side": "WINNER_HOME",
+                "team": [108, 101],
+                "score": [packb({"score_1st": 3, "score_2nd": 0}), packb({"score_1st": 1, "score_2nd": 0})],
+            },
+        )
+        menu1 = self._call("CMD_GET_MYCLUB_MAINMENU_INFO")
+        self.assertEqual(menu1["com_match_num"], 1)
+        self.assertEqual(len(menu1["game_result_wdl"]), 1)
+        wdl0 = unpackb(menu1["game_result_wdl"][0])
+        self.assertEqual(wdl0["team_id"], 101)
+        self.assertEqual(wdl0["game_result"], "WIN")
+        self.assertEqual(menu1["com_result_list_num"], 1)
+        self.assertEqual(unpackb(menu1["com_result_list"][0])["team_id"], 101)
+        hist = self._call("CMD_GET_GAMERESULTS", {"game_res_type": "ALL"})
+        self.assertEqual(hist["rlist_num"], 1)
+        h0 = unpackb(hist["rlist"][0])
+        self.assertEqual(h0["team"], [108, 101])
+        self.assertEqual(unpackb(h0["player"][1])["is_com"], "YES")
+
+        # 4. myClub Store TCP + HTTP Steam MicroTxn lifecycle (atomic + idempotent Coin top-up)
+        self.assertEqual(self._call("CMD_CHECK_MYCLUB_STORE")["is_enable"], "YES")
+        prods = self._call("CMD_GET_STORE_PRODUCT_LIST")
+        self.assertEqual(prods["product_list_num"], 6)
+        coins_before = int(self.db.ensure_myclub_profile(self.pid)["pes_point"])
+        tx = self._call("CMD_START_STORE_TRANSACTION", {"product_id": 102, "use_num": 1})
+        self.assertGreater(tx["transaction_id"], 0)
+        self._call("CMD_END_STORE_TRANSACTION", {"product_id": 102, "transaction_id": tx["transaction_id"]})
+        self.assertEqual(int(self.db.ensure_myclub_profile(self.pid)["pes_point"]), coins_before + 250)
+        # Replaying same transaction_id must be idempotent
+        self._call("CMD_END_STORE_TRANSACTION", {"product_id": 102, "transaction_id": tx["transaction_id"]})
+        self.assertEqual(int(self.db.ensure_myclub_profile(self.pid)["pes_point"]), coins_before + 250)
+
+        http = Pes18HttpServer(self.cfg, self.db)
+        st_code, _, st_body = http._route("POST", "/pes18/steam_store_start", f"msgid=CMD_START_STEAM_STORE&rqid=9&pid={self.pid}&itemid=101".encode())
+        self.assertEqual(st_code, 200)
+        order_id = _json.loads(st_body)["orderid"]
+        self.assertGreater(order_id, 0)
+        st_code2, _, _ = http._route("POST", "/pes18/steam_store_end", f"msgid=CMD_END_STEAM_STORE&rqid=10&pid={self.pid}&itemid=101&orderid={order_id}".encode())
+        self.assertEqual(st_code2, 200)
+        self.assertEqual(int(self.db.ensure_myclub_profile(self.pid)["pes_point"]), coins_before + 350)
+        _, _, state_body = http._route("POST", "/pes18/steam_store_state", f"msgid=CMD_GET_STEAM_STORE_STATE&rqid=11&pid={self.pid}&orderid={order_id}".encode())
+        self.assertEqual(_json.loads(state_body)["state"], "COMPLETED")
+        _, _, link_body = http._route("POST", "/pes18/storelink", b"msgid=CMD_GET_STORELINK&rqid=12&region=EU")
+        self.assertEqual(_json.loads(link_body)["result"], RESULT_OK)
 
 
 if __name__ == "__main__":

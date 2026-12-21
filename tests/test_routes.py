@@ -15,7 +15,7 @@ from pes18_server.handlers import ClientSession
 class TestRoutes(ServerTestCase):
     async def test_dispatcher_routes_smoke(self) -> None:
         routes = self.dispatcher._routes
-        self.assertEqual(len(routes), 327)
+        self.assertEqual(len(routes), 331)
         for msgid, handler in routes.items():
             self.assertTrue(msgid.startswith("CMD_"), f"Unexpected route key: {msgid}")
             self.assertTrue(callable(handler), f"Handler for {msgid} is not callable")
@@ -100,6 +100,10 @@ class TestRoutes(ServerTestCase):
             "CMD_SET_GAMEPLAYER_PLAYTIME",
             "CMD_GET_STORE_PRODUCT_LIST",
             "CMD_GET_STORE_TRANSACTION_STATE",
+            "CMD_START_STORE_TRANSACTION",
+            "CMD_END_STORE_TRANSACTION",
+            "CMD_ROLLBACK_STORE_TRANSACTION",
+            "CMD_SEND_STORE_TRANSACTION_ERROR_INFO",
             "CMD_GET_GAMERELAY_QUALITYCHECKLIST",
             "CMD_GET_MYCLUB_COMMENTARY_INFO",
             "CMD_JOIN_COMPEV_MODE",
@@ -131,8 +135,8 @@ class TestRoutes(ServerTestCase):
             RESULT_OK,
         )
         prod = self.dispatcher.dispatch(s, {"msgid": "CMD_GET_STORE_PRODUCT_LIST", "rqid": 2})
-        self.assertEqual(prod["product_list_num"], 0)
-        self.assertEqual(prod["product_list"], [])
+        self.assertEqual(prod["product_list_num"], 6)
+        self.assertEqual(len(prod["product_list"]), 6)
         tx = self.dispatcher.dispatch(s, {"msgid": "CMD_GET_STORE_TRANSACTION_STATE", "rqid": 3})
         self.assertEqual(tx["used_present_product_id_list_num"], 0)
         self.assertEqual(tx["used_present_product_id_list"], [])

@@ -295,3 +295,22 @@ class MyClubAchievementsMixin:
             "pes_point_buy": 0,
             "pes_point_free": cur_coins,
         }
+
+    def get_myclub_achievement_summary(self, pid: int) -> dict[str, Any]:
+        """Return (achievement_num, achievement_total_num, achievement_notice_kind) for Main Menu."""
+        items = self.list_myclub_achievements(int(pid))
+        total, cleared, claimable = 0, 0, False
+        for item in items:
+            val = int(item["value"])
+            recv = int(item["received_level"])
+            for lvl_idx, (target_v, _) in enumerate(item["milestones"], start=1):
+                total += 1
+                if val >= target_v:
+                    cleared += 1
+                    if lvl_idx > recv:
+                        claimable = True
+        return {
+            "achievement_num": cleared,
+            "achievement_total_num": total,
+            "achievement_notice_kind": "PRESENT" if claimable else "NONE",
+        }

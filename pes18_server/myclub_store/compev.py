@@ -7,51 +7,26 @@ import sqlite3
 import time
 from typing import Any
 
-# All PES2018.exe VS COM Challenge Cup compe_mode wire aliases -> canonical catalog key
-# Live-verified: PES2018.exe sends compe_mode="COM" for VS COM Challenge Cup!
+from .compev_catalog import DEFAULT_COMPEV_CUPS
+
+# All PES2018.exe VS COM & Online Challenge Cup compe_mode wire aliases -> canonical catalog key
+# Live-verified: PES2018.exe sends compe_mode="COM" (VS COM) and compe_mode="EVENT" (Online)!
 _VSCOM_COMPE_MODES = frozenset({
     "", "NONE", "NOSET", "COM", "VSCOM", "COM_COOP",
     "EVENT_COM_COMPE", "VSCOM_COMPE", "MYCLUB_VSCOM_COMPE", "MYCLUB_COM_COMPE",
+})
+_ONLINE_COMPE_MODES = frozenset({
+    "EVENT", "EVENT_COMPE", "MYCLUB_EVENT_COMPE", "ONLINE", "EVENT_COOP",
 })
 
 
 def _canon_compev_mode(raw: Any) -> str:
     m = str(raw or "").strip().upper()
-    return "EVENT_COM_COMPE" if m in _VSCOM_COMPE_MODES else m
-
-
-# Seeded VS COM Challenge Cups (EVENT_COM_COMPE)
-DEFAULT_COMPEV_CUPS: tuple[dict[str, Any], ...] = (
-    {
-        "compe_id": 5001, "compe_mode": "EVENT_COM_COMPE", "compe_kind": "ONEMATCH",
-        "compe_license": "NO_LICENSE", "compe_name": "Step-Up Trial (VS COM)",
-        "cpu_level": "NORMAL", "clear_match_num": 1, "clear_win_point": 3,
-        "first_reward_gp": 10000, "repeat_reward_gp": 2000,
-        "opponents": [{"team_id": 101, "name": "ARSENAL FC", "short": "ARS", "cpu_level": "NORMAL"}],
-    },
-    {
-        "compe_id": 5002, "compe_mode": "EVENT_COM_COMPE", "compe_kind": "KO",
-        "compe_license": "NO_LICENSE", "compe_name": "European Champions Challenge",
-        "cpu_level": "HARD", "clear_match_num": 3, "clear_win_point": 9,
-        "first_reward_gp": 25000, "repeat_reward_gp": 5000,
-        "opponents": [
-            {"team_id": 101, "name": "ARSENAL FC", "short": "ARS", "cpu_level": "NORMAL"},
-            {"team_id": 120, "name": "JUVENTUS FC", "short": "JUV", "cpu_level": "HARD"},
-            {"team_id": 109, "name": "REAL MADRID", "short": "RMA", "cpu_level": "VERYHARD"},
-        ],
-    },
-    {
-        "compe_id": 5003, "compe_mode": "EVENT_COM_COMPE", "compe_kind": "LEAGUE",
-        "compe_license": "NO_LICENSE", "compe_name": "Superstar Legends Cup",
-        "cpu_level": "VERYHARD", "clear_match_num": 3, "clear_win_point": 6,
-        "first_reward_gp": 40000, "repeat_reward_gp": 8000,
-        "opponents": [
-            {"team_id": 172, "name": "ATLETICO MADRID", "short": "ATM", "cpu_level": "HARD"},
-            {"team_id": 114, "name": "PARIS SG", "short": "PSG", "cpu_level": "VERYHARD"},
-            {"team_id": 108, "name": "FC BARCELONA", "short": "FCB", "cpu_level": "HARDEST"},
-        ],
-    },
-)
+    if m in _VSCOM_COMPE_MODES:
+        return "EVENT_COM_COMPE"
+    if m in _ONLINE_COMPE_MODES:
+        return "EVENT_COMPE"
+    return m
 
 
 def _eval_compev_status(
@@ -380,9 +355,11 @@ class MyClubCompevMixin:
             (new_status, new_result, cleared_cnt, json.dumps(hist), now, int(pid), int(row["compe_id"])),
         )
 
-    def get_myclub_compev_menu_flags(self, pid: int) -> tuple[str, str]:
-        """Return (exist_vscom_challenge, exist_vscom_challenge_not_cleared) for Main Menu."""
-        cups = self.list_myclub_compev_cups(int(pid), "EVENT_COM_COMPE")
+    def get_myclub_compev_menu_flags(
+        self, pid: int, compe_mode: str = "EVENT_COM_COMPE"
+    ) -> tuple[str, str]:
+        """Return (exist_challenge, exist_challenge_not_cleared) for Main Menu."""
+        cups = self.list_myclub_compev_cups(int(pid), compe_mode)
         if not cups:
             return "NO", "NO"
         any_uncleared = any(c["is_cleared"] != "YES" for c in cups)

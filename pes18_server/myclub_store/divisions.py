@@ -312,3 +312,62 @@ class MyClubDivisionsMixin:
             return total, found
         off = max(0, int(start_index))
         return total, ranked[off : off + max(1, min(100, int(limit)))]
+
+    def get_myclub_rank_summary(self, pid: int) -> tuple[int, int, int, int]:
+        """Return (rank, total, rank_coach, total_coach) for CMD_GET_MYCLUB_MAINMENU_INFO."""
+        pid = int(pid)
+        tot_on, rows_on = self.get_myclub_ranking(is_coach=False, target_pid=pid)
+        tot_sim, rows_sim = self.get_myclub_ranking(is_coach=True, target_pid=pid)
+        r_on = int(rows_on[0]["rank"]) if rows_on else max(1, tot_on)
+        r_sim = int(rows_sim[0]["rank"]) if rows_sim else max(1, tot_sim)
+        return r_on, max(1, tot_on), r_sim, max(1, tot_sim)
+
+    def get_myclub_recent_wdl(self, pid: int, limit: int = 5) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Return (game_result_wdl entries, com_result_list entries) newest first."""
+        import json as _json
+
+        pid = int(pid)
+        wdl: list[dict[str, Any]] = []
+        com_res: list[dict[str, Any]] = []
+        rows = self._conn.execute(
+            """
+            SELECT home_pid, away_pid, home_team_id, away_team_id, winner_side, match_category
+            FROM matches
+            WHERE home_pid = ? OR away_pid = ?
+            ORDER BY id DESC LIMIT ?
+            """,
+            (pid, pid, max(1, int(limit) * 2)),
+        ).fetchall()
+        for r in rows:
+            is_home = int(r["home_pid"]) == pid
+            opp_tid = int(r["away_team_id"] if is_home else r["home_team_id"]) or 101
+            ws = str(r["winner_side"] or "WINNER_NONE")
+            win_tag = "WINNER_HOME" if is_home else "WINNER_AWAY"
+            lose_tag = "WINNER_AWAY" if is_home else "WINNER_HOME"
+            res = "WIN" if ws == win_tag else ("LOSE" if ws == lose_tag else "DRAW")
+            if len(wdl) < limit:
+                wdl.append({"team_id": opp_tid, "game_result": res})
+            if str(r["match_category"] or "").upper() == "VSCOM" and len(com_res) < limit:
+                com_res.append({"team_id": opp_tid, "com_level": "NORMAL", "oppo_level": 1, "game_result": res})
+        if not wdl:
+            ent_rows = self._conn.execute(
+                "SELECT match_history_json FROM myclub_compev_entries WHERE pid = ? ORDER BY updated_at DESC",
+                (pid,),
+            ).fetchall()
+            for er in ent_rows:
+                try:
+                    hist = _json.loads(er["match_history_json"] or "[]")
+                except _json.JSONDecodeError:
+                    hist = []
+                for h in reversed(hist):
+                    if len(wdl) >= limit:
+                        break
+                    tid = int(h.get("enemy_team_id") or 101)
+                    wl = str(h.get("win_lose") or "WIN").upper()
+                    if wl not in ("WIN", "DRAW", "LOSE"):
+                        wl = "DRAW"
+                    lvl = str(h.get("enemy_cpu_level") or "NORMAL").upper()
+                    wdl.append({"team_id": tid, "game_result": wl})
+                    if len(com_res) < limit:
+                        com_res.append({"team_id": tid, "com_level": lvl, "oppo_level": 1, "game_result": wl})
+        return wdl[:limit], com_res[:limit]

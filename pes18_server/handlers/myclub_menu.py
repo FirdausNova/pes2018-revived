@@ -82,7 +82,6 @@ class MyClubMenuHandlersMixin:
             "CMD_GET_MYCLUB_CLOUDMATCH_BONUS": self._cmd_get_myclub_cloudmatch_bonus,
             "CMD_GET_MYCLUB_MAINMENU_INFO": self._cmd_get_myclub_mainmenu_info,
             "CMD_GET_MYCLUB_EVENT_FEED": self._cmd_get_myclub_event_feed,
-            "CMD_CHECK_MYCLUB_STORE": self._cmd_check_myclub_store,
         }
 
     def _cmd_get_myclub_squad_gameplan(
@@ -188,43 +187,60 @@ class MyClubMenuHandlersMixin:
     def _cmd_get_myclub_mainmenu_info(
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_1419CC251..0x1419CD95E
+        # Verified in PES2018.exe sub_1419CC251..0x1419CD95E & OnResponse sub_140EB5020:
+        # Note Konami bug at sub_140EB5020: is_free_enable, is_pesleague_enable, and is_coop_enable
+        # all write to the SAME byte [v86+76] (Friendly Match lock), so all three must be "YES".
         p = self._resolve_session_player(session, req)
         pid = p.pid if p else int(req.get("pid") or 0)
         inbox = self.db.list_myclub_inbox(pid, unclaimed_only=True) if pid > 0 else []
-        ex_ch, ex_ch_nc = self.db.get_myclub_compev_menu_flags(pid) if pid > 0 else ("NO", "NO")
+        ex_vs, ex_vs_nc = self.db.get_myclub_compev_menu_flags(pid, "EVENT_COM_COMPE") if pid > 0 else ("NO", "NO")
+        ex_on, ex_on_nc = self.db.get_myclub_compev_menu_flags(pid, "EVENT_COMPE") if pid > 0 else ("NO", "NO")
+        myclub_compes = self.db.list_competitions("NOW_PLAY", compe_mode="MYCLUB")
+        has_compe = "YES" if myclub_compes else "NO"
+        vs_st = self.db.ensure_myclub_vscom_state(pid) if pid > 0 else {}
+        rank_on, tot_on, rank_sim, tot_sim = self.db.get_myclub_rank_summary(pid) if pid > 0 else (1, 1, 1, 1)
+        wdl_rows, com_rows = self.db.get_myclub_recent_wdl(pid, limit=5) if pid > 0 else ([], [])
+        ach_sum = (
+            self.db.get_myclub_achievement_summary(pid)
+            if pid > 0
+            else {"achievement_num": 0, "achievement_total_num": 0, "achievement_notice_kind": "NONE"}
+        )
+        packed_wdl = [packb({"team_id": int(w["team_id"]), "game_result": str(w["game_result"])}) for w in wdl_rows]
+        packed_com = [
+            packb({
+                "team_id": int(c["team_id"]),
+                "com_level": str(c["com_level"]),
+                "oppo_level": int(c["oppo_level"]),
+                "game_result": str(c["game_result"]),
+            })
+            for c in com_rows
+        ]
         return {
-            "com_countWin_num": 0,
-            "com_match_num": 0,
-            "cpu_level": "NORMAL",
-            "oppo_level": 0,
-            "com_result_list_num": 0,
-            "com_result_list": [],
-            "rank": 1,
-            "rank_total_num": 1,
-            "rank_coach": 1,
-            "rank_coach_total_num": 1,
+            "com_countWin_num": int(vs_st.get("cont_win_num") or 0),
+            "com_match_num": int(vs_st.get("match_num") or 0),
+            "cpu_level": str(vs_st.get("cpu_level") or "NORMAL"),
+            "oppo_level": 1 if int(vs_st.get("match_num") or 0) > 0 else 0,
+            "com_result_list_num": len(packed_com),
+            "com_result_list": packed_com,
+            "rank": rank_on,
+            "rank_total_num": tot_on,
+            "rank_coach": rank_sim,
+            "rank_coach_total_num": tot_sim,
             "present_num": len(inbox),
             "scount_num": self.db.count_myclub_owned_scouts(pid) if pid > 0 else 0,
             "resume_match": "NO",
-            "exist_compe": "NO",
-            "exist_compe_joinnable": "NO",
-            "exist_vscom_challenge": ex_ch,
-            "exist_vscom_challenge_not_cleared": ex_ch_nc,
-            "exist_online_challenge": "NO",
-            "exist_online_challenge_not_cleared": "NO",
+            "exist_compe": has_compe,
+            "exist_compe_joinnable": has_compe,
+            "exist_vscom_challenge": ex_vs,
+            "exist_vscom_challenge_not_cleared": ex_vs_nc,
+            "exist_online_challenge": ex_on,
+            "exist_online_challenge_not_cleared": ex_on_nc,
             "is_free_enable": "YES",
-            "is_coop_enable": "NO",
-            "is_pesleague_enable": "NO",
-            "game_result_wdl": [],
+            "is_coop_enable": "YES",
+            "is_pesleague_enable": "YES",
+            "game_result_wdl": packed_wdl,
             "is_auction_state_changed": "NO",
-            "achievement_info": packb(
-                {
-                    "achievement_num": 0,
-                    "achievement_total_num": 0,
-                    "achievement_notice_kind": "NONE",
-                }
-            ),
+            "achievement_info": packb(ach_sum),
         }
 
     def _cmd_get_myclub_event_feed(
@@ -232,9 +248,3 @@ class MyClubMenuHandlersMixin:
     ) -> dict[str, Any]:
         # Verified in PES2018.exe sub_141956C8E..0x141957C13
         return {"news_info": [], "news_user": []}
-
-    def _cmd_check_myclub_store(
-        self, session: ClientSession, req: dict[str, Any]
-    ) -> dict[str, Any]:
-        # Verified in PES2018.exe 0x14255ABF8: resp is_enable ("YES"/"NO")
-        return {"is_enable": "NO"}

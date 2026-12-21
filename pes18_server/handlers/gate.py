@@ -136,6 +136,12 @@ class GateHandlersMixin:
             packb({"type": "EULA_STORE", "url": f"{base}/pes18/eula?type=store"}),
             packb({"type": "EULA_PES_LEAGUE", "url": f"{base}/pes18/eula?type=pes_league"}),
             packb({"type": "EULA_KONAMIID", "url": f"{base}/pes18/eula?type=konamiid"}),
+            # Steam Store / myClub Coins URLs verified in PES2018.exe sub_1402BEB20 (0x1402BEB3D..0x1402BECED)
+            packb({"type": "STEAM_ITEM_LIST", "url": f"{base}/pes18/steam_item_list"}),
+            packb({"type": "STEAM_STORE_START", "url": f"{base}/pes18/steam_store_start"}),
+            packb({"type": "STEAM_STORE_END", "url": f"{base}/pes18/steam_store_end"}),
+            packb({"type": "STEAM_STORE_STATE", "url": f"{base}/pes18/steam_store_state"}),
+            packb({"type": "STORELINK", "url": f"{base}/pes18/storelink"}),
         ]
         return {
             "url_num": len(ulist),
@@ -304,27 +310,6 @@ class GateHandlersMixin:
         return {
             "file_num": 0,
             "file_list": [],
-        }
-
-    def _cmd_get_store_product_list(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified response schema in PES2018.exe sub_141B04040
-        return {
-            "product_list_num": 0,
-            "product_list": [],
-        }
-
-    def _cmd_get_store_transaction_state(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified response schema in PES2018.exe sub_141B05950
-        return {
-            "state": "",
-            "product_id": 0,
-            "use_num": 0,
-            "possession_num": 0,
-            "live_transaction_id": "",
-            "transaction_id": 0,
-            "used_present_product_id_list_num": 0,
-            "used_present_product_id_list": [],
-            "steam_order_id": 0,
         }
 
     def _cmd_get_gamerelay_qualitychecklist(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:

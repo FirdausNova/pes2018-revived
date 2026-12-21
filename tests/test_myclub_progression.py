@@ -80,8 +80,8 @@ class MyClubProgressionPhase4bTest(unittest.TestCase):
         }
 
     def test_postmatch_exp_stamina_contract_spirit_and_coach_norma(self) -> None:
-        self.assertEqual(MYCLUB_SCHEMA_VERSION, 11)
-        self.assertEqual(self.db.get_myclub_schema_version(), 11)
+        self.assertEqual(MYCLUB_SCHEMA_VERSION, 12)
+        self.assertEqual(self.db.get_myclub_schema_version(), 12)
         squad = self.db.list_myclub_squads(self.pid)[0]
         starters = [int(x) for x in squad["member_ids"][:11]]
         bench_id = int(squad["member_ids"][11])

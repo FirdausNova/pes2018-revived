@@ -69,8 +69,8 @@ class TestMyClubCompev(unittest.TestCase):
         )
 
     def test_schema_v9_menu_flags_list_and_info(self) -> None:
-        self.assertEqual(MYCLUB_SCHEMA_VERSION, 11)
-        self.assertEqual(self.db.get_myclub_schema_version(), 11)
+        self.assertEqual(MYCLUB_SCHEMA_VERSION, 12)
+        self.assertEqual(self.db.get_myclub_schema_version(), 12)
 
         mm = self._call("CMD_GET_MYCLUB_MAINMENU_INFO")
         self.assertEqual(mm["exist_vscom_challenge"], "YES")

@@ -56,6 +56,7 @@ from .myclub_inbox import MyClubInboxHandlersMixin
 from .myclub_managers import MyClubManagersHandlersMixin
 from .myclub_menu import MyClubMenuHandlersMixin
 from .myclub_polish import MyClubPolishHandlersMixin
+from .myclub_store_shop import MyClubStoreShopMixin
 from .myclub_training import MyClubTrainingHandlersMixin
 from .myclub_vscom import MyClubVscomHandlersMixin
 from .pesleague import PesLeagueHandlersMixin
@@ -103,6 +104,7 @@ class CommandDispatcher(
     MyClubCompevHandlersMixin,
     MyClubDivisionsHandlersMixin,
     MyClubPolishHandlersMixin,
+    MyClubStoreShopMixin,
     ResultsHandlersMixin,
 ):
     def __init__(self, cfg: ServerConfig, db: Database, dlc_store: Any | None = None) -> None:
@@ -297,8 +299,6 @@ class CommandDispatcher(
             "CMD_GET_DMM_NOTIFICATION": self._cmd_get_dmm_notification,
             "CMD_GET_DMM_ONLINE_NEWS": self._cmd_get_dmm_online_news,
             "CMD_SET_GAMEPLAYER_PLAYTIME": self._cmd_noop_ok,
-            "CMD_GET_STORE_PRODUCT_LIST": self._cmd_get_store_product_list,
-            "CMD_GET_STORE_TRANSACTION_STATE": self._cmd_get_store_transaction_state,
             "CMD_GET_GAMERELAY_QUALITYCHECKLIST": self._cmd_get_gamerelay_qualitychecklist,
             "CMD_DISCONNECT": self._cmd_disconnect,
         }
@@ -326,6 +326,7 @@ class CommandDispatcher(
             **self._myclub_compev_routes(),
             **self._myclub_divisions_routes(),
             **self._myclub_polish_routes(),
+            **self._myclub_store_shop_routes(),
         }
 
     def dispatch(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:

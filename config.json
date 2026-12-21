@@ -33,6 +33,13 @@
       "gamerelay_index": 0
     },
     {
+      "lobby_id": 2,
+      "name": "PES 18 Revived - myClub Friendly",
+      "lobby_type": "MYCLUB",
+      "player_num_max": 100,
+      "gamerelay_index": 0
+    },
+    {
       "lobby_id": 3,
       "name": "PES 18 Revived - Team Play",
       "lobby_type": "MULTI",

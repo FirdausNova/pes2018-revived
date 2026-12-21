@@ -55,6 +55,14 @@ _CUP_THEMES: dict[int, tuple[tuple[int, int, int], tuple[int, int, int], tuple[i
         (34, 8, 20), (138, 20, 48), (255, 184, 48),
         "SUPERSTAR LEGENDS", "3-MATCH LEAGUE  6 PTS TO CLEAR", "40,000 GP",
     ),
+    5101: (
+        (8, 42, 34), (16, 134, 96), (72, 245, 168),
+        "ONLINE STEP-UP", "ONLINE CHALLENGE CUP  1 MATCH", "15,000 GP",
+    ),
+    5102: (
+        (28, 12, 54), (96, 36, 164), (255, 206, 72),
+        "ONLINE CHAMPIONS", "3-MATCH LEAGUE  4 PTS TO CLEAR", "30,000 GP",
+    ),
 }
 
 _ASSET_CACHE: dict[str, bytes] = {}
@@ -154,7 +162,8 @@ def _render_logo_png(compe_id: int) -> bytes:
                 r, g, b = c_l
             off = row_off + x * 3
             buf[off], buf[off + 1], buf[off + 2] = r, g, b
-    _draw_text(buf, w, h, 64, 88, "VS COM", 4, (255, 255, 255))
+    top_label = "ONLINE" if compe_id >= 5100 else "VS COM"
+    _draw_text(buf, w, h, 64, 88, top_label, 4, (255, 255, 255))
     _draw_text(buf, w, h, 78, 134, "CUP", 4, acc)
     _draw_text(buf, w, h, 72, 180, badge, 2, (255, 255, 255))
     return _encode_rgb_png(w, h, buf)
