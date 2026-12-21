@@ -56,8 +56,8 @@ class TestMyClubDivisions(unittest.TestCase):
         return resp
 
     def test_online_and_sim_queue_isolation_verdict_and_season_promotion(self) -> None:
-        self.assertEqual(MYCLUB_SCHEMA_VERSION, 10)
-        self.assertEqual(self.db.get_myclub_schema_version(), 10)
+        self.assertEqual(MYCLUB_SCHEMA_VERSION, 11)
+        self.assertEqual(self.db.get_myclub_schema_version(), 11)
 
         # Verify URLLIST exposes MYCLUB_RANKING & MYCLUB_RANKING_BYID
         ulist = [unpackb(u)["type"] for u in self._call(self.s1, "CMD_GET_URLLIST")["ulist"]]

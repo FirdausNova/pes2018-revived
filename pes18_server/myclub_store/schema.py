@@ -71,6 +71,8 @@ class MyClubSchemaMixin:
                     self._migrate_myclub_v9(now)
                 if current < 10:
                     self._migrate_myclub_v10(now)
+                if current < 11:
+                    self._migrate_myclub_v11(now)
 
     def _migrate_myclub_v3(self, now: int) -> None:
         """v3: add coach adaptability_rate, multi-coach squad slots, items, staff & extras."""
@@ -198,5 +200,15 @@ class MyClubSchemaMixin:
         """v10: record Phase 4d myClub Divisions (1v1 & SIM) & match ratings tables."""
         self._conn.execute(
             "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (10, ?)",
+            (now,),
+        )
+
+    def _migrate_myclub_v11(self, now: int) -> None:
+        """v11: add Phase 4e achievements & auction wishlist priority column."""
+        w_cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(myclub_auction_wish)").fetchall()}
+        if "priority" not in w_cols:
+            self._conn.execute("ALTER TABLE myclub_auction_wish ADD COLUMN priority INTEGER NOT NULL DEFAULT 0")
+        self._conn.execute(
+            "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (11, ?)",
             (now,),
         )

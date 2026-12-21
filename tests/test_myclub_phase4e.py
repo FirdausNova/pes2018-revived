@@ -1,0 +1,117 @@
+"""Tests for myClub Phase 4e: Achievements, Coach/Training Polish, Coin History, Wishlist & MYCLUB COMPLG."""
+
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+from typing import Any
+
+from pes18_server.config import RESULT_OK, ServerConfig
+from pes18_server.database import Database
+from pes18_server.handlers import ClientSession, CommandDispatcher
+from pes18_server.msgpack_codec import packb, unpackb
+from pes18_server.myclub_store import MYCLUB_SCHEMA_VERSION
+
+
+class TestMyClubPhase4e(unittest.TestCase):
+    def setUp(self) -> None:
+        fd, self.db_path = tempfile.mkstemp(prefix="pes18_myclub_4e_", suffix=".db")
+        os.close(fd)
+        self.db = Database(self.db_path)
+        self.cfg = ServerConfig(db_path=self.db_path)
+        self.disp = CommandDispatcher(self.cfg, self.db)
+        self.sess = ClientSession(peer="127.0.0.1:42501")
+        acct = self.db.get_or_create_account("mc_4e_user")
+        _, p = self.db.create_player(acct, "Phase4eUser")
+        assert not isinstance(p, str)
+        self.pid = p.pid
+        self.sess.current_pid = self.pid
+        self.db.ensure_myclub_profile(self.pid, "Phase4e")
+
+    def tearDown(self) -> None:
+        self.disp.close()
+        self.db.close()
+        try:
+            os.remove(self.db_path)
+        except OSError:
+            pass
+
+    def _call(self, msgid: str, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+        req: dict[str, Any] = {"msgid": msgid, "rqid": 1, "pid": self.pid}
+        if extra:
+            req.update(extra)
+        resp = self.disp.dispatch(self.sess, req)
+        self.assertEqual(resp["result"], RESULT_OK)
+        return resp
+
+    def test_achievements_list_set_read_claim_and_idempotency(self) -> None:
+        self.assertEqual(MYCLUB_SCHEMA_VERSION, 11)
+        self.assertEqual(self.db.get_myclub_schema_version(), 11)
+
+        lst0 = self._call("CMD_GET_MYCLUB_ACHIEVEMENTLIST")
+        self.assertEqual(lst0["achievement_list_num"], 10)
+        cats = [unpackb(b)["achievement_category"] for b in lst0["achievement_list"]]
+        self.assertIn("PLAY_VSCOM_MATCH", cats)
+        self.assertIn("JOIN_VSCOM_COMPE", cats)
+
+        # Increment PLAY_VSCOM_MATCH to 1 -> becomes claimable (2,000 GP)
+        self._call("CMD_SET_MYCLUB_ACHIEVEMENT", {"achievement_category": "PLAY_VSCOM_MATCH"})
+        self._call("CMD_SEND_MYCLUB_READ_ACHIEVEMENTLIST", {"achievement_category_list": ["PLAY_VSCOM_MATCH"]})
+        lst1 = [unpackb(b) for b in self._call("CMD_GET_MYCLUB_ACHIEVEMENTLIST")["achievement_list"]]
+        vs_row = next(r for r in lst1 if r["achievement_category"] == "PLAY_VSCOM_MATCH")
+        self.assertEqual(vs_row["value"], 1)
+        self.assertEqual(vs_row["is_new"], "NO")
+
+        gp_before = self.db.ensure_myclub_profile(self.pid)["gp"]
+        recv = self._call("CMD_RECV_MYCLUB_ACHIEVEMENT_BONUS", {"achievement_category": "PLAY_VSCOM_MATCH", "is_all": "NO"})
+        self.assertEqual(len(recv["recv_achievement_list"]), 1)
+        self.assertEqual(self.db.ensure_myclub_profile(self.pid)["gp"], gp_before + 2000)
+
+        # Second claim on same milestone must be idempotent (0 rewards)
+        recv2 = self._call("CMD_RECV_MYCLUB_ACHIEVEMENT_BONUS", {"achievement_category": "PLAY_VSCOM_MATCH", "is_all": "NO"})
+        self.assertEqual(len(recv2["recv_achievement_list"]), 0)
+        self.assertEqual(self.db.ensure_myclub_profile(self.pid)["gp"], gp_before + 2000)
+
+    def test_coach_contract_update_special_training_coins_wishlist_and_myclub_complg(self) -> None:
+        # 1. Coach free Norma contract extension
+        coaches = self.db.list_myclub_coaches(self.pid)
+        cid = int(coaches[0]["coach_unique_id"])
+        old_term = int(coaches[0]["contract_term"])
+        upd = self._call("CMD_UPDATE_MYCLUB_COACH_CONTRACT", {"coach_unique_id": cid})
+        self.assertEqual(upd["next_norma"], 15)
+        self.assertEqual(upd["contract_term"], min(99, old_term + 25))
+
+        # 2. Special training coach item adds EXP cleanly without exceeding level_limit
+        gpid = int(self.db.list_myclub_players(self.pid)[0]["gameplayer_id"])
+        tr = self._call(
+            "CMD_USE_MYCLUB_SPECIAL_TRAINING_COACH_ITEM",
+            {"gameplayer_id": gpid, "use_item_list": [packb({"item_variation": "SPECIAL_TRAINER", "count": 2})]},
+        )
+        self.assertEqual(tr["exp_added"], 2000)
+        self.assertGreater(unpackb(tr["exp_info_post"])["level"], unpackb(tr["exp_info_pre"])["level"])
+
+        # 3. Increased coin list reflects ledger coin top-ups
+        self.db.apply_myclub_currency_delta(self.pid, delta_coins=500, reason="test_coin_bonus")
+        coins = self._call("CMD_GET_MYCLUB_INCREASED_COINLIST", {"start_index": 0})
+        self.assertEqual(coins["increased_coin_list_total"], 2)
+        self.assertEqual(coins["pes_point_free"], 750)
+        self.assertEqual(unpackb(coins["increased_pes_point_list"][0])["pes_point"], 500)
+
+        # 4. Auction wishlist priority promotion (CMD_SET_MYCLUB_WISHLIST_AT_TOP)
+        w1 = self.db.add_myclub_auction_wish(self.pid, "LEAGUE_ENG", 5)
+        w2 = self.db.add_myclub_auction_wish(self.pid, "LEAGUE_SPA", 5)
+        self._call("CMD_SET_MYCLUB_WISHLIST_AT_TOP", {"wishlist_id": w2})
+        wlist, _ = self.db.list_myclub_auction_wish(self.pid)
+        self.assertEqual([w["wishlist_id"] for w in wlist[:2]], [w2, w1])
+
+        # 5. Seeded MYCLUB Online Competitions (COMPLG compe_mode="MYCLUB")
+        mc_comps = self._call("CMD_GET_COMPLG_LIST", {"compe_list_kind": "NOW_PLAY", "compe_mode": "MYCLUB"})
+        self.assertGreaterEqual(mc_comps["compe_num"], 2)
+        names = [unpackb(b)["compe_name"] for b in mc_comps["compe_list"]]
+        self.assertIn("myClub Open Cup", names)
+        self.assertIn("myClub SIM Championship", names)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -16,7 +16,7 @@ tcp_server.py ──► mio.py + crypto.py         http_server.py ──► admi
 msgpack_codec.py  (bytes ⇄ dict)
    │
    ▼
-handlers/__init__.py  CommandDispatcher.dispatch()   (msgid → handler via _routes, 320 routes)
+handlers/__init__.py  CommandDispatcher.dispatch()   (msgid → handler via _routes, 327 routes)
    │
    ▼
 handlers/<domain>.py  _cmd_*()  ──►  database.py / *_store.py (SQLite & in-memory stores)
@@ -77,7 +77,7 @@ Key ideas:
 
 | File | Mixin | Owns |
 |---|---|---|
-| `__init__.py` | `CommandDispatcher` | Composes all mixins, owns the `_routes` table (320 routes), `dispatch()`, `cleanup_session()` |
+| `__init__.py` | `CommandDispatcher` | Composes all mixins, owns the `_routes` table (327 routes), `dispatch()`, `cleanup_session()` |
 | `session.py` | — | `ClientSession` dataclass (per-connection state, bounded push queue) |
 | `gate.py` | `GateHandlersMixin` | Server list/version/time/env, URL list (`BANNER`, `LOGO`, `ADFILE`, rankings, etc.), challenge code, login + FIFO `ACCOUNT -> MENU` handoff, maintenance, news, DLC, store, heartbeat, log, disconnect, `_cmd_noop_ok` |
 | `player.py` | `PlayerHandlersMixin` | Player list/create/select, profile, avatar, language, GP achievements, match reject list, SQLite game plan save/load (`CMD_SET_GAMEPLAN` / `CMD_GET_GAMEPLAN`) |
@@ -107,6 +107,7 @@ Key ideas:
 | `myclub_vscom.py` | `MyClubVscomHandlersMixin` | myClub Phase 4a VS COM matches (`COM_MATCH_INFO`, `VSCOM_OPPONENT`, `VSCOM_GAMERESULT`, `GAME_BONUS`, `SQUAD_BONUS_TARGET_PLAYERLIST`, `COMMENTARY_INFO`) |
 | `myclub_compev.py` | `MyClubCompevHandlersMixin` | myClub Phase 4c VS COM Challenge Cup (10 `COMPEV` commands: mode/list/info/join/leave/reentry/mainmenu/sync) |
 | `myclub_divisions.py` | `MyClubDivisionsHandlersMixin` | myClub Phase 4d Divisions (Online 1v1 & SIM state/verdict), Economy History (`HISTORYLIST`), and Match Ratings |
+| `myclub_polish.py` | `MyClubPolishHandlersMixin` | myClub Phase 4e Achievements (`RECV`/`READ`/`SET`), Coach Contract Update, Special Training Item, Coin History & Wishlist Top |
 | `results.py` | `ResultsHandlersMixin` | Score/foul tracking, post-match verdict builder (`CMD_WATCH_GAMEADDPOINT`), Elo/Division/Competition/PES LEAGUE standings updates, match history (`CMD_GET_GAMERESULTS`), analytics & abnormal-end telemetry |
 
 ### Data layer
@@ -122,7 +123,7 @@ Key ideas:
 | `pes18_server/pesleague_store/` | `PesLeagueStoreMixin` package (`schema.py`, `catalog.py`, `standings.py`). `pesleague_competitions`, `pesleague_entries`, `pesleague_profiles` tables; seeded 1v1 events; dynamic default PNG banner generation; points/W-D-L/goal-diff rankings |
 | `pes18_server/coop_store.py` | `CoopStoreMixin`. SQLite `coop_profiles` / `coop_clans` + in-memory Co-op rooms & Casual Match groups |
 | `pes18_server/info_store.py` | `InfoStoreMixin`. SQLite `online_announcements` & `eula_documents` for custom in-game News and Privacy Policy / EULA text |
-| `pes18_server/myclub_store/` | `MyClubStoreMixin` package (`constants.py`, `schema.py`, `schema_ddl.py`, `economy.py`, `squad.py`, `actions.py`, `training.py`, `agents.py`, `auctions.py`, `auction_lists.py`, `custom_agents.py`, `vscom.py`, `progression.py`, `compev.py`, `compev_banners.py`, `divisions.py`, `recruit_pool.py`, `recruit_serializers.py`, `cpk_scanner.py`, `recruit_catalog.py`, `serializers.py`). Versioned SQLite schema (`myclub_schema_version` v10), transactional GP/Coins ledger & inbox, deterministic 22-player starter roster, contracts, releases, EXP trainers, Agents/Scouts/Managers/Loans/Auctions, custom Special Agents, VS COM state/ladder/bonuses, atomic post-match progression + `myclub_match_dedup` idempotency, VS COM Challenge Cup (`COMPEV`) catalog/entries/rewards + PNG banners, myClub Divisions (Online 1v1 & SIM) seasons/matches/ratings/rankings, and optional runtime SmokePatch/DP4 CPK scanner |
+| `pes18_server/myclub_store/` | `MyClubStoreMixin` package (`constants.py`, `schema.py`, `schema_ddl.py`, `economy.py`, `squad.py`, `actions.py`, `training.py`, `agents.py`, `auctions.py`, `auction_lists.py`, `custom_agents.py`, `vscom.py`, `progression.py`, `compev.py`, `compev_banners.py`, `divisions.py`, `achievements.py`, `recruit_pool.py`, `recruit_serializers.py`, `cpk_scanner.py`, `recruit_catalog.py`, `serializers.py`). Versioned SQLite schema (`myclub_schema_version` v11), transactional GP/Coins ledger & inbox, deterministic 22-player starter roster, contracts, releases, EXP trainers, Agents/Scouts/Managers/Loans/Auctions, custom Special Agents, VS COM state/ladder/bonuses, atomic post-match progression + `myclub_match_dedup` idempotency, VS COM Challenge Cup (`COMPEV`) catalog/entries/rewards + PNG banners, myClub Divisions (Online 1v1 & SIM) seasons/matches/ratings/rankings, live Achievements/Records & coach/training/wishlist polish, and optional runtime SmokePatch/DP4 CPK scanner |
 | `pes18_server/room_store.py` | `RoomStoreMixin`. **In-memory** lobby membership, active rooms, NTL endpoints |
 
 ### Persistent vs. transient state

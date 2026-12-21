@@ -199,6 +199,7 @@ CREATE TABLE IF NOT EXISTS myclub_auction_wish (
     grade INTEGER NOT NULL,
     team_id INTEGER NOT NULL DEFAULT 0,
     nation_id INTEGER NOT NULL DEFAULT 0,
+    priority INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
 );
 
@@ -324,5 +325,15 @@ CREATE TABLE IF NOT EXISTS myclub_match_ratings (
     gameplayer_id INTEGER NOT NULL,
     rating INTEGER NOT NULL DEFAULT 60,
     created_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS myclub_achievements (
+    pid INTEGER NOT NULL,
+    category TEXT NOT NULL,
+    value INTEGER NOT NULL DEFAULT 0,
+    received_level INTEGER NOT NULL DEFAULT 0,
+    is_new INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (pid, category)
 );
 """

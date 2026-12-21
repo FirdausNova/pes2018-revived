@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .achievements import MYCLUB_ACHIEVEMENT_DEFS, MyClubAchievementsMixin
 from .actions import MyClubActionsMixin
 from .agents import MyClubAgentsMixin
 from .auction_lists import MyClubAuctionListsMixin
@@ -60,6 +61,7 @@ __all__ = [
     "DEFAULT_PLAYER_SELL_GP",
     "EXTEND_SLOT_COINS",
     "EXTEND_SLOT_GP",
+    "MYCLUB_ACHIEVEMENT_DEFS",
     "MYCLUB_DIVISION_RULES",
     "MYCLUB_SCHEMA_VERSION",
     "MYCLUB_SEASON_MATCH_LIMIT",
@@ -90,5 +92,6 @@ class MyClubStoreMixin(
     MyClubProgressionMixin,
     MyClubCompevMixin,
     MyClubDivisionsMixin,
+    MyClubAchievementsMixin,
 ):
     """Combined myClub persistence mixin composed into Database."""

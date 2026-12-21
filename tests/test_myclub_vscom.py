@@ -48,8 +48,8 @@ class MyClubVscomPhase4aTest(unittest.TestCase):
         return resp
 
     def test_vscom_match_info_opponent_result_ladder_and_bonus(self) -> None:
-        self.assertEqual(MYCLUB_SCHEMA_VERSION, 10)
-        self.assertEqual(self.db.get_myclub_schema_version(), 10)
+        self.assertEqual(MYCLUB_SCHEMA_VERSION, 11)
+        self.assertEqual(self.db.get_myclub_schema_version(), 11)
 
         # 1. Initial VS COM match info
         info0 = unpackb(self._call("CMD_GET_MYCLUB_COM_MATCH_INFO")["match_stats"])
