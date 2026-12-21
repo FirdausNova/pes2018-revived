@@ -46,6 +46,7 @@ class AdminHttpHandlersMixin:
     def _handle_admin_page(self, params: dict[str, str]) -> tuple[int, str, bytes]:
         sessions = self.tcp_server.list_active_sessions() if self.tcp_server else []
         dlc_meta = self.dlc_store.get_liveupdate_meta() if hasattr(self, "dlc_store") else None
+        liveform_summary = self.liveform_store.summary() if hasattr(self, "liveform_store") else None
         pub_host = getattr(getattr(self, "cfg", None), "public_host", "127.0.0.1")
         page = render_admin_page(
             self.db,
@@ -54,6 +55,7 @@ class AdminHttpHandlersMixin:
             error=params.get("err", ""),
             dlc_meta=dlc_meta,
             public_host=pub_host,
+            liveform_summary=liveform_summary,
         )
         return 200, "text/html; charset=utf-8", page.encode("utf-8")
 

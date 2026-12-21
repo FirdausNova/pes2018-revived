@@ -8,6 +8,7 @@ from typing import Any
 
 from .admin_cup_ui import cup_editor_payload, render_account_rows, render_cup_row
 from .admin_info_ui import render_info_editor_panel
+from .admin_liveform_ui import render_liveform_section
 from .admin_myclub_ops_ui import render_myclub_ops_section
 from .admin_myclub_ui import render_myclub_admin_section
 from .competition_store import (
@@ -288,6 +289,7 @@ def render_admin_page(
     error: str = "",
     dlc_meta: dict[str, Any] | None = None,
     public_host: str = "127.0.0.1",
+    liveform_summary: dict[str, Any] | None = None,
 ) -> str:
     accounts = db.list_accounts_summary()
     cups = db.list_competition_assets_summary()
@@ -297,6 +299,8 @@ def render_admin_page(
     error_box = f"<p class='alert err'>{html.escape(error)}</p>" if error else ""
     script_html = _ADMIN_SCRIPT.replace("__CUPS_JSON__", safe_cups_json)
     mc_html, mc_script = render_myclub_admin_section(db)
+    next_ver = (int(dlc_meta["dlc_version"]) + 1) if dlc_meta else 100
+    lf_html = render_liveform_section(liveform_summary or {}, next_version=next_ver)
     return (
         "<!doctype html>\n"
         "<html><head><meta charset=\"utf-8\"><title>PES 2018 Revived - Admin &amp; Cup Editor</title>\n"
@@ -308,6 +312,7 @@ def render_admin_page(
         '  <form method="POST" action="/admin/new_account"><button class="primary" type="submit">Logout &amp; Create New Account</button></form>\n'
         "</div>\n\n"
         f"{_render_dlc_panel(dlc_meta)}\n\n"
+        f"{lf_html}\n\n"
         f"{render_info_editor_panel(db, public_host)}\n\n"
         f"{mc_html}\n\n"
         f"{render_myclub_ops_section(db)}\n\n"

@@ -22,8 +22,10 @@ from .dlc_store import DlcStore, MAX_LIVEUPDATE_BYTES
 from .http_admin import AdminHttpHandlersMixin
 from .http_admin_myclub import AdminMyClubHttpMixin
 from .http_api import ApiHttpHandlersMixin
+from .http_liveform import LiveFormHttpMixin
 from .http_portal import PortalHttpHandlersMixin
 from .http_store import StoreHttpHandlersMixin
+from .liveform_store import LiveFormStore
 from .myclub_store.compev_banners import get_compev_default_asset
 
 log = logging.getLogger("pes18.http")
@@ -34,19 +36,19 @@ HTTP_READ_TIMEOUT = 15.0
 
 
 class Pes18HttpServer(
-    AdminHttpHandlersMixin, AdminMyClubHttpMixin, ApiHttpHandlersMixin, PortalHttpHandlersMixin, StoreHttpHandlersMixin
+    AdminHttpHandlersMixin,
+    AdminMyClubHttpMixin,
+    ApiHttpHandlersMixin,
+    LiveFormHttpMixin,
+    PortalHttpHandlersMixin,
+    StoreHttpHandlersMixin,
 ):
-    def __init__(
-        self,
-        cfg: ServerConfig,
-        db: Database,
-        tcp_server: Any | None = None,
-        dlc_store: DlcStore | None = None,
-    ) -> None:
+    def __init__(self, cfg: ServerConfig, db: Database, tcp_server: Any | None = None, dlc_store: DlcStore | None = None) -> None:
         self.cfg = cfg
         self.db = db
         self.tcp_server = tcp_server
         self.dlc_store = dlc_store or DlcStore(cfg.dlc_dir)
+        self.liveform_store = LiveFormStore(self.dlc_store.dlc_dir)
         self._server: asyncio.AbstractServer | None = None
         self._msgid_routes = {
             "CMD_AUTH_STEAM": self._handle_auth_steam,
@@ -68,6 +70,7 @@ class Pes18HttpServer(
             **self._admin_exact_routes(),
             **self._admin_myclub_routes(),
             **self._api_exact_routes(),
+            **self._liveform_exact_routes(),
         }
         self._suffix_routes = (
             ("/ntl/api/gateinfo.php", self._handle_gateinfo),
@@ -89,11 +92,7 @@ class Pes18HttpServer(
         )
 
     async def start(self) -> None:
-        self._server = await asyncio.start_server(
-            self._handle_client,
-            host=self.cfg.bind_host,
-            port=self.cfg.http_port,
-        )
+        self._server = await asyncio.start_server(self._handle_client, host=self.cfg.bind_host, port=self.cfg.http_port)
         addrs = ", ".join(str(s.getsockname()) for s in (self._server.sockets or []))
         log.info("PES 2018 HTTP server (NTL/AuthSteam/Info) listening on %s", addrs)
 
@@ -379,20 +378,8 @@ class Pes18HttpServer(
     def _redirect(self, location: str) -> tuple[int, str, bytes]:
         return 303, f"text/plain\r\nLocation: {location}", b"Redirecting"
 
-    async def _send_response(
-        self,
-        writer: asyncio.StreamWriter,
-        status: int,
-        content_type: str,
-        body: bytes,
-    ) -> None:
-        reason = {200: "OK", 303: "See Other", 400: "Bad Request", 404: "Not Found", 413: "Payload Too Large", 431: "Request Header Fields Too Large", 500: "Internal Server Error"}.get(status, "OK")
-        header = (
-            f"HTTP/1.1 {status} {reason}\r\n"
-            f"Content-Type: {content_type}\r\n"
-            f"Content-Length: {len(body)}\r\n"
-            f"Connection: close\r\n"
-            f"\r\n"
-        ).encode("latin1")
+    async def _send_response(self, writer: asyncio.StreamWriter, status: int, content_type: str, body: bytes) -> None:
+        reason = {200: "OK", 303: "See Other", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 413: "Payload Too Large", 429: "Too Many Requests", 431: "Request Header Fields Too Large", 500: "Internal Server Error"}.get(status, "OK")
+        header = (f"HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n").encode("latin1")
         writer.write(header + body)
         await writer.drain()
