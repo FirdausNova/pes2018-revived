@@ -4,7 +4,7 @@ Last updated: **2026-12-21**.
 
 ## Per-Mode Completion Summary
 
-**Overall Weighted Mode Progress: `81.2%` (`5 / 8` modes `100%` Live)**
+**Overall Weighted Mode Progress: `81.6%` (`5 / 8` modes `100%` Live)**
 
 | Mode | Progress | Status | Implemented / Remaining |
 |---|---:|---|---|
@@ -14,7 +14,7 @@ Last updated: **2026-12-21**.
 | Online Competition (Qualifier & Playoff) | `100%` | Live | 28 `COMPLG` cmds, rolling windows, Top-16 knockout playoff brackets, Custom Cup & PNG Banner/Logo Editor |
 | PES LEAGUE (1v1) | `100%` | Live | 16 `PESLEAGUE` cmds + `ONLINE_AD`, dynamic banners, Balanced Stats 1v1, persistent rankings |
 | Online Co-op | `55%` | Partial (`OPEN-06`) | Menu, Clans, rooms, Casual/VS COM matching, `Lltcp ch=0/1/5`; pending `ch=14/15` match entry & post-match Co-op points |
-| myClub | `85%` | Partial (Phases 1–4b Live; 4c Ready for Live Check) | Phases 1–4b Live (Menu, starter roster, Team Spirit, GP/Coins ledger, Inbox, renewals, release, Lock/Unlock, EXP trainers, squad CRUD & 528B gameplan save, Top/Special Agents, Ball-Spin Roulette, Scouts/Simulator, Managers, Loans, Auction House, SmokePatch/DP4 CPK scanner, `/admin` visual Agent Editor, VS COM matches & atomic post-match GP/EXP/stamina/contract/Manager Norma/Team Spirit progression); Phase 4c VS COM Challenge Cup (`10 COMPEV` cmds, `schema v9`) implemented & unit-tested (pending live check); Phase 4d–4e & late-stage First-Time Intro Movie/Tutorial pending |
+| myClub | `88%` | Partial (Phases 1–4c Live) | Phases 1–4c Live (Menu, starter roster, Team Spirit, GP/Coins ledger, Inbox, renewals, release, Lock/Unlock, EXP trainers, squad CRUD & 528B gameplan save, Top/Special Agents, Ball-Spin Roulette, Scouts/Simulator, Managers, Loans, Auction House, SmokePatch/DP4 CPK scanner, `/admin` visual Agent Editor, VS COM matches & atomic post-match GP/EXP/stamina/contract/Manager Norma/Team Spirit progression, plus VS COM Challenge Cup `10 COMPEV` cmds with stylized PNG banners/logos & Inbox First-Time/Repeat rewards); Phase 4d–4e & late-stage First-Time Intro Movie/Tutorial pending |
 | Team Play Lobby (11v11) | `10%` | Planned | Lobby config (`Team Play 1` `MULTI`) present; 22-slot room/position selection & `Lltcp` relay match sync pending |
 
 ---
@@ -140,7 +140,7 @@ The following PES 2018 modes and server subsystems are queued for future reverse
 - [x] **Phase 3 (DONE — Verified Live)**: Top/Special Agents (2-step ball-spin roulette), 1–3 Scout combinations & simulator, Manager Market, Loan Players, Auction House (live bidding, automatic outbid GP refunds, final-round reservations, watch/wish lists, settlement), optional local SmokePatch/DP4 CPK scanner (`16,418` players with exact `PES2018.exe` Lv.30 OVR), and `/admin` Visual Special Agent Editor (`handlers/myclub_agents.py`, `myclub_managers.py`, `myclub_auctions.py`, `myclub_store/cpk_scanner.py`, `custom_agents.py`, `admin_myclub_ui.py`).
 - [x] **Phase 4a (DONE — Verified Live)**: VS COM match flow (`COM_MATCH_INFO`, `VSCOM_OPPONENT`, `VSCOM_GAMERESULT`, `GAME_BONUS`, `SQUAD_BONUS_TARGET_PLAYERLIST`, `COMMENTARY_INFO`), CPU difficulty ladder (`VERYEASY`–`LEGEND`), daily First Win GP + free Scout reward, and 528-byte raw `gameplan_data_size` fix (`handlers/myclub_vscom.py`, `myclub_store/vscom.py`).
 - [x] **Phase 4b (DONE — Verified Live, Tagged `v0.7.0`)**: Documented rules in [docs/MYCLUB_RULES.md](MYCLUB_RULES.md), atomic SQLite `v8` post-match progression (`myclub_store/progression.py`: EXP/level-up via `CMD_GET_MYCLUB_GAMEPLAYER_EXPERIENCE` with per-level `DEFAULT_LEVEL_STEP_EXP` & `Lv. 30/30` cap, `-90` min player contract, stamina drain/bench recovery, Team Spirit `affinity` growth, manager `-1` contract & `CMD_GET_MYCLUB_COACH_CONTRACT_NORMA` auto-extension, `myclub_match_dedup` idempotency + rollback tests in `tests/test_myclub_progression.py` + 200-match soak test).
-- [ ] **Phase 4c (Implemented — Pending Live Check)**: VS COM Challenge Cup (`10 COMPEV` commands in `handlers/myclub_compev.py`, `myclub_store/compev.py`, schema `v9`, 3 seeded cups: `ONEMATCH` Step-Up Trial, `KO` European Champions Challenge, `LEAGUE` Superstar Legends Cup, Inbox First-Time & Repeat GP rewards, `tests/test_myclub_compev.py`).
+- [x] **Phase 4c (DONE — Verified Live, Tagged `v0.7.1`)**: VS COM Challenge Cup (`10 COMPEV` commands in `handlers/myclub_compev.py`, `myclub_store/compev.py`, `compev_banners.py`, schema `v9`, 3 seeded cups `ONEMATCH`/`KO`/`LEAGUE` with stylized PNG banners/logos, live wire `compe_mode="COM"` & `add_limit_match_num_max=0xFFFFFFFF`, Inbox First-Time/Repeat GP rewards — verified live in full 6–1 win vs Arsenal FC with `+4,518 GP` match reward + `10,000 GP` Inbox reward & zero log warnings, `tests/test_myclub_compev.py`).
 - [ ] **Phase 4d–4e & Late-Stage Polish**:
   - **Phase 4d**: myClub Divisions (Online 1v1 & SIM matchmaking, history, rankings).
   - **Phase 4e**: myClub Online Competition (`compe_mode = "MYCLUB"`), achievements, wishlist & coach polish.
