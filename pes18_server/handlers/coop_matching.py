@@ -12,13 +12,39 @@ All response/push schemas were reverse-engineered directly from PES2018.exe:
 from __future__ import annotations
 
 import logging
+import random
 import time
 from typing import Any
 
 from ..msgpack_codec import packb, unpackb
+from ..team_data import GAME_TEAMS
 from .session import ClientSession
 
 log = logging.getLogger("pes18.handlers")
+
+# Top DP 4.00 European clubs (TEAM_A clubs 100..1999 + partner club Liverpool 103;
+# excludes national teams <100 and Classic teams >=2000).
+_COOP_TOP_CLUBS: tuple[int, ...] = tuple(
+    sorted({tid for tid, cls, _ in GAME_TEAMS if cls == "TEAM_A" and 100 <= tid < 2000} | {103})
+)
+
+
+def _pick_coop_vscom_teams(raw_my_team: int, raw_vs_team: int) -> tuple[int, int]:
+    """Resolve Casual/Clan Match VS COM club IDs, randomizing unset 0x3FFFF sentinels."""
+    my_valid = 0 < raw_my_team < 0x3FFFF
+    vs_valid = 0 < raw_vs_team < 0x3FFFF
+    if my_valid and vs_valid:
+        return raw_my_team, raw_vs_team
+    if my_valid:
+        choices = [t for t in _COOP_TOP_CLUBS if t != raw_my_team] or [108]
+        return raw_my_team, random.choice(choices)
+    if vs_valid:
+        choices = [t for t in _COOP_TOP_CLUBS if t != raw_vs_team] or [101]
+        return random.choice(choices), raw_vs_team
+    if len(_COOP_TOP_CLUBS) >= 2:
+        t1, t2 = random.sample(_COOP_TOP_CLUBS, 2)
+        return t1, t2
+    return 101, 108
 
 
 class CoopMatchingHandlersMixin:
@@ -339,8 +365,7 @@ class CoopMatchingHandlersMixin:
         owner_pid = int(req.get("owner_pid") or pid)
         raw_my_team = int(req.get("my_team_id") or 0)
         raw_vs_team = int(req.get("vs_team_id") or 0)
-        my_team_id = raw_my_team if 0 < raw_my_team < 0x3FFFF else 101
-        vs_team_id = raw_vs_team if 0 < raw_vs_team < 0x3FFFF else (108 if my_team_id != 108 else 103)
+        my_team_id, vs_team_id = _pick_coop_vscom_teams(raw_my_team, raw_vs_team)
         com_level = str(req.get("com_level_min") or "NORMAL")
         my_team, com_team = self._pack_coop_vscom_teams(my_team_id, vs_team_id, com_level)
 
