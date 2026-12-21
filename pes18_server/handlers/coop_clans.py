@@ -69,6 +69,8 @@ class CoopClansHandlersMixin:
     def _cmd_get_coop_mainmenu_info(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         pid = self._resolve_coop_pid(session, req)
         has_clan = self.db.get_clan_by_owner(pid) is not None if pid > 0 else False
+        reqs = self.db.get_clan_requests_for_pid(pid) if pid > 0 else []
+        pends = self.db.get_clan_pending_for_pid(pid) if pid > 0 else []
         return {
             "is_coop_banned": "NO",
             "is_season_end": "NO",
@@ -77,8 +79,8 @@ class CoopClansHandlersMixin:
             "pre_season_rank_all_clan_num": 0,
             "division_change_type": "NONE",
             "is_exist_owner_clan": "YES" if has_clan else "NO",
-            "is_exist_new_request": "NO",
-            "is_exist_new_pending": "NO",
+            "is_exist_new_request": "YES" if any(r.get("is_new") == "YES" for r in reqs) else "NO",
+            "is_exist_new_pending": "YES" if any(p.get("is_new") == "YES" for p in pends) else "NO",
         }
 
     def _cmd_get_coop_profile(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
@@ -133,6 +135,91 @@ class CoopClansHandlersMixin:
             enable_request=req.get("enable_request"),
             clan_comment=req.get("clan_comment"),
         )
+        return {}
+
+    def _pack_clan_request_entry(self, row: dict[str, Any], *, viewer_pid: int) -> bytes:
+        # Verified in PES2018.exe 0x1425AF750 / 0x1425AFBD0 (note Konami spelling "appliciant_user_id")
+        kind = str(row.get("kind") or "INVITE")
+        other_pid = int(row["owner_pid"]) if int(row["target_pid"]) == viewer_pid else int(row["target_pid"])
+        prof = self.db.get_or_create_coop_profile(other_pid) if other_pid > 0 else {}
+        return packb(
+            {
+                "type": "INVITE" if kind == "INVITE" else "REQUEST",
+                "status": str(row.get("status") or "PENDING"),
+                "is_new": str(row.get("is_new") or "NO"),
+                "appliciant_user_id": self._pack_coop_user_info(other_pid),
+                "is_coop_beginner": str(prof.get("is_coop_beginner") or "NO"),
+                "is_follow": "NO",
+                "date": int(row.get("created_at") or int(time.time())),
+                "applicant_clan_name": str(row.get("clan_name") or ""),
+            }
+        )
+
+    def _cmd_get_clan_request_list(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        pid = self._resolve_coop_pid(session, req)
+        rows = self.db.get_clan_requests_for_pid(pid) if pid > 0 else []
+        items = [self._pack_clan_request_entry(r, viewer_pid=pid) for r in rows]
+        return {"request_info_list": items, "request_info_list_num": len(items)}
+
+    def _cmd_get_clan_pending_list(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        pid = self._resolve_coop_pid(session, req)
+        rows = self.db.get_clan_pending_for_pid(pid) if pid > 0 else []
+        items = [self._pack_clan_request_entry(r, viewer_pid=pid) for r in rows]
+        return {"pending_info_list": items, "pending_info_list_num": len(items)}
+
+    def _cmd_invite_clan(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        pid = self._resolve_coop_pid(session, req)
+        target_pid = int(req.get("target_pid") or 0)
+        ok, code = self.db.add_clan_invite(pid, target_pid, "INVITE")
+        return {} if ok else {"result": code}
+
+    def _cmd_cancel_clan_invite(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        pid = self._resolve_coop_pid(session, req)
+        target_pid = int(req.get("target_pid") or 0)
+        self.db.remove_clan_invite(pid, target_pid, "INVITE")
+        return {}
+
+    def _cmd_accept_clan_invite(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        pid = self._resolve_coop_pid(session, req)
+        owner_pid = int(req.get("target_pid") or req.get("owner_pid") or 0)
+        ok, code = self.db.accept_clan_invite(owner_pid, pid, "INVITE")
+        return {} if ok else {"result": code}
+
+    def _cmd_entry_clan(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        pid = self._resolve_coop_pid(session, req)
+        owner_pid = int(req.get("target_pid") or req.get("owner_pid") or 0)
+        ok, code = self.db.add_clan_invite(owner_pid, pid, "ENTRY")
+        return {} if ok else {"result": code}
+
+    def _cmd_cancel_clan_entry(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        pid = self._resolve_coop_pid(session, req)
+        owner_pid = int(req.get("target_pid") or req.get("owner_pid") or 0)
+        self.db.remove_clan_invite(owner_pid, pid, "ENTRY")
+        return {}
+
+    def _cmd_accept_clan_entry(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        pid = self._resolve_coop_pid(session, req)
+        target_pid = int(req.get("target_pid") or 0)
+        ok, code = self.db.accept_clan_invite(pid, target_pid, "ENTRY")
+        return {} if ok else {"result": code}
+
+    def _cmd_reject_clan_request(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        pid = self._resolve_coop_pid(session, req)
+        target_pid = int(req.get("target_pid") or 0)
+        self.db.remove_clan_invite(target_pid, pid, "INVITE")
+        self.db.remove_clan_invite(pid, target_pid, "ENTRY")
+        return {}
+
+    def _cmd_confirm_clan_request(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        pid = self._resolve_coop_pid(session, req)
+        if pid > 0:
+            self.db.mark_clan_requests_seen(pid)
+        return {}
+
+    def _cmd_expel_clan_member(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        pid = self._resolve_coop_pid(session, req)
+        target_pid = int(req.get("target_pid") or 0)
+        self.db.expel_clan_member(pid, target_pid)
         return {}
 
     def _cmd_get_clan_empty_list(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:

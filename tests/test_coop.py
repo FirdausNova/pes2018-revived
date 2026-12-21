@@ -181,6 +181,133 @@ class TestOnlineCoop(ServerTestCase):
             self.dispatcher.cleanup_session(s1)
             self.dispatcher.cleanup_session(s2)
 
+    async def test_coop_gamerelay_check_res_solo_and_multiplayer_and_startgame(self) -> None:
+        s1, p1 = self._login_player("10.0.3.20:50220", "coop_g1", "CoopG1")
+        s2, p2 = self._login_player("10.0.3.21:50221", "coop_g2", "CoopG2")
+        try:
+            # 2-player Clan Match VS COM: check_res must wait for BOTH Co-op room members before pushing NOERR
+            rid = self.dispatcher.dispatch(s1, {"msgid": "CMD_CREATEJOIN_COOP_ROOM", "rqid": 4})["room_id"]
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_JOIN_COOP_ROOM", "rqid": 4, "room_id": rid})
+            self.dispatcher.dispatch(
+                s1, {"msgid": "CMD_START_COOP_VSCOM_OPPONENT", "rqid": 5, "my_team_id": 101, "vs_team_id": 108, "owner_pid": p1}
+            )
+            rm = self.db.get_coop_room_by_id(rid)
+            assert rm is not None
+            self.assertEqual(rm.is_game, "YES")
+            s1.pending_pushes.clear()
+            s2.pending_pushes.clear()
+
+            # P1 reports NOERR -> must NOT push prematurely while P2 is still checking
+            self.dispatcher.dispatch(
+                s1, {"msgid": "CMD_SET_GAMERELAY_CHECK_RES", "rqid": 6, "pid": p1, "game_sycom": "SC", "error_code": "NOERR"}
+            )
+            self.assertEqual(s1.pending_pushes, [])
+            self.assertEqual(s2.pending_pushes, [])
+
+            # P2 reports NOERR -> BOTH P1 and P2 receive CMD_WATCH_GAMERELAY_CHECK_RES(NOERR)
+            self.dispatcher.dispatch(
+                s2, {"msgid": "CMD_SET_GAMERELAY_CHECK_RES", "rqid": 5, "pid": p2, "game_sycom": "SC", "error_code": "NOERR"}
+            )
+            self.assertEqual(s1.pending_pushes[-1]["msgid"], "CMD_WATCH_GAMERELAY_CHECK_RES")
+            self.assertEqual(s1.pending_pushes[-1]["error_code"], "NOERR")
+            self.assertEqual(s2.pending_pushes[-1]["msgid"], "CMD_WATCH_GAMERELAY_CHECK_RES")
+            self.assertEqual(s2.pending_pushes[-1]["error_code"], "NOERR")
+
+            # Post-NOERR OnlineModeTaskCoopStartGame sequence
+            for cmd in ("CMD_SEND_MATCHING_RESULT", "CMD_SET_GAMEMEMBER", "CMD_SET_GAMEMEMBERENV", "CMD_SET_GAMETEAM"):
+                self.assertEqual(self.dispatcher.dispatch(s1, {"msgid": cmd, "rqid": 7})["result"], RESULT_OK)
+            mid_resp = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_MATCHID", "rqid": 8})
+            self.assertEqual(mid_resp["match_id"], str(200000 + rid * 100))
+            mdata = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COOP_MATCH_DATA", "rqid": 9})
+            self.assertEqual(mdata["result"], RESULT_OK)
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_LEAVE_GAME", "rqid": 10})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_RETURN_COOP_ROOM", "rqid": 11})
+            self.assertEqual(rm.is_game, "NO")
+
+            # 1-player Solo Co-op VS COM (1P + 2 COM vs COM): single member check_res pushes NOERR immediately
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_LEAVE_COOP_ROOM", "rqid": 6, "room_id": rid})
+            s1.pending_pushes.clear()
+            self.dispatcher.dispatch(
+                s1, {"msgid": "CMD_SET_GAMERELAY_CHECK_RES", "rqid": 12, "pid": p1, "game_sycom": "SC", "error_code": "NOERR"}
+            )
+            self.assertEqual(s1.pending_pushes[-1]["msgid"], "CMD_WATCH_GAMERELAY_CHECK_RES")
+            self.assertEqual(s1.pending_pushes[-1]["error_code"], "NOERR")
+        finally:
+            self.dispatcher.cleanup_session(s1)
+            self.dispatcher.cleanup_session(s2)
+
+    async def test_clan_invite_entry_expel_and_myclub_coop_squad(self) -> None:
+        s1, p1 = self._login_player("10.0.3.30:50230", "clan_own", "ClanOwn")
+        s2, p2 = self._login_player("10.0.3.31:50231", "clan_mem", "ClanMem")
+        try:
+            self.assertEqual(
+                self.dispatcher.dispatch(s1, {"msgid": "CMD_CREATE_CLAN", "rqid": 4, "clan_name": "Nusantara"})["result"],
+                RESULT_OK,
+            )
+            # Invite flow: P1 invites P2 -> P2 sees request, P1 sees pending -> P2 accepts -> both in clan
+            self.assertEqual(
+                self.dispatcher.dispatch(s1, {"msgid": "CMD_INVITE_CLAN", "rqid": 5, "target_pid": p2})["result"],
+                RESULT_OK,
+            )
+            self.assertEqual(
+                self.dispatcher.dispatch(s2, {"msgid": "CMD_GET_COOP_MAINMENU_INFO", "rqid": 4})["is_exist_new_request"],
+                "YES",
+            )
+            self.assertEqual(
+                self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COOP_MAINMENU_INFO", "rqid": 6})["is_exist_new_pending"],
+                "YES",
+            )
+            reqs = self.dispatcher.dispatch(s2, {"msgid": "CMD_GET_CLAN_REQUEST_LIST", "rqid": 5})
+            self.assertEqual(reqs["request_info_list_num"], 1)
+            entry = unpackb(reqs["request_info_list"][0])
+            self.assertEqual(entry["applicant_clan_name"], "Nusantara")
+            self.assertEqual(unpackb(entry["appliciant_user_id"])["pid"], p1)
+            pends = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_CLAN_PENDING_LIST", "rqid": 7})
+            self.assertEqual(pends["pending_info_list_num"], 1)
+
+            self.assertEqual(
+                self.dispatcher.dispatch(s2, {"msgid": "CMD_ACCEPT_CLAN_INVITE", "rqid": 6, "target_pid": p1})["result"],
+                RESULT_OK,
+            )
+            clist = self.dispatcher.dispatch(s2, {"msgid": "CMD_GET_CLAN_LIST", "rqid": 7})
+            self.assertEqual(clist["clan_list_num"], 1)
+            self.assertEqual(unpackb(clist["clan_list"][0])["clan_member_num"], 2)
+
+            # Expel + Entry request + Accept entry
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_EXPEL_CLAN_MEMBER", "rqid": 8, "target_pid": p2})
+            self.assertEqual(self.dispatcher.dispatch(s2, {"msgid": "CMD_GET_CLAN_LIST", "rqid": 8})["clan_list_num"], 0)
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_ENTRY_CLAN", "rqid": 9, "target_pid": p1})
+            self.assertEqual(
+                self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_CLAN_REQUEST_LIST", "rqid": 9})["request_info_list_num"], 1
+            )
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_ACCEPT_CLAN_ENTRY", "rqid": 10, "target_pid": p2})
+            self.assertEqual(self.dispatcher.dispatch(s2, {"msgid": "CMD_GET_CLAN_LIST", "rqid": 10})["clan_list_num"], 1)
+
+            # myClub CO-OP 3-command squad assembly flow
+            rid = self.dispatcher.dispatch(s1, {"msgid": "CMD_CREATEJOIN_COOP_ROOM", "rqid": 11})["room_id"]
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_JOIN_COOP_ROOM", "rqid": 11, "room_id": rid})
+            set_r = self.dispatcher.dispatch(
+                s1,
+                {
+                    "msgid": "CMD_SET_MYCLUB_COOP_MEMBER_LIST",
+                    "rqid": 12,
+                    "member_list": [packb({"gameplayer_id": 4522, "parameters": ""})],
+                    "member_list_num": 1,
+                },
+            )
+            self.assertEqual(set_r["result"], RESULT_OK)
+            all_r = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_MYCLUB_ALL_COOP_MEMBER_LIST", "rqid": 13})
+            self.assertGreater(all_r["coop_memberlist_num"], 0)
+            conf_r = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_MYCLUB_CONFIRM_COOP_SQUAD", "rqid": 14})
+            my_team = unpackb(conf_r["my_team"])
+            team_data = unpackb(my_team["team_data"])
+            self.assertEqual(team_data["member_num"], 18)
+            self.assertGreater(conf_r["elected_myplayerlist_num"], 0)
+            self.assertEqual(len(conf_r["all_elected_playerlist"]), 18)
+        finally:
+            self.dispatcher.cleanup_session(s1)
+            self.dispatcher.cleanup_session(s2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

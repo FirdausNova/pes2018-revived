@@ -43,6 +43,13 @@ from typing import Any
 import zlib
 
 from .config import ServerConfig
+from .gamerelay_cs import (
+    MODE_CS_BROADCAST_CHANNELS,
+    MODE_CS_DIRECT_CHANNELS,
+    MODE_CS_UNICAST_CHANNELS,
+    extract_msp_sniff_bytes,
+    route_cs_channel_message,
+)
 from .msgpack_codec import unpackb
 
 log = logging.getLogger("pes18.gamerelay")
@@ -792,50 +799,17 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
         kind: str,
         by_target: dict[tuple[str, int], tuple[_RelayPeer, list[bytes], list[bytes], list[bytes]]],
     ) -> None:
-        parsed = parse_cs_data_envelope(msg)
-        if parsed is not None:
-            has_dst, dst_id, has_src, src_id, inner_payload = parsed
-            if has_dst and not has_src:
-                dst = self._peer_by_node_id(dst_id)
-                if dst is not None:
-                    out_msg = build_cs_data_envelope(inner_payload, src_node_id=sender.node_id)
-                    bucket = by_target.setdefault(dst.addr, (dst, [], [], []))
-                    if kind == "rel":
-                        bucket[1].append(out_msg)
-                    elif kind == "q0":
-                        bucket[2].append(out_msg)
-                    else:
-                        bucket[3].append(out_msg)
-                else:
-                    log.info(
-                        "GameRelay CS ch=%d drop unknown dst=%d from node=%d (%dB)",
-                        channel,
-                        dst_id,
-                        sender.node_id,
-                        len(inner_payload),
-                    )
-                return
-            if not has_dst and not has_src:
-                log.info(
-                    "GameRelay CS C->S ch=%d %s node=%d (%dB): %s",
-                    channel,
-                    kind,
-                    sender.node_id,
-                    len(inner_payload),
-                    inner_payload[:48].hex(),
-                )
-                return
-        # Fallback for direct-mode (non-envelope) messages: forward raw to other peers
-        for dst in self.peers.values():
-            if dst.addr == sender.addr:
-                continue
-            bucket = by_target.setdefault(dst.addr, (dst, [], [], []))
-            if kind == "rel":
-                bucket[1].append(msg)
-            elif kind == "q0":
-                bucket[2].append(msg)
-            else:
-                bucket[3].append(msg)
+        route_cs_channel_message(
+            sender,
+            channel,
+            msg,
+            kind=kind,
+            peers=self.peers,
+            peer_by_node_id=self._peer_by_node_id,
+            parse_envelope=parse_cs_data_envelope,
+            build_envelope=build_cs_data_envelope,
+            by_target=by_target,
+        )
 
     def _handle_control_byte(
         self, peer: _RelayPeer, chunk: LltcpChunk, ctrl_byte: int, via_rel: bool, now: float
@@ -1154,9 +1128,8 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
                             len(m),
                             m[:48].hex(),
                         )
-                    parsed = parse_cs_data_envelope(m)
-                    sniff_bytes = parsed[4] if parsed is not None else m
-                    if ch.channel == LLTCP_MSP_RELIABLE_CH:
+                    if ch.channel in (LLTCP_MSP_RELIABLE_CH, LLTCP_MSP_UNRELIABLE_CH):
+                        sniff_bytes = extract_msp_sniff_bytes(ch.channel, m, parse_cs_data_envelope)
                         for cmd in ch_st.sniffer.feed(sniff_bytes):
                             log.info(
                                 "GameRelay Msp ch=%d %s:%d node=%d msgid=%r keys=%s",

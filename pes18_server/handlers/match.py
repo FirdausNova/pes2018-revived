@@ -55,6 +55,9 @@ class MatchHandlersMixin:
         pid = session.current_pid or 0
         rm = self.db.get_room_for_player(pid)
         if rm is None:
+            coop_rm = self.db.get_coop_room_for_player(pid)
+            if coop_rm is not None:
+                self.db.quickmatch_relay_checks.pop(-coop_rm.room_id, None)
             return {}
         if rm.is_quick_match:
             log.info("[%s] CMD_SET_GAMEMEMBER quickmatch room_id=%d members=%s", session.peer, rm.room_id, rm.members)
@@ -105,6 +108,9 @@ class MatchHandlersMixin:
         pid = session.current_pid or 0
         rm = self.db.get_room_for_player(pid)
         if rm is None:
+            coop_rm = self.db.get_coop_room_for_player(pid)
+            if coop_rm is not None:
+                self.db.quickmatch_relay_checks.pop(-coop_rm.room_id, None)
             return {}
         if rm.is_quick_match:
             self.db.leave_room(pid)
@@ -169,7 +175,11 @@ class MatchHandlersMixin:
     def _cmd_get_matchid(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         pid = session.current_pid or 0
         rm = self.db.get_room_for_player(pid)
-        match_id = str((100000 + rm.room_id * 100 + rm.game_no) if rm is not None else 100001)
+        if rm is not None:
+            match_id = str(100000 + rm.room_id * 100 + rm.game_no)
+        else:
+            coop_rm = self.db.get_coop_room_for_player(pid)
+            match_id = str((200000 + coop_rm.room_id * 100) if coop_rm is not None else 100001)
         log.info("[%s] CMD_GET_MATCHID pid=%d -> match_id=%r", session.peer, pid, match_id)
         return {"match_id": match_id}
 

@@ -442,7 +442,7 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
     - `CMD_CREATE_MYCLUB_TEAM` (`0x14259EBF8`) + `CMD_SEND_MYCLUB_PROGRESS_STATUS` (`0x1425A45C8`, ctor `sub_141A947A0`): monotonic forward-only progression across `0x142548038..0x142548110` (`PROGRESS_CREATE_TEAM -> PROGRESS_MEMBER_CHANGE -> PROGRESS_CONTRACT_SPECIAL_AGENT -> PROGRESS_SCOUT_SETTING -> PROGRESS_ACHIEVEMENT_LIST -> PROGRESS_INFO_MYCLUB -> PROGRESS_CONTINUE_MYCLUB`).
     - **Tutorial Auto-Progression (`sub_140C594F0` @ `0x140c59535` & `sub_1411312A0` @ `0x141131331`)**: `PES2018.exe` does NOT call `CMD_SEND_MYCLUB_PROGRESS_STATUS` after Special Agent, Scout, or Records; instead it refreshes via `CMD_GET_MYCLUB_USER_INFO`. Server therefore auto-advances `progress_status` atomically inside `CMD_USE_MYCLUB_AGENT` (`SPECIAL` -> `PROGRESS_SCOUT_SETTING`, `SCOUT` -> `PROGRESS_ACHIEVEMENT_LIST`) and `CMD_RECV_MYCLUB_ACHIEVEMENT_BONUS` / `CMD_SEND_MYCLUB_READ_ACHIEVEMENTLIST` (`-> PROGRESS_CONTINUE_MYCLUB`), preventing infinite tutorial loops.
     - Live Daily Login Bonus (`CMD_GET_MYCLUB_LOGIN_BONUS`, 7-day cycle `7,500 GP + 70 Coins`/week -> Inbox) and live Event Feed (`CMD_GET_MYCLUB_EVENT_FEED`).
-  - **3 Remaining Active Unrouted TCP myClub Commands (parked with `[OPEN-06]` multi-client CO-OP)**:
+  - **3 myClub CO-OP Squad Assembly Commands (`pes18_server/handlers/myclub_coop.py`, IDA Pro Verified)**:
     - `CMD_GET_MYCLUB_ALL_COOP_MEMBER_LIST` (`0x1425A86E8`): req `coop_player_list`; resp `coop_memberlist[{gameplayer_id, parameters}]`, `coop_memberlist_num`.
     - `CMD_SET_MYCLUB_COOP_MEMBER_LIST` (`0x14257BAE8`): req `member_list[{gameplayer_id, parameters}]`, `member_list_num`; resp `{}`.
     - `CMD_GET_MYCLUB_CONFIRM_COOP_SQUAD` (`0x1425A9850..0x1425A9CC0`): resp `my_team`, `elected_myplayerlist[{gameplayer_id, overall}]`, `elected_myplayerlist_num`, `all_elected_playerlist`.
@@ -455,3 +455,19 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
     - `TeamWeekly.bin` record (`8` bytes, little-endian `<II`): `team_id` (`+0`), `condition_code & 7` (`+4`).
     - **Condition Rating enum** (verified in `sub_141D1FAE0`, `sub_140BF4620`, `sub_141E06950`): `4 = A` (`ratingUpdate_0`, Green), `3 = B` (`ratingUpdate_1`, Light Green), `2 = C` (`ratingUpdate_2`, Yellow / Neutral), `1 = D` (`ratingUpdate_3`, Orange), `0 = E` (`ratingUpdate_4`, Red), `5 / -1 = ratingUpdate_none`.
   - Implemented in `pes18_server/liveupdate_delta.py`, `liveform_store.py`, `admin_liveform_ui.py`, and `http_liveform.py`.
+
+---
+
+## 11. Online Co-op GameRelay `MODE_CS` (`"SC"`) Channel Modes & Clan Invite Flow (`PES2018.exe` IDA Pro Verified)
+
+- **Exact `MODE_CS` Data Channel Mode Table (`sub_140F590D0` callers + `sub_141C79C10` / `sub_141C79F80` / `sub_141C7A1B0`)**:
+  - **Mode `0` (Direct raw — `ch=6, 9, 11, 13`, opened in `sub_140FCC740` & `sub_140FCCE80`)**: C→S sends raw bytes (`sub_141C79F80` `v14==0`); S→C reads raw bytes without 2-byte CS header (`sub_141C79C10` `v14==0`, sets `*out_src = server_node_id 0`).
+  - **Mode `1` (Unicast P2P-via-Relay — `ch=14` `Msp`, opened in `sub_140F9FD90`)**: C→S wraps 2-byte CS header (`has_dst=1, dst=peer_id, has_src=0`); S→C requires 2-byte CS header (`has_dst=0, has_src=1, src=sender_id`).
+  - **Mode `2` (`ch=10, 12, 15` `Msp` broadcast, `sub_140FCCE80` & `sub_140F9FD90`) & Mode `3` (`ch=7, 8`, `sub_140FC3C50`)**: C→S sends **RAW payload with NO 2-byte CS header** (`sub_141C7A1B0`), while S→C (`sub_141C79C10` `v14 != 0`) **REQUIRES a 2-byte CS header with `has_dst=0, has_src=1, src=sender_id`** (`sub_141C85750`).
+  - **`[OPEN-06]` Root Cause**: During `TaskMatchSession::CheckConnectionStatus` (`sub_140DDF790`), each client broadcasts `Msp` msg `16` every 1s on `ch=15` (Mode `2`, raw C→S). Relaying `ch=15` without wrapping `build_cs_data_envelope(msg, src_node_id=sender.node_id)` caused receiving clients to discard 100% of `ch=15` broadcasts and hang on `"Checking Connection Status."`. Fixed in `pes18_server/gamerelay_cs.py` + `gamerelay_server.py`.
+- **Co-op Match Entry & StartGame (`OnlineModeTaskCoopStartGame` `sub_140F0C560`)**:
+  - `CMD_SET_GAMERELAY_CHECK_RES` (`handlers/quickmatch_relay.py`) synchronizes checks across both virtual `RoomRecord` and `CoopRoomRecord` (supporting 1-human solo Co-op VS COM as well as 2–6 human Co-op rooms) before pushing `CMD_WATCH_GAMERELAY_CHECK_RES(error_code="NOERR")`.
+  - Post-`NOERR` sequence: `CMD_SET_GAMEMEMBER` → `CMD_SET_GAMEMEMBERENV` (response unpacker `0x141A54280`, `{}`) → `CMD_SET_GAMETEAM` → `CMD_GET_MATCHID` → `CMD_GET_COOP_MATCH_DATA` (`0x1425A8EE8`: `match_data_size`, `match_data`).
+- **Clan Invite & Entry Request Flow (`coop_store.py` `clan_invites` table + `handlers/coop_clans.py`)**:
+  - `CMD_INVITE_CLAN` (`0x1425B0368`), `CMD_CANCEL_CLAN_INVITE` (`0x1425B3478`), `CMD_ACCEPT_CLAN_INVITE` (`0x1425B2968`), `CMD_ENTRY_CLAN` (`0x1425B0028`), `CMD_CANCEL_CLAN_ENTRY`, `CMD_ACCEPT_CLAN_ENTRY`, `CMD_REJECT_CLAN_REQUEST`, `CMD_CONFIRM_CLAN_REQUEST`, `CMD_EXPEL_CLAN_MEMBER` (all take `target_pid`, resp `{}`).
+  - `CMD_GET_CLAN_REQUEST_LIST` (`0x1425AF750`) → `request_info_list`, `request_info_list_num`; `CMD_GET_CLAN_PENDING_LIST` (`0x1425AFBD0`) → `pending_info_list`, `pending_info_list_num`. Entry fields: `type`, `status`, `is_new`, `appliciant_user_id` (exact Konami spelling), `is_coop_beginner`, `is_follow`, `date`, `applicant_clan_name`.

@@ -51,6 +51,7 @@ from .myclub_actions import MyClubActionsHandlersMixin
 from .myclub_agents import MyClubAgentsHandlersMixin
 from .myclub_auctions import MyClubAuctionsHandlersMixin
 from .myclub_compev import MyClubCompevHandlersMixin
+from .myclub_coop import MyClubCoopHandlersMixin
 from .myclub_divisions import MyClubDivisionsHandlersMixin
 from .myclub_inbox import MyClubInboxHandlersMixin
 from .myclub_managers import MyClubManagersHandlersMixin
@@ -103,6 +104,7 @@ class CommandDispatcher(
     MyClubAuctionsHandlersMixin,
     MyClubVscomHandlersMixin,
     MyClubCompevHandlersMixin,
+    MyClubCoopHandlersMixin,
     MyClubDivisionsHandlersMixin,
     MyClubPolishHandlersMixin,
     MyClubOnboardingHandlersMixin,
@@ -279,18 +281,18 @@ class CommandDispatcher(
             "CMD_GET_CLAN_SETTINGS": self._cmd_get_clan_settings,
             "CMD_SET_CLAN_SETTINGS": self._cmd_set_clan_settings,
             "CMD_GET_CLAN_SIMPLE_INFO_LIST": self._cmd_get_clan_empty_list,
-            "CMD_GET_CLAN_REQUEST_LIST": self._cmd_get_clan_empty_list,
-            "CMD_GET_CLAN_PENDING_LIST": self._cmd_get_clan_empty_list,
+            "CMD_GET_CLAN_REQUEST_LIST": self._cmd_get_clan_request_list,
+            "CMD_GET_CLAN_PENDING_LIST": self._cmd_get_clan_pending_list,
             "CMD_GET_CLAN_MEMBER_MODE": self._cmd_get_clan_empty_list,
-            "CMD_ENTRY_CLAN": self._cmd_noop_ok,
-            "CMD_CANCEL_CLAN_ENTRY": self._cmd_noop_ok,
-            "CMD_ACCEPT_CLAN_ENTRY": self._cmd_noop_ok,
-            "CMD_INVITE_CLAN": self._cmd_noop_ok,
-            "CMD_CANCEL_CLAN_INVITE": self._cmd_noop_ok,
-            "CMD_ACCEPT_CLAN_INVITE": self._cmd_noop_ok,
-            "CMD_CONFIRM_CLAN_REQUEST": self._cmd_noop_ok,
-            "CMD_REJECT_CLAN_REQUEST": self._cmd_noop_ok,
-            "CMD_EXPEL_CLAN_MEMBER": self._cmd_noop_ok,
+            "CMD_ENTRY_CLAN": self._cmd_entry_clan,
+            "CMD_CANCEL_CLAN_ENTRY": self._cmd_cancel_clan_entry,
+            "CMD_ACCEPT_CLAN_ENTRY": self._cmd_accept_clan_entry,
+            "CMD_INVITE_CLAN": self._cmd_invite_clan,
+            "CMD_CANCEL_CLAN_INVITE": self._cmd_cancel_clan_invite,
+            "CMD_ACCEPT_CLAN_INVITE": self._cmd_accept_clan_invite,
+            "CMD_CONFIRM_CLAN_REQUEST": self._cmd_confirm_clan_request,
+            "CMD_REJECT_CLAN_REQUEST": self._cmd_reject_clan_request,
+            "CMD_EXPEL_CLAN_MEMBER": self._cmd_expel_clan_member,
             "CMD_SET_GAMERELAY_ERROR": self._cmd_noop_ok,
             "CMD_SET_GAMERELAY_QUALITY": self._cmd_noop_ok,
             "CMD_SET_GAMERELAY_MATCH_QUALITY": self._cmd_noop_ok,
@@ -326,6 +328,7 @@ class CommandDispatcher(
             **self._myclub_auctions_routes(),
             **self._myclub_vscom_routes(),
             **self._myclub_compev_routes(),
+            **self._myclub_coop_routes(),
             **self._myclub_divisions_routes(),
             **self._myclub_polish_routes(),
             **self._myclub_onboarding_routes(),

@@ -136,9 +136,8 @@ class CoopMatchingHandlersMixin:
                 self.db.coop_group_queues.pop(mtype, None)
             owner_pid = int(peer["pids"][0])
             group_pids = [owner_pid, pid]
-            if "VSCOM" in mtype.upper():
-                vroom = self.db.create_quickmatch_room(owner_pid, pid, matching_type=mtype)
-                self.db.quickmatch_relay_checks[vroom.room_id] = {}
+            vroom = self.db.create_quickmatch_room(owner_pid, pid, matching_type=mtype)
+            self.db.quickmatch_relay_checks[vroom.room_id] = {}
             members = [
                 self._pack_coop_matching_member(m, matching_order=i, is_owner=(m == owner_pid), side="HOME")
                 for i, m in enumerate(group_pids)
@@ -347,6 +346,12 @@ class CoopMatchingHandlersMixin:
 
         rm = self.db.get_coop_room_for_player(pid)
         vrm = self.db.get_room_for_player(pid)
+        if rm is not None:
+            rm.is_game = "YES"
+            rm.room_phase = "GAME"
+            self.db.quickmatch_relay_checks.pop(-rm.room_id, None)
+        if vrm is not None:
+            self.db.quickmatch_relay_checks.pop(vrm.room_id, None)
         targets = list(rm.members) if rm is not None else (list(vrm.members) if vrm is not None else [pid])
         payload = {"my_team": my_team, "com_team": com_team, "owner_pid": owner_pid}
         log.info(
