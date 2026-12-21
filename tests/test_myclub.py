@@ -239,7 +239,10 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
                 self.assertEqual(unpackb(menu["achievement_info"])["achievement_notice_kind"], "NONE")
 
                 bonus = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_LOGIN_BONUS", "rqid": 17, "pid": pid})
-                self.assertEqual(bonus["is_bonus"], "NO")
+                self.assertEqual(bonus["is_bonus"], "YES")
+                self.assertEqual(bonus["login_bonus_list_num"], 7)
+                bonus2 = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_LOGIN_BONUS", "rqid": 171, "pid": pid})
+                self.assertEqual(bonus2["is_bonus"], "NO")
 
                 cloud = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_CLOUDMATCH_BONUS", "rqid": 18, "pid": pid})
                 self.assertEqual(cloud["match_num"], 0)
@@ -249,7 +252,7 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
                 self.assertGreaterEqual(disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_AGENTLIST", "rqid": 20, "pid": pid})["agent_list_num"], 6)
                 self.assertGreaterEqual(disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_MARKET_AGENTLIST", "rqid": 21, "pid": pid})["market_agent_list_num"], 7)
                 feed = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_EVENT_FEED", "rqid": 22, "pid": pid})
-                self.assertEqual(feed["news_info"], [])
+                self.assertGreaterEqual(len(feed["news_info"]), 2)
                 self.assertEqual(feed["news_user"], [])
             finally:
                 db.close()

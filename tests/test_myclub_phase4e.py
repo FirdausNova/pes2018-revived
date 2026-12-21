@@ -46,8 +46,8 @@ class TestMyClubPhase4e(unittest.TestCase):
         return resp
 
     def test_achievements_list_set_read_claim_and_idempotency(self) -> None:
-        self.assertEqual(MYCLUB_SCHEMA_VERSION, 12)
-        self.assertEqual(self.db.get_myclub_schema_version(), 12)
+        self.assertEqual(MYCLUB_SCHEMA_VERSION, 13)
+        self.assertEqual(self.db.get_myclub_schema_version(), 13)
 
         lst0 = self._call("CMD_GET_MYCLUB_ACHIEVEMENTLIST")
         self.assertEqual(lst0["achievement_list_num"], 10)
@@ -185,6 +185,63 @@ class TestMyClubPhase4e(unittest.TestCase):
         self.assertEqual(_json.loads(state_body)["state"], "COMPLETED")
         _, _, link_body = http._route("POST", "/pes18/storelink", b"msgid=CMD_GET_STORELINK&rqid=12&region=EU")
         self.assertEqual(_json.loads(link_body)["result"], RESULT_OK)
+
+    def test_reset_team_onboarding_tutorial_login_bonus_and_event_feed(self) -> None:
+        # 1. Top up Coins so we can confirm Reset Team preserves Coins & resets GP/progress
+        self.db.apply_myclub_currency_delta(self.pid, delta_coins=500, reason="pre_reset_coins")
+        self._call("CMD_RESET_MYCLUB_TEAM")
+        u0 = self._call("CMD_GET_MYCLUB_USER_INFO")
+        self.assertEqual(u0["progress_status"], "PROGRESS_CREATE_TEAM")
+        self.assertEqual(u0["pes_point"], 750)
+        self.assertEqual(u0["gp"], 10000)
+        self.assertEqual(self._call("CMD_GET_MYCLUB_GAMEPLAYERLIST")["gameplayer_list_num"], 0)
+
+        # 2. Default coach selection + Create Team wizard with chosen Loan Star
+        dcoaches = self._call("CMD_GET_MYCLUB_DEFAULT_COACHLIST")
+        self.assertGreaterEqual(dcoaches["default_coach_list_num"], 3)
+        sel_cid = unpackb(dcoaches["default_coach_list"][0])["coach_id"]
+        self._call(
+            "CMD_CREATE_MYCLUB_TEAM",
+            {
+                "team_name": "Revived Fresh FC",
+                "team_name_short": "RFX",
+                "base_team_id": 109,
+                "coach_id": sel_cid,
+                "rental_gameplayer_id": 4522,
+                "team_name_commentary_id": 12,
+                "home_town": packb({"nation_id": 100, "label": "ID", "name": "Jakarta"}),
+            },
+        )
+        u1 = self._call("CMD_GET_MYCLUB_USER_INFO")
+        self.assertEqual(u1["progress_status"], "PROGRESS_MEMBER_CHANGE")
+        self.assertEqual(u1["team_name"], "Revived Fresh FC")
+        self.assertEqual(u1["base_team_id"], 109)
+        self.assertEqual(u1["pes_point"], 750)
+        self.assertEqual(self._call("CMD_GET_MYCLUB_GAMEPLAYERLIST")["gameplayer_list_num"], 23)
+
+        # 3. Walk tutorial progress status to PROGRESS_CONTINUE_MYCLUB
+        cur = "PROGRESS_MEMBER_CHANGE"
+        for expected in (
+            "PROGRESS_CONTRACT_SPECIAL_AGENT",
+            "PROGRESS_SCOUT_SETTING",
+            "PROGRESS_ACHIEVEMENT_LIST",
+            "PROGRESS_INFO_MYCLUB",
+            "PROGRESS_CONTINUE_MYCLUB",
+        ):
+            nxt = self._call("CMD_SEND_MYCLUB_PROGRESS_STATUS", {"status": cur})["next_status"]
+            self.assertEqual(nxt, expected)
+            cur = nxt
+        self.assertEqual(self._call("CMD_GET_MYCLUB_USER_INFO")["progress_status"], "PROGRESS_CONTINUE_MYCLUB")
+
+        # 4. Daily Login Bonus (grants once per UTC day to Inbox, idempotent on repeat) & Event Feed
+        lb1 = self._call("CMD_GET_MYCLUB_LOGIN_BONUS")
+        self.assertEqual(lb1["is_bonus"], "YES")
+        self.assertEqual(lb1["today_bonus_number"], 1)
+        self.assertEqual(lb1["login_bonus_list_num"], 7)
+        lb2 = self._call("CMD_GET_MYCLUB_LOGIN_BONUS")
+        self.assertEqual(lb2["is_bonus"], "NO")
+        feed = self._call("CMD_GET_MYCLUB_EVENT_FEED")
+        self.assertGreaterEqual(len(feed["news_info"]), 2)
 
 
 if __name__ == "__main__":

@@ -55,6 +55,7 @@ from .myclub_divisions import MyClubDivisionsHandlersMixin
 from .myclub_inbox import MyClubInboxHandlersMixin
 from .myclub_managers import MyClubManagersHandlersMixin
 from .myclub_menu import MyClubMenuHandlersMixin
+from .myclub_onboarding import MyClubOnboardingHandlersMixin
 from .myclub_polish import MyClubPolishHandlersMixin
 from .myclub_store_shop import MyClubStoreShopMixin
 from .myclub_training import MyClubTrainingHandlersMixin
@@ -104,6 +105,7 @@ class CommandDispatcher(
     MyClubCompevHandlersMixin,
     MyClubDivisionsHandlersMixin,
     MyClubPolishHandlersMixin,
+    MyClubOnboardingHandlersMixin,
     MyClubStoreShopMixin,
     ResultsHandlersMixin,
 ):
@@ -326,6 +328,7 @@ class CommandDispatcher(
             **self._myclub_compev_routes(),
             **self._myclub_divisions_routes(),
             **self._myclub_polish_routes(),
+            **self._myclub_onboarding_routes(),
             **self._myclub_store_shop_routes(),
         }
 

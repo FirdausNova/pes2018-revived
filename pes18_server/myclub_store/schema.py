@@ -75,6 +75,8 @@ class MyClubSchemaMixin:
                     self._migrate_myclub_v11(now)
                 if current < 12:
                     self._migrate_myclub_v12(now)
+                if current < 13:
+                    self._migrate_myclub_v13(now)
 
     def _migrate_myclub_v3(self, now: int) -> None:
         """v3: add coach adaptability_rate, multi-coach squad slots, items, staff & extras."""
@@ -251,5 +253,12 @@ class MyClubSchemaMixin:
                 ))
         self._conn.execute(
             "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (12, ?)",
+            (now,),
+        )
+
+    def _migrate_myclub_v13(self, now: int) -> None:
+        """v13: record myclub_login_bonus table creation (via MYCLUB_SCHEMA_DDL)."""
+        self._conn.execute(
+            "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (13, ?)",
             (now,),
         )

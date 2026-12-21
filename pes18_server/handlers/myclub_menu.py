@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..msgpack_codec import packb
-from ..myclub_store.serializers import pack_myclub_item, raw_gameplan_byte_size
+from ..myclub_store.serializers import pack_myclub_item, pack_myclub_present, raw_gameplan_byte_size
 from .myclub_divisions import pack_myclub_division_state
 from .session import ClientSession
 
@@ -162,12 +162,18 @@ class MyClubMenuHandlersMixin:
     def _cmd_get_myclub_login_bonus(
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_14196F2AB..0x141970283
+        # Verified in PES2018.exe sub_14196F2AB..0x141970283 (0x14256B500..0x14256B970)
+        p = self._resolve_session_player(session, req)
+        pid = p.pid if p else int(req.get("pid") or 0)
+        if pid <= 0:
+            return {"login_bonus_list": [], "login_bonus_list_num": 0, "today_bonus_number": 0, "is_bonus": "NO"}
+        res = self.db.claim_myclub_daily_login_bonus(pid)
+        packed = [pack_myclub_present(it) for it in res["items"]]
         return {
-            "login_bonus_list": [],
-            "login_bonus_list_num": 0,
-            "today_bonus_number": 0,
-            "is_bonus": "NO",
+            "login_bonus_list": packed,
+            "login_bonus_list_num": len(packed),
+            "today_bonus_number": int(res["today_bonus_number"]),
+            "is_bonus": "YES" if res["is_bonus"] else "NO",
         }
 
     def _cmd_get_myclub_cloudmatch_bonus(
@@ -246,5 +252,20 @@ class MyClubMenuHandlersMixin:
     def _cmd_get_myclub_event_feed(
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_141956C8E..0x141957C13
-        return {"news_info": [], "news_user": []}
+        # Verified in PES2018.exe sub_141956C8E..0x141957C13 (0x142566300..0x142566768)
+        items = self.db.list_myclub_event_feed()
+        packed = [
+            packb(
+                {
+                    "kind": str(ev["kind"]),
+                    "announce_id": int(ev["announce_id"]),
+                    "begin_date": int(ev["begin_date"]),
+                    "end_date": int(ev["end_date"]),
+                    "match_num": int(ev["match_num"]),
+                    "text": str(ev["text"]),
+                    "category": str(ev["category"]),
+                }
+            )
+            for ev in items
+        ]
+        return {"news_info": packed, "news_user": []}

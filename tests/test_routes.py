@@ -15,7 +15,7 @@ from pes18_server.handlers import ClientSession
 class TestRoutes(ServerTestCase):
     async def test_dispatcher_routes_smoke(self) -> None:
         routes = self.dispatcher._routes
-        self.assertEqual(len(routes), 331)
+        self.assertEqual(len(routes), 335)
         for msgid, handler in routes.items():
             self.assertTrue(msgid.startswith("CMD_"), f"Unexpected route key: {msgid}")
             self.assertTrue(callable(handler), f"Handler for {msgid} is not callable")
@@ -125,6 +125,10 @@ class TestRoutes(ServerTestCase):
             "CMD_UPDATE_MYCLUB_COACH_CONTRACT",
             "CMD_USE_MYCLUB_SPECIAL_TRAINING_COACH_ITEM",
             "CMD_GET_MYCLUB_INCREASED_COINLIST",
+            "CMD_RESET_MYCLUB_TEAM",
+            "CMD_GET_MYCLUB_DEFAULT_COACHLIST",
+            "CMD_CREATE_MYCLUB_TEAM",
+            "CMD_SEND_MYCLUB_PROGRESS_STATUS",
             "CMD_DISCONNECT",
         ):
             self.assertIn(required, routes)

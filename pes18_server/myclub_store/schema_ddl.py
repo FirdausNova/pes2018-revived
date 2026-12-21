@@ -336,4 +336,11 @@ CREATE TABLE IF NOT EXISTS myclub_achievements (
     updated_at INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (pid, category)
 );
+
+CREATE TABLE IF NOT EXISTS myclub_login_bonus (
+    pid INTEGER PRIMARY KEY,
+    last_claim_day TEXT NOT NULL DEFAULT '',
+    day_index INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
 """
