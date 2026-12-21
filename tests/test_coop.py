@@ -314,6 +314,136 @@ class TestOnlineCoop(ServerTestCase):
             self.dispatcher.cleanup_session(s1)
             self.dispatcher.cleanup_session(s2)
 
+    async def test_clan_settings_search_reject_and_follow_flow(self) -> None:
+        s1, p1 = self._login_player("10.0.3.40:50240", "clan_s1", "ClanS1")
+        s2, p2 = self._login_player("10.0.3.41:50241", "clan_s2", "ClanS2")
+        try:
+            self.assertEqual(
+                self.dispatcher.dispatch(s1, {"msgid": "CMD_CREATE_CLAN", "rqid": 4, "clan_name": "AlphaSquad"})["result"],
+                RESULT_OK,
+            )
+            self.assertEqual(
+                self.dispatcher.dispatch(s2, {"msgid": "CMD_CREATE_CLAN", "rqid": 4, "clan_name": "BetaClub"})["result"],
+                RESULT_OK,
+            )
+
+            # 1. CMD_GET_CLAN_SETTINGS & CMD_SET_CLAN_SETTINGS use packed clan_basic_settings
+            gs = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_CLAN_SETTINGS", "rqid": 5})
+            bs = unpackb(gs["clan_basic_settings"])
+            self.assertEqual(bs["clan_name"], "AlphaSquad")
+            self.assertEqual(bs["enable_request"], "YES")
+
+            # Duplicate rename must return ERR_ALREADYEXISTS
+            dup = self.dispatcher.dispatch(
+                s1,
+                {
+                    "msgid": "CMD_SET_CLAN_SETTINGS",
+                    "rqid": 6,
+                    "clan_basic_settings": packb({"clan_name": "BetaClub", "enable_request": "YES", "clan_comment": "dup"}),
+                },
+            )
+            self.assertEqual(dup["result"], "ERR_ALREADYEXISTS")
+
+            # Valid rename + comment + enable_request save atomically
+            ok_set = self.dispatcher.dispatch(
+                s1,
+                {
+                    "msgid": "CMD_SET_CLAN_SETTINGS",
+                    "rqid": 7,
+                    "clan_basic_settings": packb({"clan_name": "GarudaPro", "enable_request": "NO", "clan_comment": "Welcome"}),
+                },
+            )
+            self.assertEqual(ok_set["result"], RESULT_OK)
+            bs2 = unpackb(self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_CLAN_SETTINGS", "rqid": 8})["clan_basic_settings"])
+            self.assertEqual(bs2["clan_name"], "GarudaPro")
+            self.assertEqual(bs2["enable_request"], "NO")
+            self.assertEqual(bs2["clan_comment"], "Welcome")
+
+            # 2. CMD_GET_CLAN_INFO returns clan_stats_online & clan_stats_myclub
+            ci = self.dispatcher.dispatch(s2, {"msgid": "CMD_GET_CLAN_INFO", "rqid": 5, "owner_pid": p1})
+            cinfo = unpackb(ci["clan_info"])
+            self.assertEqual(unpackb(cinfo["basic_settings"])["clan_name"], "GarudaPro")
+            st_on = unpackb(cinfo["clan_stats_online"])
+            self.assertEqual(st_on["current_division"], "D12")
+            self.assertEqual(unpackb(st_on["season_match_stats"])["match_count"], 0)
+            self.assertEqual(unpackb(cinfo["clan_stats_myclub"])["current_rating"], 0)
+
+            # 3. CMD_GET_CLAN_LIST honors search_options (name, enable_request, is_joined_clan, pagination)
+            all_clans = self.dispatcher.dispatch(
+                s2,
+                {"msgid": "CMD_GET_CLAN_LIST", "rqid": 6, "search_options": packb({"is_joined_clan": "NO", "start_index": 0})},
+            )
+            self.assertEqual(all_clans["all_list_num"], 2)
+            self.assertEqual(all_clans["clan_list_num"], 2)
+            filt_name = self.dispatcher.dispatch(
+                s2,
+                {
+                    "msgid": "CMD_GET_CLAN_LIST",
+                    "rqid": 7,
+                    "search_options": packb({"clan_name": "garuda", "is_joined_clan": "NO"}),
+                },
+            )
+            self.assertEqual(filt_name["clan_list_num"], 1)
+            self.assertEqual(unpackb(unpackb(filt_name["clan_list"][0])["basic_settings"])["clan_name"], "GarudaPro")
+            filt_open = self.dispatcher.dispatch(
+                s2,
+                {
+                    "msgid": "CMD_GET_CLAN_LIST",
+                    "rqid": 8,
+                    "search_options": packb({"enable_request": "YES", "is_joined_clan": "NO"}),
+                },
+            )
+            self.assertEqual(filt_open["clan_list_num"], 1)
+            self.assertEqual(unpackb(unpackb(filt_open["clan_list"][0])["basic_settings"])["clan_name"], "BetaClub")
+
+            # 4. CMD_GET_CLAN_SIMPLE_INFO_LIST & CMD_GET_CLAN_MEMBER_MODE
+            simple = self.dispatcher.dispatch(
+                s2, {"msgid": "CMD_GET_CLAN_SIMPLE_INFO_LIST", "rqid": 9, "owner_pid_list": [p1, p2]}
+            )
+            self.assertEqual(simple["clan_simple_info_list_num"], 2)
+            self.assertEqual(unpackb(simple["clan_simple_info_list"][0])["clan_name"], "GarudaPro")
+            mmode = self.dispatcher.dispatch(s2, {"msgid": "CMD_GET_CLAN_MEMBER_MODE", "rqid": 10, "pid": p1})
+            self.assertEqual(mmode["clan_member_num"], 1)
+
+            # 5. Entry request type='ENTRY' + CMD_REJECT_CLAN_REQUEST with packed request_list
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_ENTRY_CLAN", "rqid": 11, "target_pid": p1})
+            reqs = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_CLAN_REQUEST_LIST", "rqid": 9})
+            self.assertEqual(reqs["request_info_list_num"], 1)
+            req_entry = unpackb(reqs["request_info_list"][0])
+            self.assertEqual(req_entry["type"], "ENTRY")
+            self.assertEqual(req_entry["status"], "PENDING")
+            self.dispatcher.dispatch(
+                s1, {"msgid": "CMD_REJECT_CLAN_REQUEST", "rqid": 10, "request_list": reqs["request_info_list"]}
+            )
+            self.assertEqual(
+                self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_CLAN_REQUEST_LIST", "rqid": 11})["request_info_list_num"], 0
+            )
+
+            # 6. Follow list, lock, live is_follow reflection in clan info, and Co-op reject list
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_FOLLOW_USER", "rqid": 12, "follow_pid_list": [p2]})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_LOCK_FOLLOW_USER", "rqid": 13, "target_pid": p2, "is_lock": "YES"})
+            flist = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_FOLLOW_LIST", "rqid": 14})
+            self.assertEqual(flist["follow_list_num"], 1)
+            fitem = unpackb(flist["follow_list"][0])
+            self.assertEqual(unpackb(fitem["user_id"])["pid"], p2)
+            self.assertEqual(fitem["is_locked"], "YES")
+            ci_follow = unpackb(
+                self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_CLAN_INFO", "rqid": 15, "owner_pid": p2})["clan_info"]
+            )
+            self.assertEqual(unpackb(unpackb(ci_follow["basic_settings"])["owner_info"])["is_follow"], "YES")
+
+            rej = self.dispatcher.dispatch(s1, {"msgid": "CMD_SET_COOP_REJECT", "rqid": 16, "set_reject_pid_list": [p2]})
+            self.assertEqual(rej["reject_list_num"], 1)
+            rej2 = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COOP_REJECT_LIST", "rqid": 17})
+            self.assertEqual(rej2["reject_list_num"], 1)
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_SET_COOP_REJECT", "rqid": 18, "unset_reject_pid_list": [p2]})
+            self.assertEqual(
+                self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_COOP_REJECT_LIST", "rqid": 19})["reject_list_num"], 0
+            )
+        finally:
+            self.dispatcher.cleanup_session(s1)
+            self.dispatcher.cleanup_session(s2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

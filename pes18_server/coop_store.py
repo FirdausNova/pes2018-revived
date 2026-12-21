@@ -7,6 +7,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from .coop_social_store import CoopSocialStoreMixin
+
 
 @dataclass
 class CoopRoomRecord:
@@ -44,7 +46,7 @@ class CoopRoomRecord:
     guests: dict[int, list[dict[str, Any]]] = field(default_factory=dict)
 
 
-class CoopStoreMixin:
+class CoopStoreMixin(CoopSocialStoreMixin):
     """SQLite persistence for Co-op profiles & clans, plus transient Co-op rooms & queues.
 
     Expects on `self` (provided by Database):
@@ -99,6 +101,7 @@ class CoopStoreMixin:
             """
         )
         self._conn.commit()
+        self._init_coop_social_schema()
         self._init_coop_store()
 
     def _init_coop_store(self) -> None:

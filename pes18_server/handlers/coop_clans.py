@@ -1,10 +1,10 @@
-"""Online Co-op main menu, profile, clan management, and post-match progression handlers.
+"""Online Co-op clan management, search, settings, and invite/entry request handlers.
 
-Verified PES 2018 protocol schemas (IDA Pro Hex-Rays):
-  - CMD_GET_COOP_MAINMENU_INFO : Unpack sub_141AB8CB0
-  - CMD_GET_COOP_PROFILE       : Unpack sub_14194F0B0
+Verified PES 2018 protocol schemas (PES2018.exe .idata):
+  - CMD_GET_CLAN_SETTINGS/SET  : VA 0x1425AD9E0 / 0x1425AD508
   - CMD_GET_CLAN_INFO/LIST     : VA 0x1425ADE48 / 0x1425AECA8
-  - CMD_GET_COOP_LEVEL_RESULT  : Unpack sub_1418CA120
+  - CMD_GET_CLAN_SIMPLE_INFO_LIST / MEMBER_MODE: VA 0x1425AE8B8 / 0x1425B21C8
+  - CMD_GET_CLAN_REQUEST/PENDING_LIST / REJECT : VA 0x1425AF8C8 / 0x1425AFD48 / 0x1425B2CD8
 """
 
 from __future__ import annotations
@@ -13,14 +13,15 @@ import logging
 import time
 from typing import Any
 
-from ..msgpack_codec import packb
+from ..msgpack_codec import packb, unpackb
+from .coop_social import CoopSocialHandlersMixin
 from .session import ClientSession
 
 log = logging.getLogger("pes18.handlers")
 
 
-class CoopClansHandlersMixin:
-    """Online Co-op profile, clan CRUD, and post-match Co-op level progression handlers.
+class CoopClansHandlersMixin(CoopSocialHandlersMixin):
+    """Online Co-op clan CRUD, search, settings, and request/invite handlers.
 
     Expects on `self`:
       - From CommandDispatcher: `self.db` (Database), `self._active_sessions`
@@ -30,81 +31,138 @@ class CoopClansHandlersMixin:
         - `_pack_coop_profile_data(pid)`
     """
 
-    def _pack_clan_member_info(self, pid: int) -> bytes:
+    def _pack_clan_member_info(self, pid: int, *, followed_pids: set[int] | None = None) -> bytes:
         prof = self.db.get_or_create_coop_profile(pid) if pid > 0 else {}
         is_online = any(s.current_pid == pid for s in self._active_sessions.values())
+        is_follow = "YES" if (followed_pids and pid in followed_pids) else "NO"
         return packb(
             {
                 "user_id": self._pack_coop_user_info(pid),
                 "coop_level": int(prof.get("coop_level") or 1),
                 "is_coop_beginner": str(prof.get("is_coop_beginner") or "NO"),
-                "is_follow": "NO",
+                "is_follow": is_follow,
                 "last_login": int(time.time()),
                 "current_online_mode": "COOP" if is_online else "NONE",
                 "is_join_online_mode": "YES" if is_online else "NO",
             }
         )
 
-    def _pack_clan_info(self, clan: dict[str, Any]) -> bytes:
+    def _pack_clan_basic_settings(self, clan: dict[str, Any], *, followed_pids: set[int] | None = None) -> bytes:
         owner_pid = int(clan["owner_pid"])
-        member_pids = clan.get("member_pids") or [owner_pid]
         return packb(
             {
-                "basic_settings": packb(
-                    {
-                        "clan_name": str(clan["clan_name"]),
-                        "owner_info": self._pack_clan_member_info(owner_pid),
-                        "enable_request": str(clan.get("enable_request") or "YES"),
-                        "clan_comment": str(clan.get("clan_comment") or ""),
-                        "is_banned": "NO",
-                    }
-                ),
-                "clan_members": [self._pack_clan_member_info(mpid) for mpid in member_pids],
-                "clan_member_num": len(member_pids),
-                "division": "D12",
-                "point": 0,
+                "clan_name": str(clan["clan_name"]),
+                "owner_info": self._pack_clan_member_info(owner_pid, followed_pids=followed_pids),
+                "enable_request": str(clan.get("enable_request") or "YES"),
+                "clan_comment": str(clan.get("clan_comment") or ""),
+                "is_banned": "NO",
             }
         )
 
-    def _cmd_get_coop_mainmenu_info(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid = self._resolve_coop_pid(session, req)
-        has_clan = self.db.get_clan_by_owner(pid) is not None if pid > 0 else False
-        reqs = self.db.get_clan_requests_for_pid(pid) if pid > 0 else []
-        pends = self.db.get_clan_pending_for_pid(pid) if pid > 0 else []
-        return {
-            "is_coop_banned": "NO",
-            "is_season_end": "NO",
-            "division": "D12",
-            "pre_season_rank": 0,
-            "pre_season_rank_all_clan_num": 0,
-            "division_change_type": "NONE",
-            "is_exist_owner_clan": "YES" if has_clan else "NO",
-            "is_exist_new_request": "YES" if any(r.get("is_new") == "YES" for r in reqs) else "NO",
-            "is_exist_new_pending": "YES" if any(p.get("is_new") == "YES" for p in pends) else "NO",
-        }
+    @staticmethod
+    def _pack_clan_stats(division: str = "D12", rating: int = 0) -> bytes:
+        zero_match = packb(
+            {
+                "match_count": 0,
+                "win_count": 0,
+                "draw_count": 0,
+                "lose_count": 0,
+                "win_s": 0,
+                "win_s_max": 0,
+                "goal": 0,
+                "lost_goal": 0,
+            }
+        )
+        return packb(
+            {
+                "current_division": division,
+                "current_rating": int(rating),
+                "season_match_stats": zero_match,
+                "total_match_stats": zero_match,
+                "season_win_count": 0,
+                "residual_div_first_count": 0,
+            }
+        )
 
-    def _cmd_get_coop_profile(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid = self._resolve_coop_pid(session, req)
-        return {
-            "user_info": self._pack_coop_user_info(pid),
-            "coop_profile_data": self._pack_coop_profile_data(pid),
-        }
-
-    def _cmd_get_coop_reject_list(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        return {"reject_list": [], "reject_list_num": 0}
+    def _pack_clan_info(self, clan: dict[str, Any], *, followed_pids: set[int] | None = None) -> bytes:
+        owner_pid = int(clan["owner_pid"])
+        member_pids = clan.get("member_pids") or [owner_pid]
+        stats = self._pack_clan_stats()
+        return packb(
+            {
+                "basic_settings": self._pack_clan_basic_settings(clan, followed_pids=followed_pids),
+                "clan_members": [self._pack_clan_member_info(mpid, followed_pids=followed_pids) for mpid in member_pids],
+                "clan_member_num": len(member_pids),
+                "clan_stats_online": stats,
+                "clan_stats_myclub": stats,
+            }
+        )
 
     def _cmd_get_clan_info(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        owner_pid = int(req.get("owner_pid") or req.get("pid") or self._resolve_coop_pid(session, req))
+        viewer = self._resolve_coop_pid(session, req)
+        owner_pid = int(req.get("owner_pid") or req.get("pid") or viewer)
         clan = self.db.get_clan_by_owner(owner_pid)
         if clan is None:
             return {"result": "ERR_NOTFOUND"}
-        return {"clan_info": self._pack_clan_info(clan)}
+        followed = self.db.get_followed_pids(viewer) if viewer > 0 else set()
+        return {"clan_info": self._pack_clan_info(clan, followed_pids=followed)}
 
     def _cmd_get_clan_list(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified schema in PES2018.exe 0x1425AECA8..0x1425AF3D8
         pid = self._resolve_coop_pid(session, req)
-        clans = self.db.get_clans_for_player(pid) if pid > 0 else []
-        packed = [self._pack_clan_info(c) for c in clans]
-        return {"clan_list": packed, "clan_list_num": len(packed)}
+        raw_opts = req.get("search_options")
+        opts: dict[str, Any] = {}
+        if isinstance(raw_opts, (bytes, bytearray)):
+            try:
+                opts = unpackb(bytes(raw_opts))
+            except Exception:
+                opts = {}
+        elif isinstance(raw_opts, dict):
+            opts = raw_opts
+        clan_name = str(opts.get("clan_name") or "")
+        enable_req = str(opts.get("enable_request") or "")
+        is_joined = str(opts.get("is_joined_clan") or ("YES" if not opts else "")).upper()
+        start_idx = max(0, int(opts.get("start_index") or 0))
+        joined_filter = pid if (is_joined == "YES" and pid > 0) else None
+        clans = self.db.search_clans(clan_name=clan_name, enable_request=enable_req, joined_pid=joined_filter)
+        page = clans[start_idx : start_idx + 20]
+        followed = self.db.get_followed_pids(pid) if pid > 0 else set()
+        packed = [self._pack_clan_info(c, followed_pids=followed) for c in page]
+        return {
+            "clan_list": packed,
+            "clan_list_num": len(packed),
+            "all_list_num": len(clans),
+            "start_index": start_idx,
+        }
+
+    def _cmd_get_clan_simple_info_list(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified schema in PES2018.exe 0x1425AE748..0x1425AE918
+        viewer = self._resolve_coop_pid(session, req)
+        followed = self.db.get_followed_pids(viewer) if viewer > 0 else set()
+        items: list[bytes] = []
+        for opid in req.get("owner_pid_list") or []:
+            clan = self.db.get_clan_by_owner(int(opid))
+            if clan is not None:
+                items.append(
+                    packb(
+                        {
+                            "clan_name": str(clan["clan_name"]),
+                            "owner_info": self._pack_clan_member_info(int(clan["owner_pid"]), followed_pids=followed),
+                        }
+                    )
+                )
+        return {"clan_simple_info_list": items, "clan_simple_info_list_num": len(items)}
+
+    def _cmd_get_clan_member_mode(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified schema in PES2018.exe 0x1425B21C8..0x1425B2428
+        viewer = self._resolve_coop_pid(session, req)
+        owner_pid = int(req.get("pid") or viewer)
+        clan = self.db.get_clan_by_owner(owner_pid)
+        if not clan:
+            return {"clan_members": [], "clan_member_num": 0}
+        followed = self.db.get_followed_pids(viewer) if viewer > 0 else set()
+        members = [self._pack_clan_member_info(mpid, followed_pids=followed) for mpid in clan["member_pids"]]
+        return {"clan_members": members, "clan_member_num": len(members)}
 
     def _cmd_create_clan(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         pid = self._resolve_coop_pid(session, req)
@@ -121,35 +179,52 @@ class CoopClansHandlersMixin:
         return {}
 
     def _cmd_get_clan_settings(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified schema in PES2018.exe 0x1425AD9E0..0x1425ADC80 (wrapped in clan_basic_settings!)
         pid = self._resolve_coop_pid(session, req)
         clan = self.db.get_clan_by_owner(pid) if pid > 0 else None
-        return {
-            "enable_request": str(clan["enable_request"]) if clan else "YES",
-            "clan_comment": str(clan["clan_comment"]) if clan else "",
-        }
+        if clan is None:
+            clan = {"owner_pid": pid, "clan_name": "", "enable_request": "YES", "clan_comment": ""}
+        return {"clan_basic_settings": self._pack_clan_basic_settings(clan)}
 
     def _cmd_set_clan_settings(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified schema in PES2018.exe 0x1425AD508..0x1425AD710 (client sends clan_basic_settings!)
         pid = self._resolve_coop_pid(session, req)
-        self.db.update_clan_settings(
+        raw_bs = req.get("clan_basic_settings")
+        bs: dict[str, Any] = {}
+        if isinstance(raw_bs, (bytes, bytearray)):
+            try:
+                bs = unpackb(bytes(raw_bs))
+            except Exception:
+                bs = {}
+        elif isinstance(raw_bs, dict):
+            bs = raw_bs
+        ok, code = self.db.update_clan_basic_settings(
             pid,
-            enable_request=req.get("enable_request"),
-            clan_comment=req.get("clan_comment"),
+            clan_name=bs.get("clan_name") if "clan_name" in bs else req.get("clan_name"),
+            enable_request=bs.get("enable_request") if "enable_request" in bs else req.get("enable_request"),
+            clan_comment=bs.get("clan_comment") if "clan_comment" in bs else req.get("clan_comment"),
         )
-        return {}
+        return {} if ok else {"result": code}
 
-    def _pack_clan_request_entry(self, row: dict[str, Any], *, viewer_pid: int) -> bytes:
-        # Verified in PES2018.exe 0x1425AF750 / 0x1425AFBD0 (note Konami spelling "appliciant_user_id")
+    def _pack_clan_request_entry(
+        self,
+        row: dict[str, Any],
+        *,
+        viewer_pid: int,
+        followed_pids: set[int] | None = None,
+    ) -> bytes:
+        # Verified in PES2018.exe 0x1425AF750 / 0x1425AFBD0 & 0x1425461F4 ("ENTRY"/"INVITE")
         kind = str(row.get("kind") or "INVITE")
         other_pid = int(row["owner_pid"]) if int(row["target_pid"]) == viewer_pid else int(row["target_pid"])
         prof = self.db.get_or_create_coop_profile(other_pid) if other_pid > 0 else {}
         return packb(
             {
-                "type": "INVITE" if kind == "INVITE" else "REQUEST",
+                "type": "INVITE" if kind == "INVITE" else "ENTRY",
                 "status": str(row.get("status") or "PENDING"),
                 "is_new": str(row.get("is_new") or "NO"),
                 "appliciant_user_id": self._pack_coop_user_info(other_pid),
                 "is_coop_beginner": str(prof.get("is_coop_beginner") or "NO"),
-                "is_follow": "NO",
+                "is_follow": "YES" if (followed_pids and other_pid in followed_pids) else "NO",
                 "date": int(row.get("created_at") or int(time.time())),
                 "applicant_clan_name": str(row.get("clan_name") or ""),
             }
@@ -158,13 +233,15 @@ class CoopClansHandlersMixin:
     def _cmd_get_clan_request_list(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         pid = self._resolve_coop_pid(session, req)
         rows = self.db.get_clan_requests_for_pid(pid) if pid > 0 else []
-        items = [self._pack_clan_request_entry(r, viewer_pid=pid) for r in rows]
+        followed = self.db.get_followed_pids(pid) if pid > 0 else set()
+        items = [self._pack_clan_request_entry(r, viewer_pid=pid, followed_pids=followed) for r in rows]
         return {"request_info_list": items, "request_info_list_num": len(items)}
 
     def _cmd_get_clan_pending_list(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         pid = self._resolve_coop_pid(session, req)
         rows = self.db.get_clan_pending_for_pid(pid) if pid > 0 else []
-        items = [self._pack_clan_request_entry(r, viewer_pid=pid) for r in rows]
+        followed = self.db.get_followed_pids(pid) if pid > 0 else set()
+        items = [self._pack_clan_request_entry(r, viewer_pid=pid, followed_pids=followed) for r in rows]
         return {"pending_info_list": items, "pending_info_list_num": len(items)}
 
     def _cmd_invite_clan(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
@@ -203,11 +280,36 @@ class CoopClansHandlersMixin:
         ok, code = self.db.accept_clan_invite(pid, target_pid, "ENTRY")
         return {} if ok else {"result": code}
 
+    @staticmethod
+    def _extract_request_target_pids(req: dict[str, Any]) -> list[int]:
+        pids: list[int] = []
+        for item in req.get("request_list") or []:
+            obj = item
+            if isinstance(obj, (bytes, bytearray)):
+                try:
+                    obj = unpackb(bytes(obj))
+                except Exception:
+                    continue
+            if isinstance(obj, dict):
+                uid = obj.get("appliciant_user_id")
+                if isinstance(uid, (bytes, bytearray)):
+                    try:
+                        uid = unpackb(bytes(uid))
+                    except Exception:
+                        uid = {}
+                if isinstance(uid, dict) and int(uid.get("pid") or 0) > 0:
+                    pids.append(int(uid["pid"]))
+        tpid = int(req.get("target_pid") or 0)
+        if tpid > 0 and tpid not in pids:
+            pids.append(tpid)
+        return pids
+
     def _cmd_reject_clan_request(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        # Verified in PES2018.exe 0x1425B2CD8 (client sends request_list of packed request entries)
         pid = self._resolve_coop_pid(session, req)
-        target_pid = int(req.get("target_pid") or 0)
-        self.db.remove_clan_invite(target_pid, pid, "INVITE")
-        self.db.remove_clan_invite(pid, target_pid, "ENTRY")
+        for target_pid in self._extract_request_target_pids(req):
+            self.db.remove_clan_invite(target_pid, pid, "INVITE")
+            self.db.remove_clan_invite(pid, target_pid, "ENTRY")
         return {}
 
     def _cmd_confirm_clan_request(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
@@ -221,65 +323,3 @@ class CoopClansHandlersMixin:
         target_pid = int(req.get("target_pid") or 0)
         self.db.expel_clan_member(pid, target_pid)
         return {}
-
-    def _cmd_get_clan_empty_list(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        return {
-            "clan_list": [],
-            "clan_list_num": 0,
-            "request_list": [],
-            "request_list_num": 0,
-            "pending_list": [],
-            "pending_list_num": 0,
-            "member_list": [],
-            "member_list_num": 0,
-        }
-
-    def _cmd_get_coop_match_data(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid = self._resolve_coop_pid(session, req)
-        prof = self.db.get_or_create_coop_profile(pid) if pid > 0 else {}
-        return {
-            "match_data_size": int(prof.get("match_data_size") or 0),
-            "match_data": str(prof.get("match_data") or ""),
-        }
-
-    def _cmd_set_coop_match_data(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid = self._resolve_coop_pid(session, req)
-        if pid > 0:
-            self.db.update_coop_match_data(
-                pid,
-                str(req.get("match_data") or ""),
-                int(req.get("match_data_size") or 0),
-            )
-        return {}
-
-    def _cmd_get_coop_level_result(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified schema in PES2018.exe sub_1418CA120
-        pid = self._resolve_coop_pid(session, req)
-        rm = self.db.get_coop_room_for_player(pid)
-        members = list(rm.members) if rm is not None else ([pid] if pid > 0 else [])
-        results: list[bytes] = []
-        for m_pid in members:
-            before_pts, after_pts, before_lvl, after_lvl = self.db.add_coop_level_points(m_pid, 250)
-            prof = self.db.get_or_create_coop_profile(m_pid)
-            results.append(
-                packb(
-                    {
-                        "status": "NORMAL",
-                        "user_id": self._pack_coop_user_info(m_pid),
-                        "is_clan_owner": "YES" if (rm and m_pid == rm.owner_pid) else "NO",
-                        "is_coop_beginner": str(prof.get("is_coop_beginner") or "NO"),
-                        "is_follow": "NO",
-                        "evalution": 1000,
-                        "reference": 1000,
-                        "point": 250,
-                        "before_point": before_pts,
-                        "after_point": after_pts,
-                        "before_level": before_lvl,
-                        "after_level": after_lvl,
-                    }
-                )
-            )
-        return {"coop_level_user_list": results}
-
-    def _cmd_get_coop_assist_beginner_bonus(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        return {"is_bonus": "NO", "gain_gp": 0}
