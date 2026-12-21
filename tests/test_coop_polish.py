@@ -145,6 +145,75 @@ class TestCoopPolish(ServerTestCase):
             self.dispatcher.cleanup_session(s1)
             self.dispatcher.cleanup_session(s2)
 
+    async def test_myclub_coop_all_member_list_exact_18n_and_elected_squad_flow(self) -> None:
+        """Regression test for PES 2018 sub_140F0DBE0 crash when coop_memberlist_num != 18/36/54."""
+        s1, p1 = self._login_player("10.0.4.3:50303", "mc_host", "McHost")
+        s2, p2 = self._login_player("10.0.4.4:50304", "mc_guest", "McGuest")
+        s3, p3 = self._login_player("10.0.4.5:50305", "mc_third", "McThird")
+        try:
+            # All 3 players get overlapping starter myClub squads (same STARTER_GK_IDS / STARTER_OUTFIELD_IDS)
+            for pid in (p1, p2, p3):
+                self.db.ensure_myclub_profile(pid)
+
+            rid = self.dispatcher.dispatch(s1, {"msgid": "CMD_CREATEJOIN_COOP_ROOM", "rqid": 4})["room_id"]
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_JOIN_COOP_ROOM", "rqid": 4, "room_id": rid})
+
+            # 2-player myClub CO-OP MUST return EXACTLY 36 entries (18 for p1 + 18 for p2),
+            # with explicit pid per item and empty parameters (NOT deduplicated across teammates!).
+            res2 = self.dispatcher.dispatch(
+                s1,
+                {"msgid": "CMD_GET_MYCLUB_ALL_COOP_MEMBER_LIST", "rqid": 5, "coop_player_list": [p1, p2, 0]},
+            )
+            self.assertEqual(res2["coop_memberlist_num"], 36)
+            self.assertEqual(len(res2["coop_memberlist"]), 36)
+            items2 = [unpackb(b) for b in res2["coop_memberlist"]]
+            self.assertEqual([it["pid"] for it in items2[:18]], [p1] * 18)
+            self.assertEqual([it["pid"] for it in items2[18:36]], [p2] * 18)
+            self.assertEqual(len({it["gameplayer_id"] for it in items2[:18]}), 18)
+            self.assertEqual(len({it["gameplayer_id"] for it in items2[18:36]}), 18)
+            self.assertTrue(all(it["parameters"] == "" for it in items2))
+
+            # 3-player myClub CO-OP MUST return EXACTLY 54 entries (18 * 3)
+            self.dispatcher.dispatch(s3, {"msgid": "CMD_JOIN_COOP_ROOM", "rqid": 4, "room_id": rid})
+            res3 = self.dispatcher.dispatch(
+                s1,
+                {"msgid": "CMD_GET_MYCLUB_ALL_COOP_MEMBER_LIST", "rqid": 6, "coop_player_list": [p1, p2, p3]},
+            )
+            self.assertEqual(res3["coop_memberlist_num"], 54)
+            self.assertEqual(len(res3["coop_memberlist"]), 54)
+
+            # Host runs local election (sub_140F0DBE0) and uploads 18 elected players via CMD_SET_MYCLUB_COOP_MEMBER_LIST
+            # with PES 2018's literal "NotImplement" placeholder in parameters
+            elected_upload = []
+            for idx in range(9):
+                elected_upload.append(packb({"pid": p1, "gameplayer_id": items2[idx]["gameplayer_id"], "parameters": "NotImplement"}))
+                elected_upload.append(packb({"pid": p2, "gameplayer_id": items2[18 + 9 + idx]["gameplayer_id"], "parameters": "NotImplement"}))
+            set_res = self.dispatcher.dispatch(
+                s1,
+                {
+                    "msgid": "CMD_SET_MYCLUB_COOP_MEMBER_LIST",
+                    "rqid": 7,
+                    "member_list": elected_upload,
+                    "member_list_num": 18,
+                },
+            )
+            self.assertEqual(set_res["result"], RESULT_OK)
+
+            # Both host and guest call CMD_GET_MYCLUB_CONFIRM_COOP_SQUAD -> get exact 18 elected players,
+            # sanitized parameters (""), and per-viewer elected_myplayerlist (9 each)!
+            conf1 = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_MYCLUB_CONFIRM_COOP_SQUAD", "rqid": 8})
+            conf2 = self.dispatcher.dispatch(s2, {"msgid": "CMD_GET_MYCLUB_CONFIRM_COOP_SQUAD", "rqid": 5})
+            self.assertEqual(conf1["elected_myplayerlist_num"], 9)
+            self.assertEqual(conf2["elected_myplayerlist_num"], 9)
+            self.assertEqual(len(conf1["all_elected_playerlist"]), 18)
+            td1 = unpackb(unpackb(conf1["my_team"])["team_data"])
+            self.assertEqual(td1["member_num"], 18)
+            self.assertTrue(all(unpackb(m)["parameters"] == "" for m in td1["member_list"]))
+        finally:
+            self.dispatcher.cleanup_session(s1)
+            self.dispatcher.cleanup_session(s2)
+            self.dispatcher.cleanup_session(s3)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

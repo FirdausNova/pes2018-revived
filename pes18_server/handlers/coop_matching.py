@@ -376,21 +376,17 @@ class CoopMatchingHandlersMixin:
             rm.is_game, rm.room_phase, rm.is_myclub_mode = "YES", "GAME", is_myclub
             rm.goals.clear(); rm.pk_goals.clear(); rm.phases.clear(); rm.shootout_gtimer = None; rm.verdict_pushed = False; rm.verdict_body = None
             self.db.quickmatch_relay_checks.pop(-rm.room_id, None)
+            self.db.myclub_coop_elected.pop(rm.room_id, None)
         if vrm is not None:
             self.db.quickmatch_relay_checks.pop(vrm.room_id, None)
+            self.db.myclub_coop_elected.pop(-vrm.room_id, None)
         targets = list(rm.members) if rm is not None else (list(vrm.members) if vrm is not None else [pid])
         if is_myclub and hasattr(self, "_build_myclub_coop_squad"):
             my_team = self._build_myclub_coop_squad(owner_pid, targets)["my_team"]
         payload = {"my_team": my_team, "com_team": com_team, "owner_pid": owner_pid}
         log.info(
-            "[%s] CMD_START_COOP_VSCOM_OPPONENT pid=%d owner=%d my_team=%d vs_team=%d com_level=%s -> targets=%s",
-            session.peer,
-            pid,
-            owner_pid,
-            my_team_id,
-            vs_team_id,
-            com_level,
-            targets,
+            "[%s] CMD_START_COOP_VSCOM_OPPONENT pid=%d owner=%d my_team=%d vs_team=%d com_level=%s is_myclub=%s -> targets=%s",
+            session.peer, pid, owner_pid, my_team_id, vs_team_id, com_level, is_myclub, targets,
         )
         self._mark_coop_mode(targets, True)
         for m_pid in targets:

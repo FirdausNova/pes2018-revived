@@ -118,6 +118,7 @@ class CoopStoreMixin(CoopSocialStoreMixin):
         self.coop_group_queues: dict[str, list[dict[str, Any]]] = {}
         self.coop_match_queues: dict[str, list[dict[str, Any]]] = {}
         self.myclub_coop_members: dict[int, list[dict[str, Any]]] = {}
+        self.myclub_coop_elected: dict[int, list[dict[str, Any]]] = {}
         self._next_coop_room_id = 1
         self._next_coop_group_id = 1
 
@@ -395,3 +396,4 @@ class CoopStoreMixin(CoopSocialStoreMixin):
         self.coop_group_queues.clear()
         self.coop_match_queues.clear()
         self.myclub_coop_members.clear()
+        self.myclub_coop_elected.clear()
