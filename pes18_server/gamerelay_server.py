@@ -49,6 +49,7 @@ from .gamerelay_cs import (
     MODE_CS_UNICAST_CHANNELS,
     extract_msp_sniff_bytes,
     route_cs_channel_message,
+    should_send_tx_unlock_ack,
 )
 from .msgpack_codec import unpackb
 
@@ -562,6 +563,9 @@ class _ChannelState:
     next_send_seq: int = 0
     recv_ack_seq: int = 0
     has_recv_seq: bool = False
+    tx_ack_sent: bool = False
+    last_tx_ack_ts: float = 0.0
+    seen_data: bool = False
     last_logged_client_ack: int = 0
     unacked_rel: list[tuple[int, bytes, float]] = field(default_factory=list)
     sniffer: _MspStreamSniffer = field(default_factory=_MspStreamSniffer)
@@ -884,18 +888,12 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
             if sub_ch == LLTCP_CS_CONTROL_CHANNEL and not peer.ch5_open:
                 peer.ch5_open = True
                 roster_changed = True
-        elif (flags & CTRL_FIN) and not (flags & CTRL_ACK):
-            reply_flags = CTRL_FIN | CTRL_ACK
+        elif ((flags & CTRL_FIN) and not (flags & CTRL_ACK)) or (flags & CTRL_RST):
+            if (flags & CTRL_FIN) and not (flags & CTRL_ACK):
+                reply_flags = CTRL_FIN | CTRL_ACK
             peer.open_channels.discard(sub_ch)
             peer.pending_relays.pop(sub_ch, None)
-            if sub_ch == LLTCP_CS_CONTROL_CHANNEL and peer.ch5_open:
-                peer.ch5_open = False
-                peer.ch5_ready = False
-                peer.last_ch5_roster = b""
-                roster_changed = True
-        elif flags & CTRL_RST:
-            peer.open_channels.discard(sub_ch)
-            peer.pending_relays.pop(sub_ch, None)
+            peer.channels.pop(sub_ch, None)
             if sub_ch == LLTCP_CS_CONTROL_CHANNEL and peer.ch5_open:
                 peer.ch5_open = False
                 peer.ch5_ready = False
@@ -944,6 +942,84 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
             roster_changed,
             opened,
         )
+
+    def _handle_data_channel(
+        self,
+        peer: _RelayPeer,
+        ch: LltcpChunk,
+        ch_st: _ChannelState,
+        new_rel_msgs: list[bytes],
+        got_reliable: bool,
+        now: float,
+    ) -> LltcpChunk | None:
+        """Route MODE_CS data channels 6..15 and emit ACK / Lltcp TX-unlock chunk."""
+        by_target: dict[tuple[str, int], tuple[_RelayPeer, list[bytes], list[bytes], list[bytes]]] = {}
+        addr = peer.addr
+        for m in new_rel_msgs:
+            if peer.data_log_count < 30:
+                peer.data_log_count += 1
+                log.info(
+                    "GameRelay APP ch=%d ft=%d rel %s:%d node=%d (%dB): %s",
+                    ch.channel,
+                    ch.frame_type,
+                    addr[0],
+                    addr[1],
+                    peer.node_id,
+                    len(m),
+                    m[:48].hex(),
+                )
+            if ch.channel in (LLTCP_MSP_RELIABLE_CH, LLTCP_MSP_UNRELIABLE_CH):
+                sniff_bytes = extract_msp_sniff_bytes(ch.channel, m, parse_cs_data_envelope)
+                for cmd in ch_st.sniffer.feed(sniff_bytes):
+                    log.info(
+                        "GameRelay Msp ch=%d %s:%d node=%d msgid=%r keys=%s",
+                        ch.channel,
+                        addr[0],
+                        addr[1],
+                        peer.node_id,
+                        cmd.get("msgid"),
+                        list(cmd.keys())[:10],
+                    )
+            self._relay_cs_message(peer, ch.channel, m, kind="rel", by_target=by_target)
+        for kind, items in (("q0", ch.imm_q0), ("q1", ch.imm_q1)):
+            for m in items:
+                if peer.data_log_count < 30:
+                    peer.data_log_count += 1
+                    log.info(
+                        "GameRelay APP ch=%d ft=%d %s %s:%d node=%d (%dB): %s",
+                        ch.channel,
+                        ch.frame_type,
+                        kind,
+                        addr[0],
+                        addr[1],
+                        peer.node_id,
+                        len(m),
+                        m[:48].hex(),
+                    )
+                self._relay_cs_message(peer, ch.channel, m, kind=kind, by_target=by_target)
+        for dst, r_msgs, q0_msgs, q1_msgs in by_target.values():
+            self._deliver_to_peer(dst, ch.channel, r_msgs, q0_msgs, q1_msgs, now=now)
+        has_payload = got_reliable or bool(ch.imm_q0) or bool(ch.imm_q1)
+        if has_payload:
+            ch_st.seen_data = True
+        if got_reliable:
+            ch_st.tx_ack_sent = True
+            ch_st.last_tx_ack_ts = now
+            return LltcpChunk(channel=ch.channel, frame_type=ch.frame_type, ack_seq=ch_st.recv_ack_seq)
+        if should_send_tx_unlock_ack(ch_st, now, has_payload=has_payload):
+            if not ch_st.tx_ack_sent:
+                log.info(
+                    "GameRelay CS TX-UNLOCK %s:%d node=%d ch=%d ack=%d",
+                    addr[0],
+                    addr[1],
+                    peer.node_id,
+                    ch.channel,
+                    ch_st.recv_ack_seq,
+                )
+            ch_st.tx_ack_sent = True
+            ch_st.last_tx_ack_ts = now
+            return LltcpChunk(channel=ch.channel, frame_type=ch.frame_type, ack_seq=ch_st.recv_ack_seq)
+        return None
 
     def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
         if not data or len(data) > MAX_UDP_PACKET:
@@ -1113,66 +1189,9 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
                     reply_chunks.append(LltcpChunk(channel=ch.channel, frame_type=ch.frame_type, ack_seq=ch_st.recv_ack_seq))
                     sent_reply_for_ch = True
             else:
-                # MODE_CS data channels 6..15 (e.g. ch=14 Msp reliable, ch=15 Msp unreliable)
-                by_target: dict[tuple[str, int], tuple[_RelayPeer, list[bytes], list[bytes], list[bytes]]] = {}
-                for m in new_rel_msgs:
-                    if peer.data_log_count < 30:
-                        peer.data_log_count += 1
-                        log.info(
-                            "GameRelay APP ch=%d ft=%d rel %s:%d node=%d (%dB): %s",
-                            ch.channel,
-                            ch.frame_type,
-                            addr[0],
-                            addr[1],
-                            peer.node_id,
-                            len(m),
-                            m[:48].hex(),
-                        )
-                    if ch.channel in (LLTCP_MSP_RELIABLE_CH, LLTCP_MSP_UNRELIABLE_CH):
-                        sniff_bytes = extract_msp_sniff_bytes(ch.channel, m, parse_cs_data_envelope)
-                        for cmd in ch_st.sniffer.feed(sniff_bytes):
-                            log.info(
-                                "GameRelay Msp ch=%d %s:%d node=%d msgid=%r keys=%s",
-                                ch.channel,
-                                addr[0],
-                                addr[1],
-                                peer.node_id,
-                                cmd.get("msgid"),
-                                list(cmd.keys())[:10],
-                            )
-                    self._relay_cs_message(peer, ch.channel, m, kind="rel", by_target=by_target)
-                for m in ch.imm_q0:
-                    if peer.data_log_count < 30:
-                        peer.data_log_count += 1
-                        log.info(
-                            "GameRelay APP ch=%d ft=%d q0 %s:%d node=%d (%dB): %s",
-                            ch.channel,
-                            ch.frame_type,
-                            addr[0],
-                            addr[1],
-                            peer.node_id,
-                            len(m),
-                            m[:48].hex(),
-                        )
-                    self._relay_cs_message(peer, ch.channel, m, kind="q0", by_target=by_target)
-                for m in ch.imm_q1:
-                    if peer.data_log_count < 30:
-                        peer.data_log_count += 1
-                        log.info(
-                            "GameRelay APP ch=%d ft=%d q1 %s:%d node=%d (%dB): %s",
-                            ch.channel,
-                            ch.frame_type,
-                            addr[0],
-                            addr[1],
-                            peer.node_id,
-                            len(m),
-                            m[:48].hex(),
-                        )
-                    self._relay_cs_message(peer, ch.channel, m, kind="q1", by_target=by_target)
-                for dst, r_msgs, q0_msgs, q1_msgs in by_target.values():
-                    self._deliver_to_peer(dst, ch.channel, r_msgs, q0_msgs, q1_msgs, now=now)
-                if got_reliable:
-                    reply_chunks.append(LltcpChunk(channel=ch.channel, frame_type=ch.frame_type, ack_seq=ch_st.recv_ack_seq))
+                out_chunk = self._handle_data_channel(peer, ch, ch_st, new_rel_msgs, got_reliable, now)
+                if out_chunk is not None:
+                    reply_chunks.append(out_chunk)
                     sent_reply_for_ch = True
 
             # Retransmit unacked reliable messages on this channel if the client still reports an older ack_seq
@@ -1202,6 +1221,8 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
                             len(retx_msgs),
                             ch.ack_seq,
                         )
+                    ch_st.tx_ack_sent = True
+                    ch_st.last_tx_ack_ts = now
                     reply_chunks.append(
                         LltcpChunk(
                             channel=ch.channel,
@@ -1233,6 +1254,7 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
             peer.last_ch5_roster = b""
             peer.open_channels.clear()
             peer.pending_relays.clear()
+            peer.channels.clear()
             roster_changed = True
 
         # Broadcast updated ch=5 member list to all peers whose ch=5 receiver is ready

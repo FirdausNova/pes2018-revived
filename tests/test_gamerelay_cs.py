@@ -8,9 +8,11 @@ import unittest
 
 from pes18_server.config import ServerConfig
 from pes18_server.gamerelay_server import (
+    CTRL_FIN,
     CTRL_SYN,
     LLTCP_CS_CONTROL_CHANNEL,
     LLTCP_HANDSHAKE_PSK,
+    LLTCP_MSP_RELIABLE_CH,
     LLTCP_MSP_UNRELIABLE_CH,
     LLTCP_OUTER_KEY,
     LLTCP_SUBCH_CONTROL_CHANNEL,
@@ -145,6 +147,84 @@ class TestGameRelayModeCsRouting(unittest.IsolatedAsyncioTestCase):
         finally:
             t1.close()
             t2.close()
+            await srv.stop()
+
+    async def test_lltcp_data_channel_tx_unlock_ack_and_reopen(self) -> None:
+        """Verify PES2018.exe sub_141CC68E0/sub_141CCA570 TX-unlock empty ACK on ch=14/15."""
+        cfg = ServerConfig(bind_host="127.0.0.1", public_host="127.0.0.1", gamerelay_udp_port=0)
+        srv = Pes18GameRelayServer(cfg)
+        await srv.start()
+        loop = asyncio.get_running_loop()
+        t1, c1 = await loop.create_datagram_endpoint(_UdpClient, remote_addr=("127.0.0.1", srv.bound_port))
+        try:
+            k1 = await _open_cs_peer(t1, c1, 0xAABB1122, [LLTCP_CS_CONTROL_CHANNEL, LLTCP_MSP_RELIABLE_CH, LLTCP_MSP_UNRELIABLE_CH])
+
+            # Client sends empty (14,14,ack=0) and (15,15,ack=0) chunks right after ch=1 SYN|ACK
+            empty_pkt = build_middle_packet(
+                1,
+                [
+                    LltcpChunk(channel=LLTCP_MSP_RELIABLE_CH, frame_type=14, ack_seq=0),
+                    LltcpChunk(channel=LLTCP_MSP_UNRELIABLE_CH, frame_type=15, ack_seq=0),
+                ],
+            )
+            t1.sendto(wrap_outer_packet(empty_pkt, k1))
+            m_unlock = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c1.inbox.get(), timeout=2.0), k1)[1])  # type: ignore[index]
+            assert m_unlock is not None
+            self.assertEqual([(c.channel, c.frame_type, c.ack_seq) for c in m_unlock.chunks], [(14, 14, 0), (15, 15, 0)])
+
+            # Immediate duplicate empty chunk (<250ms) must NOT be spammed
+            t1.sendto(wrap_outer_packet(build_middle_packet(2, [LltcpChunk(channel=14, frame_type=14, ack_seq=0)]), k1))
+            with self.assertRaises(asyncio.TimeoutError):
+                await asyncio.wait_for(c1.inbox.get(), timeout=0.08)
+
+            # After >=250ms with still no data (simulating dropped unlock UDP), server retries TX-unlock ACK
+            await asyncio.sleep(0.28)
+            t1.sendto(wrap_outer_packet(build_middle_packet(3, [LltcpChunk(channel=14, frame_type=14, ack_seq=0)]), k1))
+            m_retry = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c1.inbox.get(), timeout=2.0), k1)[1])  # type: ignore[index]
+            assert m_retry is not None
+            self.assertEqual([(c.channel, c.ack_seq) for c in m_retry.chunks], [(14, 0)])
+
+            # Closing ch=14 (FIN) resets channel state so re-opening ch=14 cleanly re-arms TX-unlock & seq=0
+            t1.sendto(
+                wrap_outer_packet(
+                    build_middle_packet(
+                        4,
+                        [
+                            LltcpChunk(
+                                channel=LLTCP_SUBCH_CONTROL_CHANNEL,
+                                frame_type=1,
+                                ack_seq=3,
+                                reliable_groups=[(3, [bytes([CTRL_FIN, LLTCP_MSP_RELIABLE_CH])])],
+                            )
+                        ],
+                    ),
+                    k1,
+                )
+            )
+            await asyncio.wait_for(c1.inbox.get(), timeout=2.0)  # FIN|ACK
+            t1.sendto(
+                wrap_outer_packet(
+                    build_middle_packet(
+                        5,
+                        [
+                            LltcpChunk(
+                                channel=LLTCP_SUBCH_CONTROL_CHANNEL,
+                                frame_type=1,
+                                ack_seq=4,
+                                reliable_groups=[(4, [bytes([CTRL_SYN, LLTCP_MSP_RELIABLE_CH])])],
+                            )
+                        ],
+                    ),
+                    k1,
+                )
+            )
+            await asyncio.wait_for(c1.inbox.get(), timeout=2.0)  # SYN|ACK
+            t1.sendto(wrap_outer_packet(build_middle_packet(6, [LltcpChunk(channel=14, frame_type=14, ack_seq=0)]), k1))
+            m_rearm = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c1.inbox.get(), timeout=2.0), k1)[1])  # type: ignore[index]
+            assert m_rearm is not None
+            self.assertEqual([(c.channel, c.frame_type, c.ack_seq) for c in m_rearm.chunks], [(14, 14, 0)])
+        finally:
+            t1.close()
             await srv.stop()
 
 

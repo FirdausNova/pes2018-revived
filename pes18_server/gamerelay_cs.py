@@ -30,6 +30,31 @@ log = logging.getLogger("pes18.gamerelay")
 MODE_CS_DIRECT_CHANNELS: frozenset[int] = frozenset({6, 9, 11, 13})
 MODE_CS_UNICAST_CHANNELS: frozenset[int] = frozenset({14})
 MODE_CS_BROADCAST_CHANNELS: frozenset[int] = frozenset({7, 8, 10, 12, 15})
+CS_TX_UNLOCK_RETRY_INTERVAL = 0.25
+
+
+def should_send_tx_unlock_ack(ch_st: Any, now: float, *, has_payload: bool) -> bool:
+    """Return True if an empty Lltcp chunk (ack_seq) is needed to unlock client TX.
+
+    Binary-verified in PES2018.exe (sub_141CC68E0 -> sub_141CB65B0): outgoing
+    frames on Lltcp sub-channels (ch=6..15) stay blocked until *(ch_obj + 760)
+    becomes non-zero inside sub_141CCA570 when the client receives a chunk for
+    that channel. Replying with an empty (ch, ch, ack=0) chunk unlocks TX, and
+    throttled retries recover if the initial UDP reply was dropped.
+    """
+    if ch_st.unacked_rel and (now - ch_st.unacked_rel[0][2]) >= 0.08:
+        return False  # RETX will emit a chunk carrying both ack_seq and reliable_groups
+    if not ch_st.tx_ack_sent:
+        return True
+    if (
+        not has_payload
+        and not ch_st.seen_data
+        and ch_st.recv_ack_seq == 0
+        and ch_st.next_send_seq == 0
+        and (now - ch_st.last_tx_ack_ts) >= CS_TX_UNLOCK_RETRY_INTERVAL
+    ):
+        return True
+    return False
 
 
 def _append_target(
