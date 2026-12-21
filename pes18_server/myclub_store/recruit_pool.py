@@ -32,6 +32,7 @@ class RecruitPlayer:
     nation_id: int       # official DP4 nation ID
     ovr: int = 0         # exact Lv.30 OVR (0 -> fallback to RARITY_DEFAULT_OVR)
     name: str = ""       # optional display name loaded from local CPK at runtime
+    is_legend: bool = False  # True for Classic/EXTRA Legends (excluded from Scouts & regular Agents)
 
 
 # Verified PES 2018 DP4 numeric gameplayer_ids across FW/MF/DF/GK and Black/Gold/Silver/Bronze/White
@@ -268,16 +269,19 @@ def filter_players_for_agent(agent: dict[str, Any]) -> list[RecruitPlayer]:
     pool = get_active_recruit_players()
     if pid_set:
         out = [p for p in pool if p.gameplayer_id in pid_set]
-        return out or list(pool[:80])
+        return out or [p for p in pool if not p.is_legend][:80]
+    want_legends = bool(agent.get("legend_only") or agent.get("include_legends") or ("LEAGUE_LEGENDS" in leagues_f) or team_set)
     out = [
         p for p in pool
-        if min_r <= p.rarity <= max_r
+        if (want_legends or not p.is_legend)
+        and (not agent.get("legend_only") or p.is_legend)
+        and min_r <= p.rarity <= max_r
         and (not pos_f or pos_f == "ALL" or p.pos_group == pos_f)
         and (not leagues_f or p.league_skill in leagues_f)
         and (not team_set or p.team_id in team_set)
         and (nation_f <= 0 or p.nation_id == nation_f)
     ]
-    return out or list(pool[:80])
+    return out or [p for p in pool if not p.is_legend][:80]
 
 
 def _parse_int_id_set(raw: Any) -> set[int]:
@@ -311,7 +315,7 @@ def filter_players_for_scouts(scouts: list[dict[str, Any]]) -> list[RecruitPlaye
     cap = max_rarity_for_scout_grade(avg_grade)
     from .recruit_catalog import get_active_recruit_players
 
-    candidates = [p for p in get_active_recruit_players() if p.rarity <= cap]
+    candidates = [p for p in get_active_recruit_players() if (not p.is_legend) and p.rarity <= cap]
     for s in scouts:
         sk = str(s.get("skill") or "")
         tid = int(s.get("team_id") or 0)

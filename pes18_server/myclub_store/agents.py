@@ -47,6 +47,15 @@ class MyClubAgentsMixin:
             out.append((ag, rt, cnts, used.get(int(ag["agent_id"]), 0)))
         return out
 
+    def _pool_for_agent_id(self, agent_id: int) -> list[Any]:
+        aid = int(agent_id)
+        ag_def = self.get_effective_market_agent_by_id(aid)
+        if ag_def is not None:
+            return filter_players_for_agent(ag_def)
+        if aid == 9001:
+            return filter_players_for_agent({"min_rarity": 2, "max_rarity": 4})
+        return [p for p in get_active_recruit_players() if not p.is_legend]
+
     def list_myclub_owned_agents(self, pid: int) -> list[tuple[dict[str, Any], list[int], list[int]]]:
         """Return (owned_row, rate_table[5], rate_player_num[5]) for owned Scouts & Special Agents."""
         pid = int(pid)
@@ -58,11 +67,7 @@ class MyClubAgentsMixin:
         out: list[tuple[dict[str, Any], list[int], list[int]]] = []
         for r in rows:
             row = dict(r)
-            if row["agent_type"] == "SCOUT":
-                pool = filter_players_for_scouts([row])
-            else:
-                ag_def = self.get_effective_market_agent_by_id(int(row["agent_id"]))
-                pool = filter_players_for_agent(ag_def) if ag_def else list(get_active_recruit_players())
+            pool = filter_players_for_scouts([row]) if row["agent_type"] == "SCOUT" else self._pool_for_agent_id(int(row["agent_id"]))
             rt, cnts = compute_rate_info(pool)
             out.append((row, rt, cnts))
         return out
@@ -190,13 +195,7 @@ class MyClubAgentsMixin:
                 candidates = filter_players_for_scouts(matched)
                 target_level = 1
             else:
-                ag_def = self.get_effective_market_agent_by_id(int(matched[0]["agent_id"]))
-                if ag_def is not None:
-                    candidates = filter_players_for_agent(ag_def)
-                elif int(matched[0]["agent_id"]) == 9001:
-                    candidates = filter_players_for_agent({"min_rarity": 2, "max_rarity": 4})
-                else:
-                    candidates = list(get_active_recruit_players())
+                candidates = self._pool_for_agent_id(int(matched[0]["agent_id"]))
                 target_level = max(1, int(matched[0].get("target_level") or 30))
             owned_rows = self._conn.execute(
                 "SELECT gameplayer_id, uniform_number FROM myclub_players WHERE pid = ?",
@@ -273,8 +272,7 @@ class MyClubAgentsMixin:
         return gain_gp, new_gp if gain_gp > 0 else int(prof["gp"])
 
     def list_procurable_for_agent(self, agent_id: int, limit: int = 1500) -> list[tuple[int, int]]:
-        ag = self.get_effective_market_agent_by_id(int(agent_id))
-        pool = filter_players_for_agent(ag) if ag else list(get_active_recruit_players())
+        pool = self._pool_for_agent_id(int(agent_id))
         ranked = sorted(pool, key=lambda p: (p.rarity, p.ovr, -p.gameplayer_id), reverse=True)
         return [(p.gameplayer_id, 30) for p in ranked[:limit]]
 

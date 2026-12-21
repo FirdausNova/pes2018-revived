@@ -65,6 +65,7 @@ def get_player_summary(gameplayer_id: int) -> dict[str, Any]:
         "team_id": p.team_id,
         "team_name": get_team_name(p.team_id) if p.team_id > 0 else "",
         "nation_name": get_nation_name(p.nation_id),
+        "is_legend": p.is_legend,
     }
 
 
@@ -132,11 +133,16 @@ def search_catalog_players(
 
 def get_catalog_status() -> dict[str, Any]:
     counts = [0, 0, 0, 0, 0]
+    legend_cnt = 0
     for p in _ACTIVE_PLAYERS:
         counts[max(0, min(4, p.rarity))] += 1
+        if p.is_legend:
+            legend_cnt += 1
     return {
         "source": _ACTIVE_SOURCE,
         "player_count": len(_ACTIVE_PLAYERS),
+        "regular_count": len(_ACTIVE_PLAYERS) - legend_cnt,
+        "legend_count": legend_cnt,
         "coach_count": _ACTIVE_COACH_COUNT,
         "club_count": len(_ACTIVE_TEAMS),
         "nation_count": len(_ACTIVE_NATIONS),
@@ -168,6 +174,7 @@ def activate_local_cpk_catalog(pes_game_dir: str | None = None) -> dict[str, Any
             nation_id=int(r["nation_id"]),
             ovr=int(r["ovr"]),
             name=str(r.get("name") or ""),
+            is_legend=bool(r.get("is_legend")),
         )
         for r in rows
     )

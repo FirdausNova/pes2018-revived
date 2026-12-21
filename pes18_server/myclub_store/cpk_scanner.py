@@ -76,6 +76,14 @@ _DOMESTIC_COMP_TO_LEAGUE: dict[int, str] = {
     19: "LEAGUE_NET", 20: "LEAGUE_POR", 21: "LEAGUE_BRA", 22: "LEAGUE_ARG",
     23: "LEAGUE_CHL",
 }
+# Verified DP4 SpecialPlayerAssignment.bin (kind=5 EXTRA) official myClub Legend IDs (numeric only)
+OFFICIAL_DP4_LEGEND_IDS: frozenset[int] = frozenset({
+    141, 815, 816, 817, 822, 824, 840, 880, 962, 963, 990, 1006, 1255, 1624, 1625,
+    1630, 1631, 1674, 1675, 1732, 1737, 1770, 2214, 2331, 2388, 2397, 2429, 2430,
+    2453, 2829, 2840, 2843, 3239, 113368, 113369, 113373, 115886, 115888, 115893,
+    115894, 117559, 118718,
+})
+_FAKE_TEAM_IDS: frozenset[int] = frozenset({199, 200})  # PES UNITED / WE UNITED dummy teams
 
 
 def _nation_to_region(nation_id: int) -> str:
@@ -208,14 +216,23 @@ def _decode_cstr(buf: bytes) -> str:
     return buf.split(b"\x00", 1)[0].decode("utf-8", "replace").strip()
 
 
-def _scan_team_and_nation_names(cpk_path: Path) -> tuple[dict[int, str], dict[int, str]]:
-    """Extract English club names (Team.bin) and nation names (Country.bin) from local CPK."""
+def _scan_team_and_nation_names(
+    cpk_path: Path,
+) -> tuple[dict[int, str], dict[int, str], set[int], set[int]]:
+    """Extract club/nation names plus Classic (ttype=2) and ML-Default (ttype=10) team IDs."""
     teams: dict[int, str] = {}
+    classic_tids: set[int] = set()
+    excluded_tids: set[int] = set(_FAKE_TEAM_IDS)
     tbin = _read_cpk_bin(cpk_path, "common/etc/pesdb/team.bin")
     if tbin and len(tbin) >= 1400:
         for i in range(len(tbin) // 1400):
             rec = tbin[i * 1400 : (i + 1) * 1400]
             tid = int(struct.unpack_from("<I", rec, 8)[0])
+            ttype = (struct.unpack_from("<I", rec, 20)[0] >> 8) & 0xF
+            if ttype == 2:
+                classic_tids.add(tid)
+            elif ttype == 10:
+                excluded_tids.add(tid)
             name = _decode_cstr(rec[24:94])
             if tid > 0 and name:
                 teams[tid] = name
@@ -228,7 +245,26 @@ def _scan_team_and_nation_names(cpk_path: Path) -> tuple[dict[int, str], dict[in
             name = _decode_cstr(rec[288:358]) or _decode_cstr(rec[218:288])
             if cid > 0 and name:
                 nations[cid] = name
-    return teams, nations
+    return teams, nations, classic_tids, excluded_tids
+
+
+def _scan_special_player_sets(cpk_path: Path) -> tuple[set[int], set[int]]:
+    """Read SpecialPlayerAssignment.bin & PlayerDeleteList.bin -> (legend_pids, excluded_pids)."""
+    legend_pids: set[int] = set(OFFICIAL_DP4_LEGEND_IDS)
+    excluded_pids: set[int] = set()
+    spa = _read_cpk_bin(cpk_path, "common/etc/pesdb/specialplayerassignment.bin")
+    if spa and len(spa) >= 8:
+        for i in range(0, len(spa) - 7, 8):
+            pid, _slot, kind = struct.unpack_from("<IHH", spa, i)
+            if kind == 5:
+                legend_pids.add(int(pid))
+            elif kind in (1, 2, 3, 4, 6):
+                excluded_pids.add(int(pid))
+    pdl = _read_cpk_bin(cpk_path, "common/etc/pesdb/playerdeletelist.bin")
+    if pdl and len(pdl) >= 4:
+        for i in range(0, len(pdl) - 3, 4):
+            excluded_pids.add(int(struct.unpack_from("<I", pdl, i)[0]))
+    return legend_pids, excluded_pids
 
 
 def scan_local_cpk_players(cpk_path: Path) -> tuple[list[dict[str, Any]], list[int], dict[int, str], dict[int, str]]:
@@ -236,6 +272,8 @@ def scan_local_cpk_players(cpk_path: Path) -> tuple[list[dict[str, Any]], list[i
     pbin = _read_cpk_bin(cpk_path, "common/etc/pesdb/player.bin")
     if not pbin or len(pbin) < 192:
         return [], [], {}, {}
+    teams_by_id, nations_by_id, classic_tids, excluded_tids = _scan_team_and_nation_names(cpk_path)
+    legend_pids, excluded_pids = _scan_special_player_sets(cpk_path)
     p_team: dict[int, int] = {}
     pabin = _read_cpk_bin(cpk_path, "common/etc/pesdb/playerassignment.bin")
     if pabin:
@@ -254,32 +292,31 @@ def scan_local_cpk_players(cpk_path: Path) -> tuple[list[dict[str, Any]], list[i
                 team_league[tid] = "LEAGUE_OTHER_EURO"
     players: list[dict[str, Any]] = []
     seen: set[int] = set()
+    legend_cnt = 0
     for i in range(len(pbin) // 192):
         rec = pbin[i * 192 : (i + 1) * 192]
         decoded = decode_player_record(rec)
         if decoded is None:
             continue
         pid, nat, reg_pos, ovr = decoded
-        if pid in seen or (55249 <= pid <= 55271):
+        tid = p_team.get(pid, 0)
+        if pid in seen or pid in excluded_pids or tid in excluded_tids or (55249 <= pid <= 55271):
             continue
         seen.add(pid)
-        tid = p_team.get(pid, 0)
         pname = _decode_cstr(rec[144:192]) or _decode_cstr(rec[98:144]) or f"Player #{pid}"
+        jpn = _decode_cstr(rec[52:98])
+        is_legend = (tid in classic_tids) or (pid in legend_pids) or ("★" in pname) or ("★" in jpn)
+        if is_legend:
+            legend_cnt += 1
         players.append(
             {
-                "gameplayer_id": pid,
-                "name": pname,
-                "ovr": ovr,
-                "rarity": ovr_to_rarity(ovr),
-                "pos_group": _REG_TO_GROUP[reg_pos],
-                "pos_skill": _REG_TO_SKILL[reg_pos],
-                "league_skill": team_league.get(tid, "NO_LEAGUE"),
-                "region_skill": _nation_to_region(nat),
-                "team_id": tid,
-                "nation_id": nat,
+                "gameplayer_id": pid, "name": pname, "ovr": ovr, "rarity": ovr_to_rarity(ovr),
+                "pos_group": _REG_TO_GROUP[reg_pos], "pos_skill": _REG_TO_SKILL[reg_pos],
+                "league_skill": "LEAGUE_LEGENDS" if is_legend else team_league.get(tid, "NO_LEAGUE"),
+                "region_skill": _nation_to_region(nat), "team_id": tid, "nation_id": nat,
+                "is_legend": is_legend,
             }
         )
-    teams_by_id, nations_by_id = _scan_team_and_nation_names(cpk_path)
     coach_ids: list[int] = []
     cbin = _read_cpk_bin(cpk_path, "common/etc/pesdb/coach.bin")
     if cbin and len(cbin) >= 108:
@@ -288,7 +325,7 @@ def scan_local_cpk_players(cpk_path: Path) -> tuple[list[dict[str, Any]], list[i
             if cid > 0:
                 coach_ids.append(int(cid))
     log.info(
-        "Loaded %d players, %d clubs, %d nations, %d coaches from local CPK %s",
-        len(players), len(teams_by_id), len(nations_by_id), len(coach_ids), cpk_path.name,
+        "Loaded %d players (%d regular, %d legends), %d clubs, %d nations, %d coaches from %s",
+        len(players), len(players) - legend_cnt, legend_cnt, len(teams_by_id), len(nations_by_id), len(coach_ids), cpk_path.name,
     )
     return players, coach_ids, teams_by_id, nations_by_id

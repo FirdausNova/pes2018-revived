@@ -84,7 +84,7 @@ async function mcSearchPlayers() {
     const payload = mcEsc(JSON.stringify(p));
     return `<button type="button" class="mc-pick-btn" onclick='mcAddPlayer(${payload})'>`
       + `<span class="mc-ball" style="background:${MC_BALL_BG[rr]};color:${MC_BALL_FG[rr]}">${p.ovr}</span> `
-      + `<b>${mcEsc(p.name)}</b> <small>${mcEsc(p.pos)} • ${mcEsc(p.team_name || 'Free')}</small></button>`;
+      + `${p.is_legend ? '⭐ ' : ''}<b>${mcEsc(p.name)}</b> <small>${mcEsc(p.pos)} • ${mcEsc(p.team_name || 'Free')}</small></button>`;
   }).join('');
 }
 
@@ -110,7 +110,7 @@ async function mcRunPreview() {
     const pills = [4,3,2,1,0].filter(i => d.counts[i] > 0).map(i =>
       `<span class="mc-ball" style="background:${MC_BALL_BG[i]};color:${MC_BALL_FG[i]};padding:2px 7px">${MC_BALL_BADGE[i]}: ${d.counts[i]} (${d.pcts[i]}%)</span>`
     ).join(' ');
-    const names = (d.sample || []).map(p => `${mcEsc(p.name)} (${p.ovr})`).join(', ');
+    const names = (d.sample || []).map(p => `${p.is_legend ? '⭐ ' : ''}${mcEsc(p.name)} (${p.ovr})`).join(', ');
     box.innerHTML = `<b>Live Preview Pool: ${d.total} pemain</b> ${pills}`
       + (names ? `<div style="margin-top:4px;font-size:12px;color:#444">Top targets: ${names}</div>` : '');
   } catch (e) { box.textContent = 'Preview unavailable'; }
