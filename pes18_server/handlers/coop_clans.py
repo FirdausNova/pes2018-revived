@@ -60,41 +60,56 @@ class CoopClansHandlersMixin(CoopSocialHandlersMixin):
         )
 
     @staticmethod
-    def _pack_clan_stats(division: str = "D12", rating: int = 0) -> bytes:
-        zero_match = packb(
+    def _pack_clan_stats(stats: dict[str, Any] | None = None) -> bytes:
+        st = stats or {}
+        season_match = packb(
             {
-                "match_count": 0,
-                "win_count": 0,
-                "draw_count": 0,
-                "lose_count": 0,
-                "win_s": 0,
-                "win_s_max": 0,
-                "goal": 0,
-                "lost_goal": 0,
+                "match_count": int(st.get("season_match") or 0),
+                "win_count": int(st.get("season_win") or 0),
+                "draw_count": int(st.get("season_draw") or 0),
+                "lose_count": int(st.get("season_lose") or 0),
+                "win_s": int(st.get("season_win_s") or 0),
+                "win_s_max": int(st.get("season_win_s_max") or 0),
+                "goal": int(st.get("season_goal") or 0),
+                "lost_goal": int(st.get("season_lost_goal") or 0),
+            }
+        )
+        total_match = packb(
+            {
+                "match_count": int(st.get("total_match") or 0),
+                "win_count": int(st.get("total_win") or 0),
+                "draw_count": int(st.get("total_draw") or 0),
+                "lose_count": int(st.get("total_lose") or 0),
+                "win_s": int(st.get("total_win_s") or 0),
+                "win_s_max": int(st.get("total_win_s_max") or 0),
+                "goal": int(st.get("total_goal") or 0),
+                "lost_goal": int(st.get("total_lost_goal") or 0),
             }
         )
         return packb(
             {
-                "current_division": division,
-                "current_rating": int(rating),
-                "season_match_stats": zero_match,
-                "total_match_stats": zero_match,
-                "season_win_count": 0,
-                "residual_div_first_count": 0,
+                "current_division": str(st.get("current_division") or "D12"),
+                "current_rating": int(st.get("current_rating") or 0),
+                "season_match_stats": season_match,
+                "total_match_stats": total_match,
+                "season_win_count": int(st.get("season_win_count") or 0),
+                "residual_div_first_count": int(st.get("residual_div_first_count") or 0),
             }
         )
 
     def _pack_clan_info(self, clan: dict[str, Any], *, followed_pids: set[int] | None = None) -> bytes:
         owner_pid = int(clan["owner_pid"])
+        clan_id = int(clan.get("clan_id") or 0)
         member_pids = clan.get("member_pids") or [owner_pid]
-        stats = self._pack_clan_stats()
+        st_on = self.db.get_clan_stats(clan_id, "ONLINE") if clan_id > 0 else {}
+        st_mc = self.db.get_clan_stats(clan_id, "MYCLUB") if clan_id > 0 else {}
         return packb(
             {
                 "basic_settings": self._pack_clan_basic_settings(clan, followed_pids=followed_pids),
                 "clan_members": [self._pack_clan_member_info(mpid, followed_pids=followed_pids) for mpid in member_pids],
                 "clan_member_num": len(member_pids),
-                "clan_stats_online": stats,
-                "clan_stats_myclub": stats,
+                "clan_stats_online": self._pack_clan_stats(st_on),
+                "clan_stats_myclub": self._pack_clan_stats(st_mc),
             }
         )
 

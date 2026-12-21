@@ -64,6 +64,8 @@ class Pes18HttpServer(
             "CMD_GET_MYCLUB_RANKING": self._handle_myclub_ranking,
             "CMD_GET_MYCLUB_RANKING_BYID": self._handle_myclub_ranking,
             "CMD_GET_MYCLUB_RANKING_BYID_CLIENT": self._handle_myclub_ranking,
+            "CMD_GET_CLAN_RANKING": self._handle_clan_ranking,
+            "CMD_GET_CLAN_RANKING_BYID": self._handle_clan_ranking,
             **self._store_msgid_routes(),
         }
         self._exact_routes = {
@@ -89,6 +91,8 @@ class Pes18HttpServer(
             ("/division_rank", self._handle_ranking),
             ("/myclub_rank_byid", self._handle_myclub_ranking),
             ("/myclub_rank", self._handle_myclub_ranking),
+            ("/clan_rank_byid", self._handle_clan_ranking),
+            ("/clan_rank", self._handle_clan_ranking),
             ("/rank_byid", self._handle_ranking),
             ("/rank", self._handle_ranking),
             ("get_trial_url_list.php", self._handle_trial_url_list),

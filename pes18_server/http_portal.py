@@ -143,3 +143,81 @@ class PortalHttpHandlersMixin:
             "rank_list": rank_list,
         }
         return 200, "application/json", json.dumps(resp).encode("utf-8")
+
+    def _handle_clan_ranking(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        # Verified JSON schema in PES2018.exe 0x1425AC358..0x1425ACE88 (CLAN_RANKING / CLAN_RANKING_BYID)
+        rqid = int(params.get("rqid", "0") or "0")
+        urltype = str(params.get("urltype", "") or "").upper()
+        msgid = str(params.get("msgid", "") or "") or (
+            "CMD_GET_CLAN_RANKING_BYID" if "BYID" in urltype else "CMD_GET_CLAN_RANKING"
+        )
+        is_byid = "BYID" in msgid.upper() or "BYID" in urltype
+        is_myclub = str(params.get("is_myclub", "NO") or "NO").strip().upper() in ("YES", "1", "TRUE")
+        division = str(params.get("division", "") or "")
+        start_index = max(0, int(params.get("start_index", "0") or "0"))
+        owner_filter = int(params.get("np_account_id", "0") or params.get("pid", "0") or "0") if is_byid else None
+        db = getattr(self, "db", None)
+        total, rows = (
+            db.get_clan_ranking(
+                is_myclub=is_myclub,
+                division=division,
+                start_index=start_index,
+                limit=50,
+                owner_pid_filter=owner_filter,
+            )
+            if db is not None
+            else (0, [])
+        )
+        now = int(time.time())
+        entries: list[dict[str, Any]] = []
+        for rank_no, clan, st in rows:
+            opid = int(clan["owner_pid"])
+            p = db.get_player_by_pid(opid) if db is not None else None
+            prof = db.get_or_create_coop_profile(opid) if db is not None else {}
+            entries.append(
+                {
+                    "rank": int(rank_no),
+                    "rating": int(st["current_rating"]),
+                    "division_change_type": "NONE",
+                    "basic_settings": {
+                        "clan_name": str(clan["clan_name"]),
+                        "owner_info": {
+                            "user_id": {
+                                "pid": opid,
+                                "xuid_one": "",
+                                "pname": p.name if p else f"Player{opid}",
+                                "psn_user_id": {"account_id": opid, "online_id": "", "is_valid_cache": "YES"},
+                            },
+                            "coop_level": int(prof.get("coop_level") or 1),
+                            "is_coop_beginner": str(prof.get("is_coop_beginner") or "NO"),
+                            "is_follow": "NO",
+                            "last_login": now,
+                            "current_online_mode": "COOP",
+                            "is_join_online_mode": "YES",
+                        },
+                        "enable_request": str(clan.get("enable_request") or "YES"),
+                        "clan_comment": str(clan.get("clan_comment") or ""),
+                        "is_banned": "NO",
+                    },
+                    "match_stats": {
+                        "match_count": int(st["season_match"]),
+                        "win_count": int(st["season_win"]),
+                        "draw_count": int(st["season_draw"]),
+                        "lose_count": int(st["season_lose"]),
+                        "win_s": int(st["season_win_s"]),
+                        "win_s_max": int(st["season_win_s_max"]),
+                        "goal": int(st["season_goal"]),
+                        "lost_goal": int(st["season_lost_goal"]),
+                    },
+                }
+            )
+        resp = {
+            "msgid": msgid,
+            "rqid": rqid,
+            "result": RESULT_OK,
+            "date": now,
+            "clan_ranking": entries,
+            "clan_ranking_num": len(entries),
+            "clan_ranking_all_list_num": total,
+        }
+        return 200, "application/json", json.dumps(resp).encode("utf-8")

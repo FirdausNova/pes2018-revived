@@ -6,8 +6,10 @@ import sqlite3
 import time
 from typing import Any
 
+from .coop_stats_store import CoopStatsStoreMixin
 
-class CoopSocialStoreMixin:
+
+class CoopSocialStoreMixin(CoopStatsStoreMixin):
     """Extends CoopStoreMixin with Follow list, Reject list, Clan search, and Clan rename."""
 
     _conn: sqlite3.Connection
@@ -32,6 +34,7 @@ class CoopSocialStoreMixin:
             """
         )
         self._conn.commit()
+        self._init_coop_stats_schema()
 
     def search_clans(
         self,

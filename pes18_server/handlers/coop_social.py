@@ -128,34 +128,101 @@ class CoopSocialHandlersMixin:
         return {}
 
     def _cmd_get_coop_level_result(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified schema in PES2018.exe sub_1418CA120
+        # Verified schema in PES2018.exe sub_1418CA120 & status enum 0x14254B9B0 ("FINISHED")
         pid = self._resolve_coop_pid(session, req)
+        match_id = str(req.get("match_id") or "")
         rm = self.db.get_coop_room_for_player(pid)
-        members = list(rm.members) if rm is not None else ([pid] if pid > 0 else [])
+        vrm = self.db.get_room_for_player(pid)
+        members = list(rm.members) if rm is not None else (list(vrm.members) if vrm is not None else ([pid] if pid > 0 else []))
+        is_vscom = bool((rm is not None and rm.is_com_match == "YES") or (vrm is not None and "VSCOM" in str(vrm.matching_type)))
+        settled = self.db.settle_coop_level_result(match_id, members, vscom=is_vscom, points=250)
         followed = self.db.get_followed_pids(pid) if pid > 0 else set()
+        owner_pid = rm.owner_pid if rm is not None else (vrm.owner_pid if vrm is not None else pid)
         results: list[bytes] = []
-        for m_pid in members:
-            before_pts, after_pts, before_lvl, after_lvl = self.db.add_coop_level_points(m_pid, 250)
+        for entry in settled:
+            m_pid = int(entry["pid"])
             prof = self.db.get_or_create_coop_profile(m_pid)
             results.append(
                 packb(
                     {
-                        "status": "NORMAL",
+                        "status": "FINISHED",
                         "user_id": self._pack_coop_user_info(m_pid),
-                        "is_clan_owner": "YES" if (rm and m_pid == rm.owner_pid) else "NO",
+                        "is_clan_owner": "YES" if m_pid == owner_pid else "NO",
                         "is_coop_beginner": str(prof.get("is_coop_beginner") or "NO"),
                         "is_follow": "YES" if m_pid in followed else "NO",
                         "evalution": 1000,
                         "reference": 1000,
-                        "point": 250,
-                        "before_point": before_pts,
-                        "after_point": after_pts,
-                        "before_level": before_lvl,
-                        "after_level": after_lvl,
+                        "point": int(entry["point"]),
+                        "before_point": int(entry["before_point"]),
+                        "after_point": int(entry["after_point"]),
+                        "before_level": int(entry["before_level"]),
+                        "after_level": int(entry["after_level"]),
                     }
                 )
             )
         return {"coop_level_user_list": results}
+
+    def _build_coop_vscom_verdict(self, rm: Any, *, is_coop_room: bool) -> dict[str, Any]:
+        """Build CMD_WATCH_GAMEADDPOINT for Co-op VS COM (all humans on HOME) and update Clan stats."""
+        home_goals = sum(1 for _, s in rm.goals if s == "HOME")
+        away_goals = sum(1 for _, s in rm.goals if s == "AWAY")
+        pk_home = sum(1 for _, s in rm.pk_goals if s == "HOME")
+        pk_away = sum(1 for _, s in rm.pk_goals if s == "AWAY")
+        if home_goals == away_goals and rm.pk_goals:
+            winner_side = "WINNER_HOME" if pk_home > pk_away else ("WINNER_AWAY" if pk_away > pk_home else "WINNER_NONE")
+        else:
+            winner_side = (
+                "WINNER_HOME" if home_goals > away_goals else ("WINNER_AWAY" if away_goals > home_goals else "WINNER_NONE")
+            )
+        match_id = str((200000 if is_coop_room else 100000) + int(rm.room_id) * 100 + int(getattr(rm, "game_no", 0)))
+        is_myclub = bool(getattr(rm, "is_myclub_mode", False) or str(getattr(rm, "kind", "")).upper() == "MYCLUB_COOP")
+        if is_coop_room and rm.owner_pid > 0:
+            self.db.record_clan_match_result(
+                match_id,
+                int(rm.owner_pid),
+                goals_for=home_goals,
+                goals_against=away_goals,
+                is_myclub=is_myclub,
+                pk_for=pk_home,
+                pk_against=pk_away,
+            )
+        player_list: list[bytes] = []
+        team_id = int(getattr(rm, "user_team_id", 0) or (getattr(rm, "teams", {}).get(rm.owner_pid, 0)))
+        for m_pid in rm.members:
+            p = self.db.get_player_by_pid(m_pid)
+            rating = int(p.rating) if p else 400
+            pes_pname = packb(
+                {
+                    "name": p.name if p else f"Player{m_pid}",
+                    "npid": packb({"handler": packb({"data": "", "term": 0, "dummy": []}), "opt": [], "reserved": []}),
+                    "xuid": 0,
+                    "xuid_one": "",
+                    "psn_user_id": packb({"account_id": m_pid, "online_id": "", "is_valid_cache": "YES"}),
+                }
+            )
+            player_list.append(
+                packb(
+                    {
+                        "pid": m_pid,
+                        "pes_pname": pes_pname,
+                        "rating_type": "RANKMATCH",
+                        "rating": rating,
+                        "oldrating": rating,
+                        "rating_boost_type": "NONE",
+                        "rating_boost_rate": 0,
+                        "rating_compe": 0,
+                        "team_id": team_id,
+                        "side": "HOME",
+                        "contWin_num": 0,
+                    }
+                )
+            )
+        return {
+            "player_count": len(player_list),
+            "player_list": player_list,
+            "winner_side": winner_side,
+            "gameend_reason": "NORMAL_END",
+        }
 
     def _cmd_get_coop_assist_beginner_bonus(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         return {"is_bonus": "NO", "gain_gp": 0}

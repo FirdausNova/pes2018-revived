@@ -263,9 +263,17 @@ class CoopRoomsHandlersMixin:
         pid = self._resolve_coop_pid(session, req)
         rm = self.db.get_coop_room_for_player(pid)
         if rm is not None:
+            if rm.is_game == "YES":
+                rm.game_no += 1
             rm.is_game = "NO"
             rm.room_phase = "WAITING"
             rm.is_start_matching = "NO"
+            rm.goals.clear()
+            rm.pk_goals.clear()
+            rm.phases.clear()
+            rm.shootout_gtimer = None
+            rm.verdict_pushed = False
+            rm.verdict_body = None
         return {}
 
     def _cmd_get_coop_room_option(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:

@@ -44,6 +44,14 @@ class CoopRoomRecord:
     ready: set[int] = field(default_factory=set)
     listening: set[int] = field(default_factory=set)
     guests: dict[int, list[dict[str, Any]]] = field(default_factory=dict)
+    game_no: int = 0
+    is_myclub_mode: bool = False
+    goals: set[tuple[int, str]] = field(default_factory=set)
+    pk_goals: set[tuple[int, str]] = field(default_factory=set)
+    phases: dict[int, str] = field(default_factory=dict)
+    shootout_gtimer: int | None = None
+    verdict_pushed: bool = False
+    verdict_body: dict[str, Any] | None = None
 
 
 class CoopStoreMixin(CoopSocialStoreMixin):

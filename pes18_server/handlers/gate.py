@@ -122,6 +122,8 @@ class GateHandlersMixin:
             packb({"type": "RANK_BYID", "url": f"{base}/pes18/rank_byid"}),
             packb({"type": "MYCLUB_RANKING", "url": f"{base}/pes18/myclub_rank"}),
             packb({"type": "MYCLUB_RANKING_BYID", "url": f"{base}/pes18/myclub_rank_byid"}),
+            packb({"type": "CLAN_RANKING", "url": f"{base}/pes18/clan_rank"}),
+            packb({"type": "CLAN_RANKING_BYID", "url": f"{base}/pes18/clan_rank_byid"}),
             packb({"type": "BANNER", "url": f"{base}/pes18/banner"}),
             packb({"type": "LOGO", "url": f"{base}/pes18/logo"}),
             packb({"type": "ADFILE", "url": f"{base}/pes18/adfile"}),

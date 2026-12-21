@@ -12,6 +12,7 @@ import logging
 from typing import Any
 
 from ..msgpack_codec import packb, unpackb
+from ..myclub_store.serializers import raw_gameplan_byte_size
 from .session import ClientSession
 
 log = logging.getLogger("pes18.handlers")
@@ -113,15 +114,12 @@ class MyClubCoopHandlersMixin:
                     break
         return {"coop_memberlist": packed, "coop_memberlist_num": len(packed)}
 
-    def _cmd_get_myclub_confirm_coop_squad(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        pid = self._resolve_coop_pid(session, req)
-        member_pids = self._coop_myclub_member_pids(pid, req)
-        owner_pid = member_pids[0] if member_pids else pid
+    def _build_myclub_coop_squad(self, viewer_pid: int, member_pids: list[int]) -> dict[str, Any]:
+        owner_pid = member_pids[0] if member_pids else viewer_pid
         prof = self.db.ensure_myclub_profile(owner_pid) if owner_pid > 0 else {}
         squads = self.db.list_myclub_squads(owner_pid) if owner_pid > 0 else []
         sq = squads[0] if squads else {}
 
-        # Round-robin pick up to 18 unique players across all Co-op teammates (matches PES 2018 fair split)
         pools = {m_pid: self._get_player_coop_candidates(m_pid) for m_pid in member_pids}
         chosen: list[tuple[int, dict[str, Any]]] = []
         seen: set[int] = set()
@@ -143,6 +141,10 @@ class MyClubCoopHandlersMixin:
                 break
             idx += 1
 
+        def _ovr(gpid: int) -> int:
+            cat = self.db.get_catalog_player(gpid) if hasattr(self.db, "get_catalog_player") else None
+            return int(cat.get("ovr") or 75) if isinstance(cat, dict) else 75
+
         team_members = [
             packb(
                 {
@@ -154,8 +156,12 @@ class MyClubCoopHandlersMixin:
             )
             for pos, (_, c) in enumerate(chosen, start=1)
         ]
-        all_elected = [packb({"gameplayer_id": int(c["gameplayer_id"]), "overall": 75}) for _, c in chosen]
-        my_elected = [packb({"gameplayer_id": int(c["gameplayer_id"]), "overall": 75}) for m_pid, c in chosen if m_pid == pid]
+        all_elected = [packb({"gameplayer_id": int(c["gameplayer_id"]), "overall": _ovr(int(c["gameplayer_id"]))}) for _, c in chosen]
+        my_elected = [
+            packb({"gameplayer_id": int(c["gameplayer_id"]), "overall": _ovr(int(c["gameplayer_id"]))})
+            for m_pid, c in chosen
+            if m_pid == viewer_pid
+        ]
         gp_data = str(sq.get("gameplan_data") or "")
         team_data = packb(
             {
@@ -166,7 +172,7 @@ class MyClubCoopHandlersMixin:
                 "is_entry_compe": "NO",
                 "coach_id_list": list(sq.get("coach_id_list") or [0, 0, 0]),
                 "coach_unique_id_list": list(sq.get("coach_unique_id_list") or [0, 0, 0]),
-                "gameplan_data_size": len(gp_data),
+                "gameplan_data_size": raw_gameplan_byte_size(gp_data),
                 "gameplan_data": gp_data,
             }
         )
@@ -185,3 +191,8 @@ class MyClubCoopHandlersMixin:
             "elected_myplayerlist_num": len(my_elected),
             "all_elected_playerlist": all_elected,
         }
+
+    def _cmd_get_myclub_confirm_coop_squad(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        pid = self._resolve_coop_pid(session, req)
+        member_pids = self._coop_myclub_member_pids(pid, req)
+        return self._build_myclub_coop_squad(pid, member_pids)
