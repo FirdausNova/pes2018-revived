@@ -6,7 +6,7 @@ Private server emulator for **Pro Evolution Soccer 2018 (PC x64, Patch 1.05.00, 
 
 ## Status
 
-**Online Mode Progress: `82.9%` overall weighted (`6 / 8` modes Live)** — `████████░░` · `6 Live` · `1 Partial` · `1 Planned`
+**Online Mode Progress: `88.1%` overall weighted (`7 / 8` modes Live)** — `█████████░` · `7 Live` · `0 Partial` · `1 Planned`
 
 | Mode | Progress | Status | Scope / Notes |
 |---|---:|---|---|
@@ -15,8 +15,8 @@ Private server emulator for **Pro Evolution Soccer 2018 (PC x64, Patch 1.05.00, 
 | Online Divisions | `100%` | Live | `OC_RANK`, 478 teams (`TEAM_A`–`E`), 10-match `D12`–`D1` seasons & HTTP rankings |
 | Online Competition (Qualifier & Playoff) | `100%` | Live | 28 `COMPLG` cmds, Top-16 knockout playoff brackets, Custom Cup & PNG Banner/Logo Editor |
 | PES LEAGUE (1v1) | `100%` | Live | 16 `PESLEAGUE` cmds, dynamic banners, Balanced Stats 1v1, persistent rankings |
-| Online Co-op | `55%` | Partial (`OPEN-06`) | Menu, Clans, rooms, Casual/VS COM matching & `Lltcp ch=0/1/5`; blocked at `ch=14/15` kickoff |
-| myClub | `98%` | Live (`100%` 1P; 3 CO-OP cmds parked under `OPEN-06`) | All 133/133 active single-client cmds live (`0` stubs): Onboarding (`mc.usm` intro movie, Sabatini/Aramburu/Fischer/Roldan starter managers, authentic Loan Players, non-looping tutorial, Reset Team), Konami-balanced GP/Coins economy & 7-day Daily Login Bonus, Records (50/100/200 Coins), patch-agnostic `DpFileList.bin` CPK scanner with binary Legend/dummy separation, Agents/Scouts/Managers/Auctions, VS COM & atomic post-match progression, VS COM & Online Challenge Cups, myClub Divisions (Online 1v1 & SIM) + HTTP rankings, Cloud Match Bonus, myClub Store, Custom Inbox/News/Popup & `/api/*` REST API + `/admin` editors |
+| Online Co-op | `95%` | Live | Casual Match (randomized top DP4 `TEAM_A` clubs) & Clan Match via `MODE_CS` / GameRelay `Lltcp` (`ch=0/1/5/9..15`), full Clan CRUD/Settings/Search/Requests (`JOIN`/`INVITE` + `ACCEPT`/`REJECT` sync), Follow & Reject lists, Co-op Level XP; remaining: Clan division stats aggregation & 3v3 PvP soak |
+| myClub | `100%` | Live | All 136/136 cmds live (`0` stubs, incl. 3 myClub CO-OP squad cmds): Onboarding (`mc.usm` intro movie, Sabatini/Aramburu/Fischer/Roldan starter managers, authentic Loan Players, non-looping tutorial, Reset Team), Konami-balanced GP/Coins economy & 7-day Daily Login Bonus, Records (50/100/200 Coins), patch-agnostic `DpFileList.bin` CPK scanner with binary Legend/dummy separation, Agents/Scouts/Managers/Auctions, VS COM & atomic post-match progression, VS COM & Online Challenge Cups, myClub Divisions (Online 1v1 & SIM) + HTTP rankings, Cloud Match Bonus, myClub Store, Custom Inbox/News/Popup & `/api/*` REST API + `/admin` editors |
 | Team Play Lobby (11v11) | `10%` | Planned | Lobby entry (`Team Play 1` `MULTI`) listed; 22-slot room & `Lltcp` relay match sync pending |
 
 See [docs/MILESTONES.md](docs/MILESTONES.md) for per-mode details and the reverse-engineering roadmap, and [docs/ISSUES.md](docs/ISSUES.md) for open/resolved issues.
