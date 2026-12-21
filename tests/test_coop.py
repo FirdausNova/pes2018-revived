@@ -275,6 +275,16 @@ class TestOnlineCoop(ServerTestCase):
                 self.dispatcher.dispatch(s2, {"msgid": "CMD_ACCEPT_CLAN_INVITE", "rqid": 6, "target_pid": p1})["result"],
                 RESULT_OK,
             )
+            # Sender (P1) receives status='ACCEPT' in PENDING_LIST until confirmed via CMD_CONFIRM_CLAN_REQUEST
+            pends_acc = self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_CLAN_PENDING_LIST", "rqid": 70})
+            self.assertEqual(pends_acc["pending_info_list_num"], 1)
+            self.assertEqual(unpackb(pends_acc["pending_info_list"][0])["status"], "ACCEPT")
+            self.dispatcher.dispatch(
+                s1, {"msgid": "CMD_CONFIRM_CLAN_REQUEST", "rqid": 71, "request_list": pends_acc["pending_info_list"]}
+            )
+            self.assertEqual(
+                self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_CLAN_PENDING_LIST", "rqid": 72})["pending_info_list_num"], 0
+            )
             clist = self.dispatcher.dispatch(s2, {"msgid": "CMD_GET_CLAN_LIST", "rqid": 7})
             self.assertEqual(clist["clan_list_num"], 1)
             self.assertEqual(unpackb(clist["clan_list"][0])["clan_member_num"], 2)
@@ -422,6 +432,16 @@ class TestOnlineCoop(ServerTestCase):
             )
             self.assertEqual(
                 self.dispatcher.dispatch(s1, {"msgid": "CMD_GET_CLAN_REQUEST_LIST", "rqid": 11})["request_info_list_num"], 0
+            )
+            # Sender (P2) receives status='REJECT' in PENDING_LIST until confirmed via CMD_CONFIRM_CLAN_REQUEST
+            pends_rej = self.dispatcher.dispatch(s2, {"msgid": "CMD_GET_CLAN_PENDING_LIST", "rqid": 13})
+            self.assertEqual(pends_rej["pending_info_list_num"], 1)
+            self.assertEqual(unpackb(pends_rej["pending_info_list"][0])["status"], "REJECT")
+            self.dispatcher.dispatch(
+                s2, {"msgid": "CMD_CONFIRM_CLAN_REQUEST", "rqid": 14, "request_list": pends_rej["pending_info_list"]}
+            )
+            self.assertEqual(
+                self.dispatcher.dispatch(s2, {"msgid": "CMD_GET_CLAN_PENDING_LIST", "rqid": 15})["pending_info_list_num"], 0
             )
 
             # 6. Follow list, lock, live is_follow reflection in clan info, and Co-op reject list

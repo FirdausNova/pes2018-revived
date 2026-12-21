@@ -254,19 +254,6 @@ class CoopStoreMixin(CoopSocialStoreMixin):
             )
         return True, "NOERR"
 
-    def remove_clan_invite(self, owner_pid: int, target_pid: int, kind: str | None = None) -> None:
-        with self._conn:
-            if kind:
-                self._conn.execute(
-                    "DELETE FROM clan_invites WHERE owner_pid = ? AND target_pid = ? AND kind = ?",
-                    (int(owner_pid), int(target_pid), str(kind)),
-                )
-            else:
-                self._conn.execute(
-                    "DELETE FROM clan_invites WHERE owner_pid = ? AND target_pid = ?",
-                    (int(owner_pid), int(target_pid)),
-                )
-
     def accept_clan_invite(self, owner_pid: int, member_pid: int, kind: str) -> tuple[bool, str]:
         clan = self.get_clan_by_owner(owner_pid)
         if not clan:
@@ -283,7 +270,14 @@ class CoopStoreMixin(CoopSocialStoreMixin):
                 "INSERT OR IGNORE INTO clan_members (clan_id, pid, joined_at) VALUES (?, ?, ?)",
                 (clan["clan_id"], int(member_pid), now),
             )
-            self._conn.execute("DELETE FROM clan_invites WHERE clan_id = ? AND target_pid = ?", (clan["clan_id"], int(member_pid)))
+            self._conn.execute(
+                "UPDATE clan_invites SET status = 'ACCEPT', is_new = 'YES', created_at = ? WHERE invite_id = ?",
+                (now, int(row["invite_id"])),
+            )
+            self._conn.execute(
+                "DELETE FROM clan_invites WHERE clan_id = ? AND target_pid = ? AND invite_id != ?",
+                (clan["clan_id"], int(member_pid), int(row["invite_id"])),
+            )
         return True, "NOERR"
 
     def expel_clan_member(self, owner_pid: int, target_pid: int) -> None:
@@ -308,12 +302,12 @@ class CoopStoreMixin(CoopSocialStoreMixin):
         return [dict(r) for r in rows]
 
     def get_clan_pending_for_pid(self, pid: int) -> list[dict[str, Any]]:
-        """Outgoing invites from pid's clan + outgoing entry requests sent by pid."""
+        """Outgoing invites from pid's clan + outgoing entry requests sent by pid (incl. unconfirmed ACCEPT/REJECT)."""
         rows = self._conn.execute(
             """
             SELECT i.*, c.clan_name FROM clan_invites i
               JOIN clans c ON c.clan_id = i.clan_id
-             WHERE i.status = 'PENDING'
+             WHERE i.status IN ('PENDING', 'ACCEPT', 'REJECT')
                AND ((i.kind = 'INVITE' AND i.owner_pid = ?) OR (i.kind = 'ENTRY' AND i.target_pid = ?))
              ORDER BY i.created_at DESC
             """,

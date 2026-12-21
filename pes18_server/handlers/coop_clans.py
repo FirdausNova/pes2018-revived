@@ -318,14 +318,14 @@ class CoopClansHandlersMixin(CoopSocialHandlersMixin):
         # Verified in PES2018.exe 0x1425B2CD8 (client sends request_list of packed request entries)
         pid = self._resolve_coop_pid(session, req)
         for target_pid in self._extract_request_target_pids(req):
-            self.db.remove_clan_invite(target_pid, pid, "INVITE")
-            self.db.remove_clan_invite(pid, target_pid, "ENTRY")
+            self.db.reject_clan_invite(target_pid, pid, "INVITE")
+            self.db.reject_clan_invite(pid, target_pid, "ENTRY")
         return {}
 
     def _cmd_confirm_clan_request(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         pid = self._resolve_coop_pid(session, req)
         if pid > 0:
-            self.db.mark_clan_requests_seen(pid)
+            self.db.confirm_clan_requests(pid, self._extract_request_target_pids(req))
         return {}
 
     def _cmd_expel_clan_member(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:

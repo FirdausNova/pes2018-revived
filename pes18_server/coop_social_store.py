@@ -155,3 +155,56 @@ class CoopSocialStoreMixin:
             (int(pid),),
         ).fetchall()
         return [int(r["target_pid"]) for r in rows]
+
+    def remove_clan_invite(self, owner_pid: int, target_pid: int, kind: str | None = None) -> None:
+        with self._conn:
+            if kind:
+                self._conn.execute(
+                    "DELETE FROM clan_invites WHERE owner_pid = ? AND target_pid = ? AND kind = ? AND status = 'PENDING'",
+                    (int(owner_pid), int(target_pid), str(kind)),
+                )
+            else:
+                self._conn.execute(
+                    "DELETE FROM clan_invites WHERE owner_pid = ? AND target_pid = ? AND status = 'PENDING'",
+                    (int(owner_pid), int(target_pid)),
+                )
+
+    def reject_clan_invite(self, owner_pid: int, target_pid: int, kind: str) -> None:
+        """Mark a pending invite/entry as REJECT so the sender receives the official result notification."""
+        now = int(time.time())
+        with self._conn:
+            self._conn.execute(
+                """
+                UPDATE clan_invites SET status = 'REJECT', is_new = 'YES', created_at = ?
+                 WHERE owner_pid = ? AND target_pid = ? AND kind = ? AND status = 'PENDING'
+                """,
+                (now, int(owner_pid), int(target_pid), str(kind)),
+            )
+
+    def confirm_clan_requests(self, pid: int, other_pids: list[int] | None = None) -> None:
+        """Clear acknowledged ACCEPT/REJECT notifications for `pid` (and mark remaining seen)."""
+        with self._conn:
+            if other_pids:
+                for opid in other_pids:
+                    self._conn.execute(
+                        """
+                        DELETE FROM clan_invites
+                         WHERE status IN ('ACCEPT', 'REJECT')
+                           AND ((kind = 'INVITE' AND owner_pid = ? AND target_pid = ?)
+                             OR (kind = 'ENTRY'  AND target_pid = ? AND owner_pid = ?))
+                        """,
+                        (int(pid), int(opid), int(pid), int(opid)),
+                    )
+            else:
+                self._conn.execute(
+                    """
+                    DELETE FROM clan_invites
+                     WHERE status IN ('ACCEPT', 'REJECT')
+                       AND ((kind = 'INVITE' AND owner_pid = ?) OR (kind = 'ENTRY' AND target_pid = ?))
+                    """,
+                    (int(pid), int(pid)),
+                )
+            self._conn.execute(
+                "UPDATE clan_invites SET is_new = 'NO' WHERE owner_pid = ? OR target_pid = ?",
+                (int(pid), int(pid)),
+            )
