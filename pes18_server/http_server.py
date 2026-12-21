@@ -21,7 +21,9 @@ from .database import Database
 from .dlc_store import DlcStore, MAX_LIVEUPDATE_BYTES
 from .http_admin import AdminHttpHandlersMixin
 from .http_admin_myclub import AdminMyClubHttpMixin
+from .http_api import ApiHttpHandlersMixin
 from .http_portal import PortalHttpHandlersMixin
+from .http_store import StoreHttpHandlersMixin
 from .myclub_store.compev_banners import get_compev_default_asset
 
 log = logging.getLogger("pes18.http")
@@ -31,7 +33,9 @@ MAX_HTTP_BODY = 256 * 1024
 HTTP_READ_TIMEOUT = 15.0
 
 
-class Pes18HttpServer(AdminHttpHandlersMixin, AdminMyClubHttpMixin, PortalHttpHandlersMixin):
+class Pes18HttpServer(
+    AdminHttpHandlersMixin, AdminMyClubHttpMixin, ApiHttpHandlersMixin, PortalHttpHandlersMixin, StoreHttpHandlersMixin
+):
     def __init__(
         self,
         cfg: ServerConfig,
@@ -52,6 +56,10 @@ class Pes18HttpServer(AdminHttpHandlersMixin, AdminMyClubHttpMixin, PortalHttpHa
             "CMD_GET_DIVISION_RANKING_BYID_CLIENT": self._handle_ranking,
             "CMD_GET_RANKING": self._handle_ranking,
             "CMD_GET_RANKING_BYID_CLIENT": self._handle_ranking,
+            "CMD_GET_MYCLUB_RANKING": self._handle_myclub_ranking,
+            "CMD_GET_MYCLUB_RANKING_BYID": self._handle_myclub_ranking,
+            "CMD_GET_MYCLUB_RANKING_BYID_CLIENT": self._handle_myclub_ranking,
+            **self._store_msgid_routes(),
         }
         self._exact_routes = {
             ("GET", "/"): self._handle_portal_page,
@@ -59,6 +67,7 @@ class Pes18HttpServer(AdminHttpHandlersMixin, AdminMyClubHttpMixin, PortalHttpHa
             ("GET", "/health"): self._handle_health,
             **self._admin_exact_routes(),
             **self._admin_myclub_routes(),
+            **self._api_exact_routes(),
         }
         self._suffix_routes = (
             ("/ntl/api/gateinfo.php", self._handle_gateinfo),
@@ -71,9 +80,12 @@ class Pes18HttpServer(AdminHttpHandlersMixin, AdminMyClubHttpMixin, PortalHttpHa
             ("/flow", self._handle_flow),
             ("/division_rank_byid", self._handle_ranking),
             ("/division_rank", self._handle_ranking),
+            ("/myclub_rank_byid", self._handle_myclub_ranking),
+            ("/myclub_rank", self._handle_myclub_ranking),
             ("/rank_byid", self._handle_ranking),
             ("/rank", self._handle_ranking),
             ("get_trial_url_list.php", self._handle_trial_url_list),
+            *self._store_suffix_routes(),
         )
 
     async def start(self) -> None:
@@ -174,11 +186,7 @@ class Pes18HttpServer(AdminHttpHandlersMixin, AdminMyClubHttpMixin, PortalHttpHa
         if method in ("GET", "HEAD") and path.startswith("/dlc/"):
             return self._handle_dlc_download(path[len("/dlc/") :], head_only=(method == "HEAD"))
 
-        if body:
-            try:
-                params.update(dict(urllib.parse.parse_qsl(body.decode("utf-8", errors="ignore"))))
-            except Exception:
-                pass
+        self._parse_request_body(body, params)
 
         log.info("HTTP %s %s params=%s body=%r", method, path, list(params.keys()), body[:300])
 

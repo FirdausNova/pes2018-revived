@@ -121,14 +121,21 @@ class CompetitionSchemaMixin:
 
     def _seed_default_competitions(self) -> None:
         row = self._conn.execute("SELECT COUNT(*) AS cnt FROM competitions").fetchone()
-        if row and int(row["cnt"]) > 0:
+        has_any = bool(row and int(row["cnt"]) > 0)
+        mc_row = self._conn.execute(
+            "SELECT COUNT(*) AS cnt FROM competitions WHERE compe_mode = 'MYCLUB'"
+        ).fetchone()
+        has_myclub = bool(mc_row and int(mc_row["cnt"]) > 0)
+        if has_any and has_myclub:
             return
         now = int(time.time())
         for tpl in COMPETITION_TEMPLATES:
+            if has_any and str(tpl["compe_mode"]) != "MYCLUB":
+                continue
             gt = list(tpl["gametime"])
             self._conn.execute(
                 """
-                INSERT INTO competitions (
+                INSERT OR IGNORE INTO competitions (
                     compe_id, compe_mode, compe_kind, compe_license, compe_name,
                     category, use_national, use_club,
                     gametime_pre, gametime_playoff, gametime_final,

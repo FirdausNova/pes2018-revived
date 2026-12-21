@@ -238,25 +238,26 @@ class MatchStoreMixin:
     ) -> list[MatchRecord]:
         """Return most recent matches involving `pid`."""
         kind = (game_res_type or "ALL").upper()
+        where_extra = ""
         if kind == "RANK":
-            rows = self._conn.execute(
-                """
-                SELECT * FROM matches
-                 WHERE (home_pid = ? OR away_pid = ?)
-                   AND match_category = 'RANK_MATCH'
-                 ORDER BY id DESC
-                 LIMIT ?
-                """,
-                (int(pid), int(pid), int(limit)),
-            ).fetchall()
-        else:
-            rows = self._conn.execute(
-                """
-                SELECT * FROM matches
-                 WHERE home_pid = ? OR away_pid = ?
-                 ORDER BY id DESC
-                 LIMIT ?
-                """,
-                (int(pid), int(pid), int(limit)),
-            ).fetchall()
+            where_extra = "AND match_category = 'RANK_MATCH'"
+        elif kind.startswith("MYCLUB"):
+            if "COM" in kind:
+                where_extra = "AND match_category = 'VSCOM'"
+            elif "COACH" in kind or "SIM" in kind:
+                where_extra = "AND match_category = 'MYCLUB_RANK_SIM'"
+            elif "RANK" in kind:
+                where_extra = "AND match_category = 'MYCLUB_RANK'"
+            else:
+                where_extra = "AND (match_category = 'VSCOM' OR match_category LIKE 'MYCLUB%')"
+        rows = self._conn.execute(
+            f"""
+            SELECT * FROM matches
+             WHERE (home_pid = ? OR away_pid = ?)
+               {where_extra}
+             ORDER BY id DESC
+             LIMIT ?
+            """,
+            (int(pid), int(pid), int(limit)),
+        ).fetchall()
         return [self._row_to_match(r) for r in rows]

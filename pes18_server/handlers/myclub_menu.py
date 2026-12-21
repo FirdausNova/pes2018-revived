@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 from ..msgpack_codec import packb
-from ..myclub_store.serializers import pack_myclub_item, raw_gameplan_byte_size
+from ..myclub_store.serializers import pack_myclub_item, pack_myclub_present, raw_gameplan_byte_size
+from .myclub_divisions import pack_myclub_division_state
 from .session import ClientSession
 
 
@@ -81,7 +82,6 @@ class MyClubMenuHandlersMixin:
             "CMD_GET_MYCLUB_CLOUDMATCH_BONUS": self._cmd_get_myclub_cloudmatch_bonus,
             "CMD_GET_MYCLUB_MAINMENU_INFO": self._cmd_get_myclub_mainmenu_info,
             "CMD_GET_MYCLUB_EVENT_FEED": self._cmd_get_myclub_event_feed,
-            "CMD_CHECK_MYCLUB_STORE": self._cmd_check_myclub_store,
         }
 
     def _cmd_get_myclub_squad_gameplan(
@@ -130,39 +130,66 @@ class MyClubMenuHandlersMixin:
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
         # Verified in PES2018.exe sub_141A7E1FB..0x141A7F089:
-        # division_info is a 2-element array [Divisions, Divisions SIM] of packb structs
+        # division_info is a 2-element array [Divisions (Online 1v1), Divisions (SIM)]
         p = self._resolve_session_player(session, req)
-        rating = p.rating if p else 400
-        entry = _pack_myclub_division_entry(rating)
-        return {"division_info": [entry, entry]}
+        pid = p.pid if p else int(req.get("pid") or 0)
+        if pid <= 0:
+            entry = _pack_myclub_division_entry(400)
+            return {"division_info": [entry, entry]}
+        online_st = self.db.get_or_create_myclub_division(pid, is_coach=False)
+        online_m = self.db.get_myclub_division_matches(pid, False, int(online_st["season_no"]))
+        sim_st = self.db.get_or_create_myclub_division(pid, is_coach=True)
+        sim_m = self.db.get_myclub_division_matches(pid, True, int(sim_st["season_no"]))
+        return {
+            "division_info": [
+                pack_myclub_division_state(online_st, online_m),
+                pack_myclub_division_state(sim_st, sim_m),
+            ]
+        }
 
     def _cmd_finish_myclub_season(
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_141A797F1
-        return {"player_extend_ticket_num": 0}
+        # Verified in PES2018.exe 0x14259F0A8 (req is_coach; resp player_extend_ticket_num)
+        p = self._resolve_session_player(session, req)
+        pid = p.pid if p else int(req.get("pid") or 0)
+        is_coach = str(req.get("is_coach") or "NO").strip().upper() in ("YES", "1", "TRUE")
+        if pid <= 0:
+            return {"player_extend_ticket_num": 0}
+        res = self.db.finish_myclub_division_season(pid, is_coach=is_coach)
+        return {"player_extend_ticket_num": int(res["player_extend_ticket_num"])}
 
     def _cmd_get_myclub_login_bonus(
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_14196F2AB..0x141970283
+        # Verified in PES2018.exe sub_14196F2AB..0x141970283 (0x14256B500..0x14256B970)
+        p = self._resolve_session_player(session, req)
+        pid = p.pid if p else int(req.get("pid") or 0)
+        if pid <= 0:
+            return {"login_bonus_list": [], "login_bonus_list_num": 0, "today_bonus_number": 0, "is_bonus": "NO"}
+        res = self.db.claim_myclub_daily_login_bonus(pid)
+        packed = [pack_myclub_present(it) for it in res["items"]]
         return {
-            "login_bonus_list": [],
-            "login_bonus_list_num": 0,
-            "today_bonus_number": 0,
-            "is_bonus": "NO",
+            "login_bonus_list": packed,
+            "login_bonus_list_num": len(packed),
+            "today_bonus_number": int(res["today_bonus_number"]),
+            "is_bonus": "YES" if res["is_bonus"] else "NO",
         }
 
     def _cmd_get_myclub_cloudmatch_bonus(
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_141989BA1..0x14198C30C
+        # Verified in PES2018.exe sub_141989BA1..0x14198C30C (0x1425708B0)
+        p = self._resolve_session_player(session, req)
+        pid = p.pid if p else int(req.get("pid") or 0)
+        res = self.db.claim_myclub_cloudmatch_bonus(pid) if pid > 0 else {"match_num": 0, "win_num": 0, "lose_num": 0, "draw_num": 0, "bonus_present": None}
+        pres = res.get("bonus_present")
         return {
-            "cloud_bonus": _pack_empty_present(),
-            "match_num": 0,
-            "win_num": 0,
-            "lose_num": 0,
-            "draw_num": 0,
+            "cloud_bonus": pack_myclub_present(pres) if pres else _pack_empty_present(),
+            "match_num": int(res["match_num"]),
+            "win_num": int(res["win_num"]),
+            "lose_num": int(res["lose_num"]),
+            "draw_num": int(res["draw_num"]),
             "match_list": [],
             "match_list_num": 0,
         }
@@ -170,53 +197,79 @@ class MyClubMenuHandlersMixin:
     def _cmd_get_myclub_mainmenu_info(
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_1419CC251..0x1419CD95E
+        # Verified in PES2018.exe sub_1419CC251..0x1419CD95E & OnResponse sub_140EB5020:
+        # Note Konami bug at sub_140EB5020: is_free_enable, is_pesleague_enable, and is_coop_enable
+        # all write to the SAME byte [v86+76] (Friendly Match lock), so all three must be "YES".
         p = self._resolve_session_player(session, req)
         pid = p.pid if p else int(req.get("pid") or 0)
         inbox = self.db.list_myclub_inbox(pid, unclaimed_only=True) if pid > 0 else []
-        ex_ch, ex_ch_nc = self.db.get_myclub_compev_menu_flags(pid) if pid > 0 else ("NO", "NO")
+        ex_vs, ex_vs_nc = self.db.get_myclub_compev_menu_flags(pid, "EVENT_COM_COMPE") if pid > 0 else ("NO", "NO")
+        ex_on, ex_on_nc = self.db.get_myclub_compev_menu_flags(pid, "EVENT_COMPE") if pid > 0 else ("NO", "NO")
+        myclub_compes = self.db.list_competitions("NOW_PLAY", compe_mode="MYCLUB")
+        has_compe = "YES" if myclub_compes else "NO"
+        vs_st = self.db.ensure_myclub_vscom_state(pid) if pid > 0 else {}
+        rank_on, tot_on, rank_sim, tot_sim = self.db.get_myclub_rank_summary(pid) if pid > 0 else (1, 1, 1, 1)
+        wdl_rows, com_rows = self.db.get_myclub_recent_wdl(pid, limit=5) if pid > 0 else ([], [])
+        ach_sum = (
+            self.db.get_myclub_achievement_summary(pid)
+            if pid > 0
+            else {"achievement_num": 0, "achievement_total_num": 0, "achievement_notice_kind": "NONE"}
+        )
+        packed_wdl = [packb({"team_id": int(w["team_id"]), "game_result": str(w["game_result"])}) for w in wdl_rows]
+        packed_com = [
+            packb({
+                "team_id": int(c["team_id"]),
+                "com_level": str(c["com_level"]),
+                "oppo_level": int(c["oppo_level"]),
+                "game_result": str(c["game_result"]),
+            })
+            for c in com_rows
+        ]
         return {
-            "com_countWin_num": 0,
-            "com_match_num": 0,
-            "cpu_level": "NORMAL",
-            "oppo_level": 0,
-            "com_result_list_num": 0,
-            "com_result_list": [],
-            "rank": 1,
-            "rank_total_num": 1,
-            "rank_coach": 1,
-            "rank_coach_total_num": 1,
+            "com_countWin_num": int(vs_st.get("cont_win_num") or 0),
+            "com_match_num": int(vs_st.get("match_num") or 0),
+            "cpu_level": str(vs_st.get("cpu_level") or "NORMAL"),
+            "oppo_level": 1 if int(vs_st.get("match_num") or 0) > 0 else 0,
+            "com_result_list_num": len(packed_com),
+            "com_result_list": packed_com,
+            "rank": rank_on,
+            "rank_total_num": tot_on,
+            "rank_coach": rank_sim,
+            "rank_coach_total_num": tot_sim,
             "present_num": len(inbox),
             "scount_num": self.db.count_myclub_owned_scouts(pid) if pid > 0 else 0,
             "resume_match": "NO",
-            "exist_compe": "NO",
-            "exist_compe_joinnable": "NO",
-            "exist_vscom_challenge": ex_ch,
-            "exist_vscom_challenge_not_cleared": ex_ch_nc,
-            "exist_online_challenge": "NO",
-            "exist_online_challenge_not_cleared": "NO",
+            "exist_compe": has_compe,
+            "exist_compe_joinnable": has_compe,
+            "exist_vscom_challenge": ex_vs,
+            "exist_vscom_challenge_not_cleared": ex_vs_nc,
+            "exist_online_challenge": ex_on,
+            "exist_online_challenge_not_cleared": ex_on_nc,
             "is_free_enable": "YES",
-            "is_coop_enable": "NO",
-            "is_pesleague_enable": "NO",
-            "game_result_wdl": [],
+            "is_coop_enable": "YES",
+            "is_pesleague_enable": "YES",
+            "game_result_wdl": packed_wdl,
             "is_auction_state_changed": "NO",
-            "achievement_info": packb(
-                {
-                    "achievement_num": 0,
-                    "achievement_total_num": 0,
-                    "achievement_notice_kind": "NONE",
-                }
-            ),
+            "achievement_info": packb(ach_sum),
         }
 
     def _cmd_get_myclub_event_feed(
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_141956C8E..0x141957C13
-        return {"news_info": [], "news_user": []}
-
-    def _cmd_check_myclub_store(
-        self, session: ClientSession, req: dict[str, Any]
-    ) -> dict[str, Any]:
-        # Verified in PES2018.exe 0x14255ABF8: resp is_enable ("YES"/"NO")
-        return {"is_enable": "NO"}
+        # Verified in PES2018.exe sub_141956C8E..0x141957C13 (0x142566300..0x142566768)
+        items = self.db.list_myclub_event_feed()
+        packed = [
+            packb(
+                {
+                    "kind": str(ev["kind"]),
+                    "announce_id": int(ev["announce_id"]),
+                    "begin_date": int(ev["begin_date"]),
+                    "end_date": int(ev["end_date"]),
+                    "match_num": int(ev["match_num"]),
+                    "text": str(ev["text"]),
+                    "category": str(ev["category"]),
+                }
+            )
+            for ev in items
+        ]
+        return {"news_info": packed, "news_user": []}

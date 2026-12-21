@@ -48,8 +48,8 @@ class MyClubVscomPhase4aTest(unittest.TestCase):
         return resp
 
     def test_vscom_match_info_opponent_result_ladder_and_bonus(self) -> None:
-        self.assertEqual(MYCLUB_SCHEMA_VERSION, 9)
-        self.assertEqual(self.db.get_myclub_schema_version(), 9)
+        self.assertEqual(MYCLUB_SCHEMA_VERSION, 15)
+        self.assertEqual(self.db.get_myclub_schema_version(), 15)
 
         # 1. Initial VS COM match info
         info0 = unpackb(self._call("CMD_GET_MYCLUB_COM_MATCH_INFO")["match_stats"])
@@ -99,7 +99,7 @@ class MyClubVscomPhase4aTest(unittest.TestCase):
         self.assertEqual(bonus1["is_first_win"], "YES")
         self.assertEqual(bonus1["old_cpu_level"], "NORMAL")
         self.assertEqual(bonus1["new_cpu_level"], "NORMAL")
-        self.assertGreater(bonus1["gain_gp"], 3000)
+        self.assertGreater(bonus1["gain_gp"], 2000)
         self.assertEqual(bonus1["gp"], gp_before + bonus1["gain_gp"])
         self.assertEqual(bonus1["gp_bonus_list_num"], 2)
         scout_ag = unpackb(bonus1["agent"])

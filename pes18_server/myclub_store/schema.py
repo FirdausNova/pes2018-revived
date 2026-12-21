@@ -69,6 +69,18 @@ class MyClubSchemaMixin:
                     self._migrate_myclub_v8(now)
                 if current < 9:
                     self._migrate_myclub_v9(now)
+                if current < 10:
+                    self._migrate_myclub_v10(now)
+                if current < 11:
+                    self._migrate_myclub_v11(now)
+                if current < 12:
+                    self._migrate_myclub_v12(now)
+                if current < 13:
+                    self._migrate_myclub_v13(now)
+                if current < 14:
+                    self._migrate_myclub_v14(now)
+                if current < 15:
+                    self._migrate_myclub_v15(now)
 
     def _migrate_myclub_v3(self, now: int) -> None:
         """v3: add coach adaptability_rate, multi-coach squad slots, items, staff & extras."""
@@ -189,5 +201,92 @@ class MyClubSchemaMixin:
         self._seed_compev_catalog_in_tx(now)
         self._conn.execute(
             "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (9, ?)",
+            (now,),
+        )
+
+    def _migrate_myclub_v10(self, now: int) -> None:
+        """v10: record Phase 4d myClub Divisions (1v1 & SIM) & match ratings tables."""
+        self._conn.execute(
+            "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (10, ?)",
+            (now,),
+        )
+
+    def _migrate_myclub_v11(self, now: int) -> None:
+        """v11: add Phase 4e achievements & auction wishlist priority column."""
+        w_cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(myclub_auction_wish)").fetchall()}
+        if "priority" not in w_cols:
+            self._conn.execute("ALTER TABLE myclub_auction_wish ADD COLUMN priority INTEGER NOT NULL DEFAULT 0")
+        self._conn.execute(
+            "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (11, ?)",
+            (now,),
+        )
+
+    def _migrate_myclub_v12(self, now: int) -> None:
+        """v12: seed Online Challenge Cups (5101..5102) & backfill pre-v12 COMPEV matches into `matches`."""
+        import json as _json
+
+        self._seed_compev_catalog_in_tx(now)
+        rows = self._conn.execute(
+            """
+            SELECT e.pid, e.match_history_json, e.updated_at, COALESCE(m.team_name, 'myClub') AS team_name,
+                   COALESCE(m.base_team_id, 108) AS base_team_id
+            FROM myclub_compev_entries e
+            LEFT JOIN myclub_profiles m ON m.pid = e.pid
+            """
+        ).fetchall()
+        for r in rows:
+            pid = int(r["pid"])
+            has_vscom = self._conn.execute(
+                "SELECT 1 FROM matches WHERE home_pid = ? AND match_category = 'VSCOM' LIMIT 1", (pid,)
+            ).fetchone()
+            if has_vscom is not None:
+                continue
+            try:
+                hist = _json.loads(r["match_history_json"] or "[]")
+            except _json.JSONDecodeError:
+                hist = []
+            for idx, h in enumerate(hist, start=1):
+                wl = str(h.get("win_lose") or "WIN").upper()
+                ws = "WINNER_HOME" if wl == "WIN" else ("WINNER_AWAY" if wl == "LOSE" else "WINNER_NONE")
+                self._insert_match_row((
+                    f"vscom_legacy_{pid}_{idx}", 0, int(r["updated_at"] or now), pid, 0,
+                    str(r["team_name"]), str(h.get("enemy_name") or "COM"),
+                    int(r["base_team_id"]), int(h.get("enemy_team_id") or 101),
+                    int(h.get("home_score") or 0), int(h.get("away_score") or 0), 0, 0,
+                    ws, "NORMAL_END", "VSCOM", 400, 400, 400, 400,
+                ))
+        self._conn.execute(
+            "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (12, ?)",
+            (now,),
+        )
+
+    def _migrate_myclub_v13(self, now: int) -> None:
+        """v13: record myclub_login_bonus table creation (via MYCLUB_SCHEMA_DDL)."""
+        self._conn.execute(
+            "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (13, ?)",
+            (now,),
+        )
+
+    def _migrate_myclub_v14(self, now: int) -> None:
+        """v14: rebalance Challenge Cup GP rewards to authentic PES 2018 scale & unstick looped tutorials."""
+        from .compev_catalog import DEFAULT_COMPEV_CUPS
+
+        for c in DEFAULT_COMPEV_CUPS:
+            self._conn.execute(
+                "UPDATE myclub_compev_catalog SET first_reward_gp = ?, repeat_reward_gp = ?, updated_at = ? WHERE compe_id = ?",
+                (int(c["first_reward_gp"]), int(c["repeat_reward_gp"]), now, int(c["compe_id"])),
+            )
+        self._conn.execute(
+            "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (14, ?)",
+            (now,),
+        )
+
+    def _migrate_myclub_v15(self, now: int) -> None:
+        """v15: add myclub_inbox.payload_json for Special Agent, Top Agent, Scout & Item inbox gifts."""
+        cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(myclub_inbox)").fetchall()}
+        if "payload_json" not in cols:
+            self._conn.execute("ALTER TABLE myclub_inbox ADD COLUMN payload_json TEXT NOT NULL DEFAULT '{}'")
+        self._conn.execute(
+            "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (15, ?)",
             (now,),
         )

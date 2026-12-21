@@ -15,7 +15,7 @@ from pes18_server.handlers import ClientSession
 class TestRoutes(ServerTestCase):
     async def test_dispatcher_routes_smoke(self) -> None:
         routes = self.dispatcher._routes
-        self.assertEqual(len(routes), 318)
+        self.assertEqual(len(routes), 335)
         for msgid, handler in routes.items():
             self.assertTrue(msgid.startswith("CMD_"), f"Unexpected route key: {msgid}")
             self.assertTrue(callable(handler), f"Handler for {msgid} is not callable")
@@ -100,6 +100,10 @@ class TestRoutes(ServerTestCase):
             "CMD_SET_GAMEPLAYER_PLAYTIME",
             "CMD_GET_STORE_PRODUCT_LIST",
             "CMD_GET_STORE_TRANSACTION_STATE",
+            "CMD_START_STORE_TRANSACTION",
+            "CMD_END_STORE_TRANSACTION",
+            "CMD_ROLLBACK_STORE_TRANSACTION",
+            "CMD_SEND_STORE_TRANSACTION_ERROR_INFO",
             "CMD_GET_GAMERELAY_QUALITYCHECKLIST",
             "CMD_GET_MYCLUB_COMMENTARY_INFO",
             "CMD_JOIN_COMPEV_MODE",
@@ -112,6 +116,19 @@ class TestRoutes(ServerTestCase):
             "CMD_REENTRY_COMPEV",
             "CMD_GET_COMPEV_MAINMENU_INFO",
             "CMD_SYNC_COMPEV_PROGRESS",
+            "CMD_GET_MYCLUB_HISTORYLIST",
+            "CMD_SEND_MYCLUB_MATCH_RATING",
+            "CMD_RECV_MYCLUB_ACHIEVEMENT_BONUS",
+            "CMD_SEND_MYCLUB_READ_ACHIEVEMENTLIST",
+            "CMD_SET_MYCLUB_ACHIEVEMENT",
+            "CMD_SET_MYCLUB_WISHLIST_AT_TOP",
+            "CMD_UPDATE_MYCLUB_COACH_CONTRACT",
+            "CMD_USE_MYCLUB_SPECIAL_TRAINING_COACH_ITEM",
+            "CMD_GET_MYCLUB_INCREASED_COINLIST",
+            "CMD_RESET_MYCLUB_TEAM",
+            "CMD_GET_MYCLUB_DEFAULT_COACHLIST",
+            "CMD_CREATE_MYCLUB_TEAM",
+            "CMD_SEND_MYCLUB_PROGRESS_STATUS",
             "CMD_DISCONNECT",
         ):
             self.assertIn(required, routes)
@@ -122,8 +139,8 @@ class TestRoutes(ServerTestCase):
             RESULT_OK,
         )
         prod = self.dispatcher.dispatch(s, {"msgid": "CMD_GET_STORE_PRODUCT_LIST", "rqid": 2})
-        self.assertEqual(prod["product_list_num"], 0)
-        self.assertEqual(prod["product_list"], [])
+        self.assertEqual(prod["product_list_num"], 6)
+        self.assertEqual(len(prod["product_list"]), 6)
         tx = self.dispatcher.dispatch(s, {"msgid": "CMD_GET_STORE_TRANSACTION_STATE", "rqid": 3})
         self.assertEqual(tx["used_present_product_id_list_num"], 0)
         self.assertEqual(tx["used_present_product_id_list"], [])

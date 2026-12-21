@@ -69,12 +69,12 @@ class MyClubPhase2Tests(unittest.TestCase):
                 )
                 self.assertEqual(r2["pes_point"], DEFAULT_MYCLUB_COINS - DEFAULT_PLAYER_CONTRACT_COINS)
 
-                # Renew 1 player with EXTEND_PLAYER Contract Renewal Ticket (3 -> 2)
+                # Renew 1 player with EXTEND_PLAYER Contract Renewal Ticket (1 -> 0)
                 r3 = disp.dispatch(
                     sess,
                     {"msgid": "CMD_EXTEND_MYCLUB_ITEM_GAMEPLAYER", "rqid": 3, "pid": pid, "gameplayer_id": p1_id},
                 )
-                self.assertEqual(r3["extend_ticket"], 2)
+                self.assertEqual(r3["extend_ticket"], 0)
                 ct = unpackb(r3["contract_term"])
                 self.assertEqual(ct["gameplayer_id"], p1_id)
                 self.assertEqual(ct["contract_term"], 3 * DEFAULT_PLAYER_CONTRACT_TERM)

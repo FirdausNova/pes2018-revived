@@ -19,15 +19,7 @@ from .recruit_pool import (
 )
 
 # Verified PES2018.exe enum @ 0x1402B7260
-CPU_LEVEL_ORDER: tuple[str, ...] = (
-    "VERYEASY",
-    "EASY",
-    "NORMAL",
-    "HARD",
-    "VERYHARD",
-    "HARDEST",
-    "LEGEND",
-)
+CPU_LEVEL_ORDER: tuple[str, ...] = ("VERYEASY", "EASY", "NORMAL", "HARD", "VERYHARD", "HARDEST", "LEGEND")
 
 # Rarity window & player level per CPU tier for realistic COM opponents
 _CPU_TIER_PROFILE: dict[str, tuple[int, int, int, int]] = {
@@ -165,13 +157,13 @@ def _compute_vscom_outcome(
     cont_win = (int(st["cont_win_num"]) + 1) if game_res == "WIN" else 0
     today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
     is_first_win = game_res == "WIN" and str(st["first_win_day"]) != today
-    base_gp = 1200 if game_res == "WIN" else (700 if game_res == "DRAW" else 450)
+    base_gp = 950 if game_res == "WIN" else (550 if game_res == "DRAW" else 350)
     rank_rate, team_rate = _CPU_TIER_PROFILE[old_level][3], 110
     gp_bonus_list = [
         {"bonus_kind": "TEAM_LEVEL", "bonus_rate": team_rate},
         {"bonus_kind": "GAME_RANK", "bonus_rate": rank_rate},
     ]
-    gain_gp = int(round(base_gp * (team_rate / 100.0) * (rank_rate / 100.0))) + (3000 if is_first_win else 0)
+    gain_gp = int(round(base_gp * (team_rate / 100.0) * (rank_rate / 100.0))) + (1500 if is_first_win else 0)
     rng = random.Random(int(time.time() * 1000) ^ (pid << 4) ^ match_num)
     scout_skill = rng.choice(_SCOUT_REWARD_SKILLS)
     scout_grade = 4 if (game_res == "WIN" and old_level in ("VERYHARD", "HARDEST", "LEGEND")) else (
@@ -318,6 +310,7 @@ class MyClubVscomMixin:
             exp_entries = self._apply_postmatch_progression_in_tx(pid, req, bonus["game_res"], rank_rate)
             u_g = nxt["goal"] - int(st["goal"])
             o_g = nxt["lost_goal"] - int(st["lost_goal"])
+            self._record_vscom_match_in_tx(pid, prof, req, bonus["game_res"], u_g, o_g, nxt["match_num"], now)
             self._advance_active_compev_in_tx(pid, bonus["game_res"], u_g, o_g, now)
             self._conn.execute(
                 "UPDATE myclub_vscom_state SET cpu_level=?, match_num=?, win_num=?, draw_num=?, lose_num=?, "
@@ -349,17 +342,8 @@ class MyClubVscomMixin:
         with self._conn:
             self._conn.execute("UPDATE myclub_vscom_state SET bonus_claimed = 1 WHERE pid = ?", (pid,))
         scout = bonus.get("scout") or {
-            "agent_id": 6001,
-            "agent_type": "SCOUT",
-            "skill": "LEAGUE_ENG",
-            "grade": 2,
-            "team_id": 0,
-            "nation_id": 0,
-            "count": 1,
-            "target_level": 1,
-            "name": "",
-            "sell_gp": 200,
-            "bgm_id": 0,
+            "agent_id": 6001, "agent_type": "SCOUT", "skill": "LEAGUE_ENG", "grade": 2,
+            "team_id": 0, "nation_id": 0, "count": 1, "target_level": 1, "name": "", "sell_gp": 200, "bgm_id": 0,
         }
         pool = filter_players_for_scouts([scout])
         rt, cnts = compute_rate_info(pool)
@@ -389,3 +373,20 @@ class MyClubVscomMixin:
         # Deterministic slice per compe_id (top 50 featured players, need 1 for squad bonus)
         ids = [p.gameplayer_id for p in pool[:50]]
         return ids, (1 if int(compe_id or 0) > 0 else 0)
+
+    def _record_vscom_match_in_tx(
+        self, pid: int, prof: dict[str, Any], req: dict[str, Any],
+        game_res: str, u_g: int, o_g: int, match_num: int, now: int,
+    ) -> None:
+        u_tid = int(prof.get("base_team_id") or 108)
+        t_h, t_a = _parse_team_ids(req.get("team"))
+        opp_tid = (t_h if t_a == u_tid and t_h > 0 else (t_a if t_a > 0 else 0))
+        if opp_tid <= 0:
+            cup_opp = self.get_active_compev_opponent(pid)
+            opp_tid = int(cup_opp["team_id"]) if cup_opp else 101
+        opp_name = get_team_name(opp_tid)
+        ws = "WINNER_HOME" if game_res == "WIN" else ("WINNER_AWAY" if game_res == "LOSE" else "WINNER_NONE")
+        self._insert_match_row((
+            f"vscom_{pid}_{match_num}", 0, now, pid, 0, str(prof.get("team_name") or f"Player{pid}"), opp_name,
+            u_tid, opp_tid, int(u_g), int(o_g), 0, 0, ws, "NORMAL_END", "VSCOM", 400, 400, 400, 400,
+        ))

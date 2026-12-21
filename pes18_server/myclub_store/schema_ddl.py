@@ -81,7 +81,8 @@ CREATE TABLE IF NOT EXISTS myclub_inbox (
     item_type TEXT NOT NULL DEFAULT 'GP',
     amount INTEGER NOT NULL DEFAULT 0,
     claimed INTEGER NOT NULL DEFAULT 0,
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    payload_json TEXT NOT NULL DEFAULT '{}'
 );
 
 CREATE TABLE IF NOT EXISTS myclub_items (
@@ -199,6 +200,7 @@ CREATE TABLE IF NOT EXISTS myclub_auction_wish (
     grade INTEGER NOT NULL,
     team_id INTEGER NOT NULL DEFAULT 0,
     nation_id INTEGER NOT NULL DEFAULT 0,
+    priority INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
 );
 
@@ -284,5 +286,93 @@ CREATE TABLE IF NOT EXISTS myclub_compev_entries (
     match_history_json TEXT NOT NULL DEFAULT '[]',
     updated_at INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (pid, compe_id)
+);
+
+CREATE TABLE IF NOT EXISTS myclub_division_seasons (
+    pid INTEGER NOT NULL,
+    is_coach INTEGER NOT NULL DEFAULT 0,
+    season_no INTEGER NOT NULL DEFAULT 1,
+    division INTEGER NOT NULL DEFAULT 12,
+    season_points INTEGER NOT NULL DEFAULT 0,
+    matches_played INTEGER NOT NULL DEFAULT 0,
+    win_num INTEGER NOT NULL DEFAULT 0,
+    draw_num INTEGER NOT NULL DEFAULT 0,
+    lose_num INTEGER NOT NULL DEFAULT 0,
+    cont_win INTEGER NOT NULL DEFAULT 0,
+    cont_win_max INTEGER NOT NULL DEFAULT 0,
+    rating INTEGER NOT NULL DEFAULT 400,
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (pid, is_coach)
+);
+
+CREATE TABLE IF NOT EXISTS myclub_division_matches (
+    match_row_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pid INTEGER NOT NULL,
+    is_coach INTEGER NOT NULL DEFAULT 0,
+    season_no INTEGER NOT NULL,
+    enemy_name TEXT NOT NULL DEFAULT '',
+    enemy_team_id INTEGER NOT NULL DEFAULT 0,
+    enemy_side TEXT NOT NULL DEFAULT 'AWAY',
+    home_score INTEGER NOT NULL DEFAULT 0,
+    away_score INTEGER NOT NULL DEFAULT 0,
+    win_lose TEXT NOT NULL DEFAULT 'DRAW',
+    division_point INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS myclub_match_ratings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pid INTEGER NOT NULL,
+    gameplayer_id INTEGER NOT NULL,
+    rating INTEGER NOT NULL DEFAULT 60,
+    created_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS myclub_achievements (
+    pid INTEGER NOT NULL,
+    category TEXT NOT NULL,
+    value INTEGER NOT NULL DEFAULT 0,
+    received_level INTEGER NOT NULL DEFAULT 0,
+    is_new INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (pid, category)
+);
+
+CREATE TABLE IF NOT EXISTS myclub_login_bonus (
+    pid INTEGER PRIMARY KEY,
+    last_claim_day TEXT NOT NULL DEFAULT '',
+    day_index INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS myclub_custom_news (
+    announce_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL DEFAULT 'EVENT',
+    category TEXT NOT NULL DEFAULT 'CAMPAIGN',
+    title TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    begin_date INTEGER NOT NULL DEFAULT 0,
+    end_date INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS myclub_news_reads (
+    pid INTEGER NOT NULL,
+    announce_id INTEGER NOT NULL,
+    read_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (pid, announce_id)
+);
+
+CREATE TABLE IF NOT EXISTS myclub_cloud_matches (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pid INTEGER NOT NULL,
+    opponent_name TEXT NOT NULL DEFAULT 'COM',
+    opponent_team_id INTEGER NOT NULL DEFAULT 101,
+    home_score INTEGER NOT NULL DEFAULT 0,
+    away_score INTEGER NOT NULL DEFAULT 0,
+    outcome TEXT NOT NULL DEFAULT 'DRAW',
+    claimed INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL DEFAULT 0
 );
 """

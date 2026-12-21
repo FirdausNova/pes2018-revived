@@ -22,10 +22,15 @@ _ACTIVE_TEAMS: dict[int, str] = {}
 _ACTIVE_NATIONS: dict[int, str] = {}
 _ACTIVE_SOURCE: str = "Built-in DP4 Curated Pool (87 players)"
 _ACTIVE_COACH_COUNT: int = len(MARKET_COACHES)
+_ACTIVE_COACH_IDS: frozenset[int] = frozenset()
 
 
 def get_active_recruit_players() -> tuple[RecruitPlayer, ...]:
     return _ACTIVE_PLAYERS
+
+
+def get_active_coach_ids() -> frozenset[int]:
+    return _ACTIVE_COACH_IDS
 
 
 def get_player_default_ovr(gameplayer_id: int) -> int:
@@ -65,6 +70,7 @@ def get_player_summary(gameplayer_id: int) -> dict[str, Any]:
         "team_id": p.team_id,
         "team_name": get_team_name(p.team_id) if p.team_id > 0 else "",
         "nation_name": get_nation_name(p.nation_id),
+        "is_legend": p.is_legend,
     }
 
 
@@ -132,11 +138,16 @@ def search_catalog_players(
 
 def get_catalog_status() -> dict[str, Any]:
     counts = [0, 0, 0, 0, 0]
+    legend_cnt = 0
     for p in _ACTIVE_PLAYERS:
         counts[max(0, min(4, p.rarity))] += 1
+        if p.is_legend:
+            legend_cnt += 1
     return {
         "source": _ACTIVE_SOURCE,
         "player_count": len(_ACTIVE_PLAYERS),
+        "regular_count": len(_ACTIVE_PLAYERS) - legend_cnt,
+        "legend_count": legend_cnt,
         "coach_count": _ACTIVE_COACH_COUNT,
         "club_count": len(_ACTIVE_TEAMS),
         "nation_count": len(_ACTIVE_NATIONS),
@@ -147,7 +158,7 @@ def get_catalog_status() -> dict[str, Any]:
 def activate_local_cpk_catalog(pes_game_dir: str | None = None) -> dict[str, Any]:
     """Scan local SmokePatch/DP4 CPK if available and activate full player/club/nation pool."""
     global _ACTIVE_PLAYERS, _ACTIVE_BY_ID, _ACTIVE_OVR_BY_ID, _ACTIVE_COST_BY_ID
-    global _ACTIVE_TEAMS, _ACTIVE_NATIONS, _ACTIVE_SOURCE, _ACTIVE_COACH_COUNT
+    global _ACTIVE_TEAMS, _ACTIVE_NATIONS, _ACTIVE_SOURCE, _ACTIVE_COACH_COUNT, _ACTIVE_COACH_IDS
     from .cpk_scanner import resolve_local_cpk_path, scan_local_cpk_players
 
     cpk_path = resolve_local_cpk_path(pes_game_dir)
@@ -168,6 +179,7 @@ def activate_local_cpk_catalog(pes_game_dir: str | None = None) -> dict[str, Any
             nation_id=int(r["nation_id"]),
             ovr=int(r["ovr"]),
             name=str(r.get("name") or ""),
+            is_legend=bool(r.get("is_legend")),
         )
         for r in rows
     )
@@ -177,8 +189,9 @@ def activate_local_cpk_catalog(pes_game_dir: str | None = None) -> dict[str, Any
     _ACTIVE_COST_BY_ID = {p.gameplayer_id: RARITY_PLAYER_COST[max(0, min(4, p.rarity))] for p in loaded}
     _ACTIVE_TEAMS = dict(teams_by_id)
     _ACTIVE_NATIONS = dict(nations_by_id)
-    label = "SmokePatch X20" if "smkdb" in cpk_path.name.lower() else "PES 2018 DP4"
+    label = "Official PES 2018 CPK" if cpk_path.name.lower().startswith(("dt80_", "dt10_")) else "Custom Patch CPK"
     _ACTIVE_SOURCE = f"{label} ({cpk_path.name})"
+    _ACTIVE_COACH_IDS = frozenset(int(c) for c in coach_ids)
     _ACTIVE_COACH_COUNT = len(coach_ids) or len(MARKET_COACHES)
     return get_catalog_status()
 
@@ -186,7 +199,7 @@ def activate_local_cpk_catalog(pes_game_dir: str | None = None) -> dict[str, Any
 def reset_recruit_catalog_to_builtin() -> None:
     """Restore deterministic built-in 87-player fallback pool (used in tests)."""
     global _ACTIVE_PLAYERS, _ACTIVE_BY_ID, _ACTIVE_OVR_BY_ID, _ACTIVE_COST_BY_ID
-    global _ACTIVE_TEAMS, _ACTIVE_NATIONS, _ACTIVE_SOURCE, _ACTIVE_COACH_COUNT
+    global _ACTIVE_TEAMS, _ACTIVE_NATIONS, _ACTIVE_SOURCE, _ACTIVE_COACH_COUNT, _ACTIVE_COACH_IDS
     _ACTIVE_PLAYERS = RECRUIT_PLAYERS
     _ACTIVE_BY_ID = {p.gameplayer_id: p for p in RECRUIT_PLAYERS}
     _ACTIVE_OVR_BY_ID = dict(PLAYER_DEFAULT_OVR_BY_ID)
@@ -195,3 +208,4 @@ def reset_recruit_catalog_to_builtin() -> None:
     _ACTIVE_NATIONS = {}
     _ACTIVE_SOURCE = "Built-in DP4 Curated Pool (87 players)"
     _ACTIVE_COACH_COUNT = len(MARKET_COACHES)
+    _ACTIVE_COACH_IDS = frozenset()

@@ -48,11 +48,11 @@ class MyClubPhase3Test(unittest.TestCase):
         self.assertEqual(resp["result"], RESULT_OK)
         return resp
 
-    def test_schema_v9_and_starter_agents_seeded(self) -> None:
+    def test_schema_v11_and_starter_agents_seeded(self) -> None:
         self.assertEqual(self.db.get_myclub_schema_version(), MYCLUB_SCHEMA_VERSION)
-        self.assertEqual(MYCLUB_SCHEMA_VERSION, 9)
+        self.assertEqual(MYCLUB_SCHEMA_VERSION, 15)
         resp = self._call("CMD_GET_MYCLUB_AGENTLIST")
-        self.assertGreaterEqual(resp["agent_list_num"], 6)
+        self.assertGreaterEqual(resp["agent_list_num"], 4)
         items = [unpackb(b) for b in resp["agent_list"]]
         types = {it["type"] for it in items}
         self.assertIn("SCOUT", types)
@@ -99,16 +99,16 @@ class MyClubPhase3Test(unittest.TestCase):
         self.assertIn(gp_obj["gameplayer_id"], plist)
 
     def test_scout_simulator_combo_sign_and_sell(self) -> None:
-        # Simulator with 2 starter Scouts: 5★ LEAGUE_SPA + 5★ POSITION_CF
-        s1 = packb({"agent_id": 5001, "type": "SCOUT", "skill": "LEAGUE_SPA", "grade": 5, "team_id": 0, "nation_id": 0})
-        s2 = packb({"agent_id": 5002, "type": "SCOUT", "skill": "POSITION_CF", "grade": 5, "team_id": 0, "nation_id": 0})
+        # Simulator with 2 starter Scouts: 3★ LEAGUE_ENG + 3★ POSITION_CF
+        s1 = packb({"agent_id": 5001, "type": "SCOUT", "skill": "LEAGUE_ENG", "grade": 3, "team_id": 0, "nation_id": 0})
+        s2 = packb({"agent_id": 5003, "type": "SCOUT", "skill": "POSITION_CF", "grade": 3, "team_id": 0, "nation_id": 0})
         sim = self._call("CMD_GET_MYCLUB_PROCURABLE_GAMEPLAYERLIST_SCOUT", {"agent_list": [s1, s2], "agent_list_num": 2})
         self.assertGreater(sim["gameplayer_list_num"], 0)
         procurable_ids = {unpackb(b)["gameplayer_id"] for b in sim["gameplayer_list"]}
-        self.assertIn(34881, procurable_ids)  # Verified DP4 LaLiga CF
+        self.assertIn(110638, procurable_ids)  # Verified DP4 Silver English League CF
 
-        # Reverse lookup: which owned scouts match player 34881?
-        rev = self._call("CMD_GET_MYCLUB_PROCURABLE_SCOUTLIST_GAMEPLAYER", {"gameplayer": 34881})
+        # Reverse lookup: which owned scouts match player 110638?
+        rev = self._call("CMD_GET_MYCLUB_PROCURABLE_SCOUTLIST_GAMEPLAYER", {"gameplayer": 110638})
         self.assertGreaterEqual(rev["agent_list_num"], 2)
 
         # Combine & sign player at level 1
@@ -117,8 +117,8 @@ class MyClubPhase3Test(unittest.TestCase):
         self.assertIn(gp_obj["gameplayer_id"], procurable_ids)
         self.assertEqual(unpackb(gp_obj["level_info"])["level"], 1)
 
-        # Sell remaining 4★ LEAGUE_ENG starter scout (agent_id=5003)
-        s3 = packb({"agent_id": 5003, "type": "SCOUT", "skill": "LEAGUE_ENG", "grade": 4, "team_id": 0, "nation_id": 0})
+        # Sell remaining 3★ NATION_EURO starter scout (agent_id=5002)
+        s3 = packb({"agent_id": 5002, "type": "SCOUT", "skill": "NATION_EURO", "grade": 3, "team_id": 0, "nation_id": 0})
         sell = self._call("CMD_SELL_MYCLUB_SCOUT", {"agent_list": [s3]})
         self.assertGreater(sell["gain_gp"], 0)
 
@@ -211,6 +211,38 @@ class MyClubPhase3Test(unittest.TestCase):
         self.db.close()
         self.db = Database(self.db_path)
         self.assertEqual(self.db.count_myclub_owned_scouts(p2.pid), scouts_before + 1)
+
+    def test_legends_excluded_from_scouts_and_regular_agents(self) -> None:
+        import pes18_server.myclub_store.recruit_catalog as rc
+        from pes18_server.myclub_store.recruit_pool import (
+            RECRUIT_PLAYERS,
+            RecruitPlayer,
+            filter_players_for_agent,
+            filter_players_for_scouts,
+        )
+
+        orig = rc._ACTIVE_PLAYERS
+        try:
+            legend_maradona = RecruitPlayer(2453, 4, "FW", "POSITION_ST", "LEAGUE_LEGENDS", "NATION_AME", 5194, 144, 97, "D. MARADONA", True)
+            legend_beckham = RecruitPlayer(815, 4, "MF", "POSITION_RMF", "LEAGUE_LEGENDS", "NATION_EURO", 2703, 204, 88, "D. BECKHAM", True)
+            rc._ACTIVE_PLAYERS = RECRUIT_PLAYERS + (legend_maradona, legend_beckham)
+
+            # 1. Scouts (even 5★ NATION_AME / NATION_EURO / POSITION_ST / NO_LEAGUE) must NEVER include Legends
+            for sk in ("NATION_AME", "NATION_EURO", "POSITION_ST", "NO_LEAGUE"):
+                ids = {p.gameplayer_id for p in filter_players_for_scouts([{"skill": sk, "grade": 5, "team_id": 0, "nation_id": 0}])}
+                self.assertNotIn(2453, ids)
+                self.assertNotIn(815, ids)
+
+            # 2. Top Agents & Regular Special Agents exclude Legends by default
+            reg_ids = {p.gameplayer_id for p in filter_players_for_agent({"min_rarity": 2, "max_rarity": 4})}
+            self.assertNotIn(2453, reg_ids)
+            self.assertNotIn(815, reg_ids)
+
+            # 3. Dedicated Legends Special Agent (LEAGUE_LEGENDS) or explicit player_ids includes ONLY Legends
+            leg_ids = {p.gameplayer_id for p in filter_players_for_agent({"league_filter": ("LEAGUE_LEGENDS",), "min_rarity": 0, "max_rarity": 4})}
+            self.assertEqual(leg_ids, {2453, 815})
+        finally:
+            rc._ACTIVE_PLAYERS = orig
 
 
 if __name__ == "__main__":

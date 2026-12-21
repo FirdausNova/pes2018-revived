@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import json
 from typing import Any
 
 from ..msgpack_codec import packb
@@ -18,6 +19,7 @@ from .constants import (
     DEFAULT_PLAYER_SELL_GP,
 )
 from .recruit_catalog import get_player_cost, get_player_default_ovr
+from .starter_managers import STARTER_MANAGERS_BY_ID
 
 
 def _default_player_concept(affinity: int = 80) -> bytes:
@@ -101,16 +103,21 @@ def pack_myclub_player(row: dict[str, Any]) -> bytes:
 
 def pack_myclub_coach(row: dict[str, Any]) -> bytes:
     """Serialize one myclub_coaches row matching CMD_GET_MYCLUB_COACHLIST (0x14199C03B)."""
-    concept = _default_coach_concept()
+    cid = int(row["coach_id"])
+    starter = STARTER_MANAGERS_BY_ID.get(cid)
+    off_c = starter["off_concept"] if starter else _default_coach_concept()
+    def_c = starter["def_concept"] if starter else off_c
+    form_data = str(starter["formation_data"]) if starter else ""
+    overall = int(starter["overall"]) if starter else 75
     return packb(
         {
             "coach_unique_id": int(row["coach_unique_id"]),
-            "coach_id": int(row["coach_id"]),
+            "coach_id": cid,
             "contract_term": int(row["contract_term"]),
-            "offensive_main_concept": concept,
-            "defensive_main_concept": concept,
-            "formation_data": "",
-            "overall": 75,
+            "offensive_main_concept": off_c,
+            "defensive_main_concept": def_c,
+            "formation_data": form_data,
+            "overall": overall,
             "management": int(row["management"]),
             "adaptability": int(row["adaptability"]),
             "adaptability_rate": int(row.get("adaptability_rate") or DEFAULT_COACH_ADAPTABILITY_RATE),
@@ -190,31 +197,45 @@ def pack_myclub_present(row: dict[str, Any]) -> bytes:
     item_type = str(row.get("item_type") or "GP").upper()
     amount = int(row.get("amount") or 0)
     title = str(row.get("title") or "Gift")
+    raw_meta = row.get("payload_json") or "{}"
+    try:
+        meta = json.loads(raw_meta) if isinstance(raw_meta, str) else (dict(raw_meta) if isinstance(raw_meta, dict) else {})
+    except Exception:
+        meta = {}
+    is_agent = item_type in ("SPECIAL_AGENT", "TOP_AGENT", "SCOUT")
+    is_item = item_type == "ITEM"
+    content_name = str(meta.get("name") or "")
+    if not content_name:
+        if is_agent:
+            content_name = title
+        elif is_item:
+            content_name = str(meta.get("item_sub_type") or title)
+        else:
+            content_name = f"{amount:,} {item_type}" if amount > 0 else title
+    item_sub = {
+        "item_type": str(meta.get("item_sub_type") or "") if is_item else "",
+        "item_variation": str(meta.get("item_variation") or "NONE") if is_item else "",
+        "item_effect_arg": int(meta.get("item_effect_arg") or 0) if is_item else 0,
+        "count": amount if is_item else 0,
+        "pes_point_price": int(meta.get("pes_point_price") or 0) if is_item else 0,
+    }
     return packb(
         {
             "present_id": int(row["present_id"]),
-            "name": f"{amount:,} {item_type}" if amount > 0 else title,
+            "name": content_name,
             "title": title,
-            "body": f"Reward: {amount:,} {item_type}",
-            "entity_id": 0,
-            "grade": 0,
-            "skill": "",
-            "player_level": 0,
-            "contract_term": 0,
+            "body": str(meta.get("body") or f"Reward: {content_name}"),
+            "entity_id": int(meta.get("entity_id") or 0),
+            "grade": int(meta.get("grade") or (5 if item_type in ("SPECIAL_AGENT", "TOP_AGENT") else 0)),
+            "skill": str(meta.get("skill") or ("SPECIAL" if item_type == "SPECIAL_AGENT" else "")),
+            "player_level": int(meta.get("target_level") or (30 if item_type in ("SPECIAL_AGENT", "TOP_AGENT") else 0)),
+            "contract_term": int(meta.get("contract_term") or 0),
             "present_type": item_type,
-            "item": packb(
-                {
-                    "item_type": "",
-                    "item_variation": "",
-                    "item_effect_arg": 0,
-                    "count": 0,
-                    "pes_point_price": 0,
-                }
-            ),
+            "item": packb(item_sub),
             "date": int(row.get("created_at") or 0),
             "count": amount,
-            "team_id": 0,
-            "nation_id": 0,
+            "team_id": int(meta.get("team_id") or 0),
+            "nation_id": int(meta.get("nation_id") or 0),
         }
     )
 

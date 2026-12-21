@@ -12,6 +12,7 @@ from ..myclub_store.serializers import (
     pack_myclub_player,
     pack_myclub_squad,
 )
+from ..myclub_store.starter_managers import DEFAULT_STARTER_MANAGERS, pack_special_coach_data
 from .session import ClientSession
 
 log = logging.getLogger("pes18.handlers")
@@ -73,8 +74,8 @@ class MyClubHandlersMixin:
     def _cmd_get_myclub_special_coach_data_list(
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_1419A079B: special_coach_list (array of packb)
-        return {"special_coach_list": []}
+        # Verified in PES2018.exe sub_1419A079B / OnResponse sub_140EA4060 (0x1425750F8)
+        return {"special_coach_list": [pack_special_coach_data(m) for m in DEFAULT_STARTER_MANAGERS]}
 
     def _cmd_get_myclub_user_info(
         self, session: ClientSession, req: dict[str, Any]

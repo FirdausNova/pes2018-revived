@@ -46,7 +46,7 @@ class MyClubAuctionListsMixin:
         pid = int(pid)
         self._settle_and_refill_auctions()
         rows = self._conn.execute(
-            "SELECT * FROM myclub_auction_wish WHERE pid = ? ORDER BY wishlist_id ASC",
+            "SELECT * FROM myclub_auction_wish WHERE pid = ? ORDER BY priority DESC, wishlist_id ASC",
             (pid,),
         ).fetchall()
         open_set = {
@@ -82,6 +82,18 @@ class MyClubAuctionListsMixin:
             self._conn.execute(
                 "DELETE FROM myclub_auction_wish WHERE pid = ? AND wishlist_id = ?",
                 (int(pid), int(wishlist_id)),
+            )
+
+    def set_myclub_auction_wish_top(self, pid: int, wishlist_id: int) -> None:
+        pid, wid = int(pid), int(wishlist_id)
+        with self._conn:
+            row = self._conn.execute(
+                "SELECT COALESCE(MAX(priority), 0) FROM myclub_auction_wish WHERE pid = ?", (pid,)
+            ).fetchone()
+            top_p = int(row[0] if row else 0) + 1
+            self._conn.execute(
+                "UPDATE myclub_auction_wish SET priority = ? WHERE pid = ? AND wishlist_id = ?",
+                (top_p, pid, wid),
             )
 
     def list_myclub_auction_reports(self, pid: int) -> list[dict[str, Any]]:

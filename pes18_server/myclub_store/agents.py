@@ -12,7 +12,7 @@ from .constants import (
     DEFAULT_LEVEL_NEED_EXP,
     DEFAULT_PLAYER_CONTRACT_TERM,
 )
-from .recruit_catalog import get_active_recruit_players
+from .recruit_catalog import get_active_coach_ids, get_active_recruit_players
 from .recruit_pool import (
     LOAN_PLAYER_BY_ID,
     LOAN_PLAYERS,
@@ -47,6 +47,15 @@ class MyClubAgentsMixin:
             out.append((ag, rt, cnts, used.get(int(ag["agent_id"]), 0)))
         return out
 
+    def _pool_for_agent_id(self, agent_id: int) -> list[Any]:
+        aid = int(agent_id)
+        ag_def = self.get_effective_market_agent_by_id(aid)
+        if ag_def is not None:
+            return filter_players_for_agent(ag_def)
+        if aid == 9001:
+            return filter_players_for_agent({"min_rarity": 2, "max_rarity": 4})
+        return [p for p in get_active_recruit_players() if not p.is_legend]
+
     def list_myclub_owned_agents(self, pid: int) -> list[tuple[dict[str, Any], list[int], list[int]]]:
         """Return (owned_row, rate_table[5], rate_player_num[5]) for owned Scouts & Special Agents."""
         pid = int(pid)
@@ -58,11 +67,7 @@ class MyClubAgentsMixin:
         out: list[tuple[dict[str, Any], list[int], list[int]]] = []
         for r in rows:
             row = dict(r)
-            if row["agent_type"] == "SCOUT":
-                pool = filter_players_for_scouts([row])
-            else:
-                ag_def = self.get_effective_market_agent_by_id(int(row["agent_id"]))
-                pool = filter_players_for_agent(ag_def) if ag_def else list(get_active_recruit_players())
+            pool = filter_players_for_scouts([row]) if row["agent_type"] == "SCOUT" else self._pool_for_agent_id(int(row["agent_id"]))
             rt, cnts = compute_rate_info(pool)
             out.append((row, rt, cnts))
         return out
@@ -155,6 +160,23 @@ class MyClubAgentsMixin:
             ).fetchone()
         return dict(row) if row else None
 
+    def _advance_agent_tutorial_in_tx(self, pid: int, is_scout: bool, now: int) -> None:
+        self._conn.execute(
+            "INSERT INTO myclub_economy_ledger (pid, delta_gp, delta_coins, reason, created_at) VALUES (?, 0, 0, ?, ?)",
+            (pid, "use_agent:scout" if is_scout else "use_agent:special", now),
+        )
+        row = self._conn.execute("SELECT progress_status FROM myclub_profiles WHERE pid = ?", (pid,)).fetchone()
+        cur_prog = str(row["progress_status"] or "") if row is not None else ""
+        nxt_prog = cur_prog
+        if cur_prog == "PROGRESS_CONTRACT_SPECIAL_AGENT" and not is_scout:
+            nxt_prog = "PROGRESS_SCOUT_SETTING"
+        elif cur_prog == "PROGRESS_SCOUT_SETTING" and is_scout:
+            nxt_prog = "PROGRESS_ACHIEVEMENT_LIST"
+        self._conn.execute(
+            "UPDATE myclub_profiles SET total_get_player_num = total_get_player_num + 1, progress_status = ?, updated_at = ? WHERE pid = ?",
+            (nxt_prog, now, pid),
+        )
+
     def use_myclub_agents(self, pid: int, agent_specs: list[dict[str, Any]]) -> tuple[bool, dict[str, Any]]:
         """Step 2 of ball-spin / Scout combo signing: consume owned agents & sign rolled DP4 player."""
         pid = int(pid)
@@ -173,8 +195,7 @@ class MyClubAgentsMixin:
                 candidates = filter_players_for_scouts(matched)
                 target_level = 1
             else:
-                ag_def = self.get_effective_market_agent_by_id(int(matched[0]["agent_id"]))
-                candidates = filter_players_for_agent(ag_def) if ag_def else list(get_active_recruit_players())
+                candidates = self._pool_for_agent_id(int(matched[0]["agent_id"]))
                 target_level = max(1, int(matched[0].get("target_level") or 30))
             owned_rows = self._conn.execute(
                 "SELECT gameplayer_id, uniform_number FROM myclub_players WHERE pid = ?",
@@ -206,11 +227,9 @@ class MyClubAgentsMixin:
                     """,
                     (pid, int(m["agent_id"]), str(m["agent_type"]), str(m["skill"]), int(m["grade"]), int(m["team_id"]), int(m["nation_id"])),
                 )
+            now = int(time.time())
             self._conn.execute("DELETE FROM myclub_owned_agents WHERE pid = ? AND count <= 0", (pid,))
-            self._conn.execute(
-                "UPDATE myclub_profiles SET total_get_player_num = total_get_player_num + 1, updated_at = ? WHERE pid = ?",
-                (int(time.time()), pid),
-            )
+            self._advance_agent_tutorial_in_tx(pid, is_scout, now)
             p_row = dict(
                 self._conn.execute(
                     "SELECT * FROM myclub_players WHERE pid = ? AND gameplayer_id = ?",
@@ -253,8 +272,7 @@ class MyClubAgentsMixin:
         return gain_gp, new_gp if gain_gp > 0 else int(prof["gp"])
 
     def list_procurable_for_agent(self, agent_id: int, limit: int = 1500) -> list[tuple[int, int]]:
-        ag = self.get_effective_market_agent_by_id(int(agent_id))
-        pool = filter_players_for_agent(ag) if ag else list(get_active_recruit_players())
+        pool = self._pool_for_agent_id(int(agent_id))
         ranked = sorted(pool, key=lambda p: (p.rarity, p.ovr, -p.gameplayer_id), reverse=True)
         return [(p.gameplayer_id, 30) for p in ranked[:limit]]
 
@@ -281,7 +299,12 @@ class MyClubAgentsMixin:
         pid = int(pid)
         self.ensure_myclub_profile(pid)
         owned = {int(r["coach_id"]) for r in self._conn.execute("SELECT coach_id FROM myclub_coaches WHERE pid = ?", (pid,)).fetchall()}
-        return [(c, int(c["coach_id"]) in owned) for c in MARKET_COACHES]
+        active_cids = get_active_coach_ids()
+        return [
+            (c, int(c["coach_id"]) in owned)
+            for c in MARKET_COACHES
+            if not active_cids or int(c["coach_id"]) in active_cids
+        ]
 
     def is_myclub_market_coach_available(self, pid: int, coach_id: int) -> bool:
         pid, coach_id = int(pid), int(coach_id)
@@ -350,9 +373,11 @@ class MyClubAgentsMixin:
                 "INSERT INTO myclub_economy_ledger (pid, delta_gp, delta_coins, reason, created_at) VALUES (?, ?, ?, ?, ?)",
                 (pid, -cost_gp, -cost_coins, f"rent_player:{gp_id}", now),
             )
+            loan_term = int(entry.get("matches") or 10) * 90
+            loan_lim = max(30, min(50, int(entry.get("level_limit") or 42)))
             self._conn.execute(
                 "INSERT OR REPLACE INTO myclub_rental_players (pid, gameplayer_id, contract_term, rented_at) VALUES (?, ?, ?, ?)",
-                (pid, gp_id, DEFAULT_PLAYER_CONTRACT_TERM, now),
+                (pid, gp_id, loan_term, now),
             )
             used_nums = {int(r["uniform_number"]) for r in self._conn.execute("SELECT uniform_number FROM myclub_players WHERE pid = ?", (pid,)).fetchall()}
             uni = next((n for n in range(1, 100) if n not in used_nums), 99)
@@ -362,8 +387,8 @@ class MyClubAgentsMixin:
                 INSERT OR IGNORE INTO myclub_players
                     (pid, gameplayer_id, level, level_limit, exp_total, contract_term,
                      tiredness, uniform_number, games, goals, assists, is_protected)
-                VALUES (?, ?, 30, 30, ?, ?, 0, ?, 0, 0, 0, 0)
+                VALUES (?, ?, 30, ?, ?, ?, 0, ?, 0, 0, 0, 0)
                 """,
-                (pid, gp_id, exp30, DEFAULT_PLAYER_CONTRACT_TERM, uni),
+                (pid, gp_id, loan_lim, exp30, loan_term, uni),
             )
         return True, {"gp": new_gp, "pes_point": new_coins}

@@ -36,6 +36,7 @@ _LEAGUE_CHOICES = (
     ("LEAGUE_ARG", "Argentina"),
     ("LEAGUE_CHL", "Chile"),
     ("LEAGUE_OTHER_EURO", "UCL / Other Europe"),
+    ("LEAGUE_LEGENDS", "⭐ Legends / Classics"),
 )
 
 _LEAGUE_LABEL_MAP = dict(_LEAGUE_CHOICES)
@@ -102,11 +103,18 @@ def _render_agent_row(ag: dict[str, Any]) -> str:
 
 def _render_topup_bar(db: Database) -> str:
     rows = db._conn.execute(
-        "SELECT pid, team_name, gp, pes_point FROM myclub_profiles ORDER BY pid ASC"
+        """
+        SELECT m.pid, p.name AS player_name, a.username, m.team_name, m.gp, m.pes_point
+        FROM myclub_profiles m
+        LEFT JOIN players p ON p.pid = m.pid
+        LEFT JOIN accounts a ON a.id = p.account_id
+        ORDER BY m.pid ASC
+        """
     ).fetchall()
     opts = "".join(
-        f"<option value='{int(r['pid'])}'>#{int(r['pid'])} {html.escape(str(r['team_name']))} "
-        f"({int(r['gp']):,} GP / {int(r['pes_point']):,} Coins)</option>"
+        f"<option value='{int(r['pid'])}'>{html.escape(str(r['player_name'] or 'Player'))} "
+        f"(@{html.escape(str(r['username'] or '?'))} · PID #{int(r['pid'])}) — "
+        f"{html.escape(str(r['team_name']))} ({int(r['gp']):,} GP / {int(r['pes_point']):,}c)</option>"
         for r in rows
     )
     if not opts:
@@ -182,7 +190,8 @@ def render_myclub_admin_section(db: Database) -> tuple[str, str]:
         "<button type='submit' class='sm'>Rescan Local CPK</button></form>\n"
         "  </div>\n"
         f"  <p style='margin:6px 0 12px;font-size:13px;color:#444'>Active DB: <b>{html.escape(str(status['source']))}</b> — "
-        f"<b>{int(status['player_count']):,}</b> players "
+        f"<b>{int(status.get('regular_count', status['player_count'])):,}</b> regular + "
+        f"<b>{int(status.get('legend_count', 0)):,}</b> ⭐ legends "
         f"(⚫ Black: {rc[4]}, 🟡 Gold: {rc[3]}, ⚪ Silver: {rc[2]}, 🟤 Bronze: {rc[1]}, White: {rc[0]}) | "
         f"<b>{int(status['club_count'])}</b> clubs | <b>{int(status['coach_count'])}</b> managers</p>\n"
         "  <form id='mc-agent-form' method='POST' action='/admin/myclub/agent/create'>\n"

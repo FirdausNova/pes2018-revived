@@ -6,7 +6,7 @@ Private server emulator for **Pro Evolution Soccer 2018 (PC x64, Patch 1.05.00, 
 
 ## Status
 
-**Online Mode Progress: `81.6%` overall weighted (`5 / 8` modes `100%` Live)** — `████████░░` · `5 Live` · `2 Partial` · `1 Planned`
+**Online Mode Progress: `82.9%` overall weighted (`6 / 8` modes Live)** — `████████░░` · `6 Live` · `1 Partial` · `1 Planned`
 
 | Mode | Progress | Status | Scope / Notes |
 |---|---:|---|---|
@@ -16,7 +16,7 @@ Private server emulator for **Pro Evolution Soccer 2018 (PC x64, Patch 1.05.00, 
 | Online Competition (Qualifier & Playoff) | `100%` | Live | 28 `COMPLG` cmds, Top-16 knockout playoff brackets, Custom Cup & PNG Banner/Logo Editor |
 | PES LEAGUE (1v1) | `100%` | Live | 16 `PESLEAGUE` cmds, dynamic banners, Balanced Stats 1v1, persistent rankings |
 | Online Co-op | `55%` | Partial (`OPEN-06`) | Menu, Clans, rooms, Casual/VS COM matching & `Lltcp ch=0/1/5`; blocked at `ch=14/15` kickoff |
-| myClub | `88%` | Partial (Phases 1–4c Live) | Menu, 22-player starter roster, Team Spirit, GP/Coins ledger, Inbox, renewals, release, Lock/Unlock, EXP trainers, squad CRUD & 528B gameplan save, Top/Special Agents & Ball-Spin Roulette, Scouts/Simulator, Managers, Loans, Auction House, SmokePatch/DP4 CPK scanner, `/admin` visual Agent Editor, VS COM matches & atomic post-match progression (GP, EXP/level-up, stamina, `-90`m contracts, Manager Norma, Team Spirit), and VS COM Challenge Cup (`10 COMPEV` cmds, stylized PNG banners/logos, Inbox clear rewards); Phase 4d–4e & Onboarding/Intro Movie queued |
+| myClub | `98%` | Live (`100%` 1P; 3 CO-OP cmds parked under `OPEN-06`) | All 133/133 active single-client cmds live (`0` stubs): Onboarding (`mc.usm` intro movie, Sabatini/Aramburu/Fischer/Roldan starter managers, authentic Loan Players, non-looping tutorial, Reset Team), Konami-balanced GP/Coins economy & 7-day Daily Login Bonus, Records (50/100/200 Coins), patch-agnostic `DpFileList.bin` CPK scanner with binary Legend/dummy separation, Agents/Scouts/Managers/Auctions, VS COM & atomic post-match progression, VS COM & Online Challenge Cups, myClub Divisions (Online 1v1 & SIM) + HTTP rankings, Cloud Match Bonus, myClub Store, Custom Inbox/News/Popup & `/api/*` REST API + `/admin` editors |
 | Team Play Lobby (11v11) | `10%` | Planned | Lobby entry (`Team Play 1` `MULTI`) listed; 22-slot room & `Lltcp` relay match sync pending |
 
 See [docs/MILESTONES.md](docs/MILESTONES.md) for per-mode details and the reverse-engineering roadmap, and [docs/ISSUES.md](docs/ISSUES.md) for open/resolved issues.
@@ -31,7 +31,7 @@ See [docs/MILESTONES.md](docs/MILESTONES.md) for per-mode details and the revers
 python -u run_server.py --tcp-port 10000 --http-port 80 --stun-port 3478 --gamerelay-port 15000
 ```
 
-> Note: Binding port `80` requires elevated privileges (or pass `--http-port 8080`). The public **Player Portal & Downloads** page is available at `http://127.0.0.1/` (`/downloads`), and the **Web Admin Panel** (myClub Special Agent Visual Editor + GP/Coins Top-Up, Custom Online Information / Privacy Policy Editor, Custom Cup Editor, LiveUpdate CPK uploader, session controls) is at `http://127.0.0.1/admin`. Pass `--pes-dir "<PES 2018 path>"` (or place `PES 2018` in a standard location) to auto-load full SmokePatch X20 / DP4 player, club, and nation pools at runtime.
+> Note: Binding port `80` requires elevated privileges (or pass `--http-port 8080`). The public **Player Portal & Downloads** page is available at `http://127.0.0.1/` (`/downloads`), the **Web Admin Panel** (myClub Special Agent Visual Editor, Custom Inbox/News/Club Editor, Custom Online Information / Privacy Policy Editor, Custom Cup Editor, LiveUpdate CPK uploader, session controls) is at `http://127.0.0.1/admin`, and the JSON REST API is at `/api/*` (see [docs/API.md](docs/API.md)). Pass `--pes-dir "<PES 2018 path>"` (or set `PES18_GAME_DIR`) to auto-discover your local vanilla DP4 or custom CPK patch database via `DpFileList.bin`.
 
 ### LiveUpdate & Optional License Patch Tooling
 - **In-game LiveUpdate (`CMD_GET_DLC_FILELIST`)**: Build delta LiveUpdate CPKs (`LIVE00000000.cpk`) with `tools/build_liveupdate_cpk.py` and manage them via `/admin` (no `.exe` patch required; verified with MD5/SHA-256).
@@ -76,6 +76,9 @@ Point the 8 Konami domains to your server's IP address (`<SERVER_IP>`, e.g., `12
 - [docs/MAINTAINABILITY.md](docs/MAINTAINABILITY.md) — Size thresholds, refactoring recipes, hotspot order, and `check_sizes.py` ratchet
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Module map, request flow, dependency rules, and testing strategy
 - [docs/PROTOCOL.md](docs/PROTOCOL.md) — Protocol specification, crypto, WatchList pushes, `UtilDlImg` / AFP textures, and `PES2018.exe` RE notes
+- [docs/MYCLUB_RULES.md](docs/MYCLUB_RULES.md) — myClub economy, post-match progression, idempotency, and Legend separation rules
+- [docs/API.md](docs/API.md) — HTTP JSON REST API for Web Portals (Accounts, Change myClub Club, Custom Inbox, Custom News & Catalog)
+- [docs/CUSTOM_PATCHES.md](docs/CUSTOM_PATCHES.md) — PES 2018 engine rules for using any custom CPK patch (licensing, `DpFileList.bin`, LiveUpdate, and P2P sync)
 - [docs/MILESTONES.md](docs/MILESTONES.md) — Development milestones & reverse-engineering roadmap
 - [docs/ISSUES.md](docs/ISSUES.md) — Open & resolved issue tracker
 

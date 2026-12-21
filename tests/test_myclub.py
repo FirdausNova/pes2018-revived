@@ -109,11 +109,11 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
                 self.assertEqual(len(inbox), 1)
                 ok_c, _ = db.claim_myclub_inbox_item(pid, inbox[0]["present_id"])
                 self.assertTrue(ok_c)
-                self.assertEqual(db.ensure_myclub_profile(pid)["gp"], 17500)
-                self.assertEqual(db.get_player_by_pid(pid).gp, 17500)
+                self.assertEqual(db.ensure_myclub_profile(pid)["gp"], 10000)
+                self.assertEqual(db.get_player_by_pid(pid).gp, 10000)
                 ok_dup, _ = db.claim_myclub_inbox_item(pid, inbox[0]["present_id"])
                 self.assertFalse(ok_dup)
-                self.assertEqual(db.ensure_myclub_profile(pid)["gp"], 17500)
+                self.assertEqual(db.ensure_myclub_profile(pid)["gp"], 10000)
             finally:
                 db.close()
 
@@ -132,7 +132,8 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
                 self.assertEqual(ref["refunded_gp_list"], [])
 
                 sc = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_SPECIAL_COACH_DATA_LIST", "rqid": 3, "pid": pid})
-                self.assertEqual(sc["special_coach_list"], [])
+                self.assertEqual(len(sc["special_coach_list"]), 4)
+                self.assertEqual(unpackb(sc["special_coach_list"][0])["coach_name"], "SABATINI")
 
                 proc = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_PROCURABLE_GAMEPLAYERLIST", "rqid": 4, "pid": pid})
                 self.assertEqual(len(proc["gameplayer_list"]), proc["gameplayer_list_num"])
@@ -239,17 +240,20 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
                 self.assertEqual(unpackb(menu["achievement_info"])["achievement_notice_kind"], "NONE")
 
                 bonus = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_LOGIN_BONUS", "rqid": 17, "pid": pid})
-                self.assertEqual(bonus["is_bonus"], "NO")
+                self.assertEqual(bonus["is_bonus"], "YES")
+                self.assertEqual(bonus["login_bonus_list_num"], 7)
+                bonus2 = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_LOGIN_BONUS", "rqid": 171, "pid": pid})
+                self.assertEqual(bonus2["is_bonus"], "NO")
 
                 cloud = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_CLOUDMATCH_BONUS", "rqid": 18, "pid": pid})
                 self.assertEqual(cloud["match_num"], 0)
                 self.assertEqual(unpackb(cloud["cloud_bonus"])["present_type"], "NONE")
 
                 self.assertEqual(disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_ITEMLIST", "rqid": 19, "pid": pid})["item_list_num"], 5)
-                self.assertGreaterEqual(disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_AGENTLIST", "rqid": 20, "pid": pid})["agent_list_num"], 6)
+                self.assertGreaterEqual(disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_AGENTLIST", "rqid": 20, "pid": pid})["agent_list_num"], 4)
                 self.assertGreaterEqual(disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_MARKET_AGENTLIST", "rqid": 21, "pid": pid})["market_agent_list_num"], 7)
                 feed = disp.dispatch(sess, {"msgid": "CMD_GET_MYCLUB_EVENT_FEED", "rqid": 22, "pid": pid})
-                self.assertEqual(feed["news_info"], [])
+                self.assertGreaterEqual(len(feed["news_info"]), 2)
                 self.assertEqual(feed["news_user"], [])
             finally:
                 db.close()
@@ -265,7 +269,7 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
                 self.assertEqual(plist["present_list_num"], 1)
                 p0 = unpackb(plist["present_list"][0])
                 self.assertEqual(p0["present_type"], "GP")
-                self.assertEqual(p0["count"], 10000)
+                self.assertEqual(p0["count"], 2500)
 
                 recv = disp.dispatch(
                     sess,
@@ -274,7 +278,7 @@ class MyClubStoreAndEconomyTests(unittest.TestCase):
                 self.assertEqual(recv["receive_result_list_num"], 1)
                 r0 = unpackb(recv["receive_result_list"][0])
                 self.assertEqual(r0["result"], PRESENT_RESULT_SUCCESS_ADDED)
-                self.assertEqual(db.ensure_myclub_profile(pid)["gp"], DEFAULT_MYCLUB_GP + 10000)
+                self.assertEqual(db.ensure_myclub_profile(pid)["gp"], DEFAULT_MYCLUB_GP + 2500)
 
                 # Auxiliary menu & squad queries return binary-verified empty/valid schemas
                 urg = disp.dispatch(sess, {"msgid": "CMD_GET_URGENT_ANNOUNCEMENT", "rqid": 241, "pid": pid})

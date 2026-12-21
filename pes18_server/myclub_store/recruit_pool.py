@@ -32,6 +32,7 @@ class RecruitPlayer:
     nation_id: int       # official DP4 nation ID
     ovr: int = 0         # exact Lv.30 OVR (0 -> fallback to RARITY_DEFAULT_OVR)
     name: str = ""       # optional display name loaded from local CPK at runtime
+    is_legend: bool = False  # True for Classic/EXTRA Legends (excluded from Scouts & regular Agents)
 
 
 # Verified PES 2018 DP4 numeric gameplayer_ids across FW/MF/DF/GK and Black/Gold/Silver/Bronze/White
@@ -174,14 +175,12 @@ MARKET_AGENTS: tuple[dict[str, Any], ...] = (
 
 MARKET_AGENT_BY_ID: dict[int, dict[str, Any]] = {int(a["agent_id"]): a for a in MARKET_AGENTS}
 
-# Starter Scouts + 1 free Special Agent ticket seeded for every account in schema v4
+# Authentic Konami PES 2018 starter kit: 1 tutorial Special Agent + 3 modest 3* Silver-cap Scouts
 STARTER_OWNED_AGENTS: tuple[dict[str, Any], ...] = (
     {"agent_id": 9001, "type": "SPECIAL", "skill": "SPECIAL", "grade": 5, "team_id": 0, "nation_id": 0, "count": 1, "target_level": 30, "name": "Welcome Special Agent", "sell_gp": 0},
-    {"agent_id": 5001, "type": "SCOUT", "skill": "LEAGUE_SPA", "grade": 5, "team_id": 0, "nation_id": 0, "count": 1, "target_level": 1, "name": "", "sell_gp": 500},
-    {"agent_id": 5002, "type": "SCOUT", "skill": "POSITION_CF", "grade": 5, "team_id": 0, "nation_id": 0, "count": 1, "target_level": 1, "name": "", "sell_gp": 500},
-    {"agent_id": 5003, "type": "SCOUT", "skill": "LEAGUE_ENG", "grade": 4, "team_id": 0, "nation_id": 0, "count": 1, "target_level": 1, "name": "", "sell_gp": 350},
-    {"agent_id": 5004, "type": "SCOUT", "skill": "NATION_EURO", "grade": 4, "team_id": 0, "nation_id": 0, "count": 1, "target_level": 1, "name": "", "sell_gp": 350},
-    {"agent_id": 5005, "type": "SCOUT", "skill": "POSITION_CB", "grade": 4, "team_id": 0, "nation_id": 0, "count": 1, "target_level": 1, "name": "", "sell_gp": 350},
+    {"agent_id": 5001, "type": "SCOUT", "skill": "LEAGUE_ENG", "grade": 3, "team_id": 0, "nation_id": 0, "count": 1, "target_level": 1, "name": "", "sell_gp": 250},
+    {"agent_id": 5002, "type": "SCOUT", "skill": "NATION_EURO", "grade": 3, "team_id": 0, "nation_id": 0, "count": 1, "target_level": 1, "name": "", "sell_gp": 250},
+    {"agent_id": 5003, "type": "SCOUT", "skill": "POSITION_CF", "grade": 3, "team_id": 0, "nation_id": 0, "count": 1, "target_level": 1, "name": "", "sell_gp": 250},
 )
 
 # Verified PES 2018 DP4 Coach.bin IDs for Sign Managers (formation_data="" loads real Coach.bin tactics!)
@@ -190,7 +189,7 @@ MARKET_COACHES: tuple[dict[str, Any], ...] = (
     {"coach_id": 52, "management": 810, "overall": 87, "adaptability": 86, "gp": 25000, "pes_point": 620},
     {"coach_id": 100751, "management": 800, "overall": 86, "adaptability": 86, "gp": 24000, "pes_point": 600},
     {"coach_id": 262360, "management": 840, "overall": 89, "adaptability": 88, "gp": 29000, "pes_point": 720},
-    {"coach_id": 493405, "management": 830, "overall": 88, "adaptability": 87, "gp": 27000, "pes_point": 680},
+    {"coach_id": 362884, "management": 830, "overall": 88, "adaptability": 87, "gp": 27000, "pes_point": 680},
     {"coach_id": 362381, "management": 790, "overall": 85, "adaptability": 85, "gp": 22000, "pes_point": 560},
     {"coach_id": 262194, "management": 760, "overall": 83, "adaptability": 83, "gp": 19000, "pes_point": 480},
     {"coach_id": 131212, "management": 750, "overall": 83, "adaptability": 84, "gp": 18000, "pes_point": 450},
@@ -206,16 +205,16 @@ MARKET_COACHES: tuple[dict[str, Any], ...] = (
 
 MARKET_COACH_BY_ID: dict[int, dict[str, Any]] = {int(c["coach_id"]): c for c in MARKET_COACHES}
 
-# Verified DP4 Loan Players (10-match rentals)
+# Authentic Konami PES 2018 Loan Players (verified in both SmokePatch X20 & DP4 Player.bin)
 LOAN_PLAYERS: tuple[dict[str, Any], ...] = (
-    {"gameplayer_id": 7511, "gp": 4500, "pes_point": 110},
-    {"gameplayer_id": 4522, "gp": 4500, "pes_point": 110},
-    {"gameplayer_id": 40352, "gp": 4200, "pes_point": 100},
-    {"gameplayer_id": 44379, "gp": 3500, "pes_point": 90},
-    {"gameplayer_id": 34098, "gp": 3500, "pes_point": 90},
-    {"gameplayer_id": 7329, "gp": 3400, "pes_point": 85},
-    {"gameplayer_id": 33185, "gp": 3200, "pes_point": 80},
-    {"gameplayer_id": 110718, "gp": 2800, "pes_point": 70},
+    {"gameplayer_id": 2586, "gp": 4200, "pes_point": 100, "matches": 5, "level_limit": 42},   # Z. IBRAHIMOVIĆ (90 CF)
+    {"gameplayer_id": 35496, "gp": 4200, "pes_point": 100, "matches": 5, "level_limit": 42},  # G. BALE (90 RWF)
+    {"gameplayer_id": 40002, "gp": 4200, "pes_point": 100, "matches": 5, "level_limit": 42},  # R. LEWANDOWSKI (90 CF)
+    {"gameplayer_id": 3997, "gp": 3800, "pes_point": 95, "matches": 6, "level_limit": 42},    # A. ROBBEN (89 RWF)
+    {"gameplayer_id": 36718, "gp": 3800, "pes_point": 95, "matches": 6, "level_limit": 43},   # A. SÁNCHEZ (89 LWF)
+    {"gameplayer_id": 36998, "gp": 3800, "pes_point": 95, "matches": 6, "level_limit": 44},   # E. HAZARD (89 LWF)
+    {"gameplayer_id": 45023, "gp": 3600, "pes_point": 90, "matches": 6, "level_limit": 45},   # P. POGBA (89 CMF)
+    {"gameplayer_id": 40323, "gp": 3200, "pes_point": 80, "matches": 7, "level_limit": 44},   # P. AUBAMEYANG (87 CF)
 )
 
 LOAN_PLAYER_BY_ID: dict[int, dict[str, Any]] = {int(p["gameplayer_id"]): p for p in LOAN_PLAYERS}
@@ -270,16 +269,19 @@ def filter_players_for_agent(agent: dict[str, Any]) -> list[RecruitPlayer]:
     pool = get_active_recruit_players()
     if pid_set:
         out = [p for p in pool if p.gameplayer_id in pid_set]
-        return out or list(pool[:80])
+        return out or [p for p in pool if not p.is_legend][:80]
+    want_legends = bool(agent.get("legend_only") or agent.get("include_legends") or ("LEAGUE_LEGENDS" in leagues_f) or team_set)
     out = [
         p for p in pool
-        if min_r <= p.rarity <= max_r
+        if (want_legends or not p.is_legend)
+        and (not agent.get("legend_only") or p.is_legend)
+        and min_r <= p.rarity <= max_r
         and (not pos_f or pos_f == "ALL" or p.pos_group == pos_f)
         and (not leagues_f or p.league_skill in leagues_f)
         and (not team_set or p.team_id in team_set)
         and (nation_f <= 0 or p.nation_id == nation_f)
     ]
-    return out or list(pool[:80])
+    return out or [p for p in pool if not p.is_legend][:80]
 
 
 def _parse_int_id_set(raw: Any) -> set[int]:
@@ -313,7 +315,7 @@ def filter_players_for_scouts(scouts: list[dict[str, Any]]) -> list[RecruitPlaye
     cap = max_rarity_for_scout_grade(avg_grade)
     from .recruit_catalog import get_active_recruit_players
 
-    candidates = [p for p in get_active_recruit_players() if p.rarity <= cap]
+    candidates = [p for p in get_active_recruit_players() if (not p.is_legend) and p.rarity <= cap]
     for s in scouts:
         sk = str(s.get("skill") or "")
         tid = int(s.get("team_id") or 0)

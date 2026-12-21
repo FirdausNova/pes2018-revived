@@ -69,8 +69,8 @@ class TestMyClubCompev(unittest.TestCase):
         )
 
     def test_schema_v9_menu_flags_list_and_info(self) -> None:
-        self.assertEqual(MYCLUB_SCHEMA_VERSION, 9)
-        self.assertEqual(self.db.get_myclub_schema_version(), 9)
+        self.assertEqual(MYCLUB_SCHEMA_VERSION, 15)
+        self.assertEqual(self.db.get_myclub_schema_version(), 15)
 
         mm = self._call("CMD_GET_MYCLUB_MAINMENU_INFO")
         self.assertEqual(mm["exist_vscom_challenge"], "YES")
@@ -114,7 +114,7 @@ class TestMyClubCompev(unittest.TestCase):
         rew1 = unpackb(info["event_compe_reward_list"][0])
         self.assertEqual(rew1["cleared_count"], 1)
         rew1_p = unpackb(rew1["compe_reward"])
-        self.assertEqual((rew1_p["present_type"], rew1_p["count"]), ("GP", 10000))
+        self.assertEqual((rew1_p["present_type"], rew1_p["count"]), ("GP", 5000))
 
         self._call("CMD_SYNC_COMPEV_PROGRESS", {"target_pid": self.pid, "room_id": 0})
         self._call("CMD_LEAVE_COMPEV_MODE")
@@ -143,13 +143,13 @@ class TestMyClubCompev(unittest.TestCase):
 
         inbox_after = self.db.list_myclub_inbox(self.pid)
         self.assertEqual(len(inbox_after), inbox_before + 1)
-        self.assertEqual(inbox_after[-1]["amount"], 10000)
+        self.assertEqual(inbox_after[-1]["amount"], 5000)
 
         # Claim the Challenge Cup reward via Inbox!
         gp_pre_claim = self.db.ensure_myclub_profile(self.pid)["gp"]
         recv = self._call("CMD_RECV_MYCLUB_PRESENT", {"present_id": inbox_after[-1]["present_id"]})
         self.assertEqual(unpackb(recv["receive_result_list"][0])["result"], "SUCCESS_ADDED")
-        self.assertEqual(self.db.ensure_myclub_profile(self.pid)["gp"], gp_pre_claim + 10000)
+        self.assertEqual(self.db.ensure_myclub_profile(self.pid)["gp"], gp_pre_claim + 5000)
 
         # Re-entry preserves cleared_count=1 and awards Repeat Reward (2,000 GP) on second clear
         self._call("CMD_REENTRY_COMPEV", {"compe_id": 5001})
@@ -161,7 +161,7 @@ class TestMyClubCompev(unittest.TestCase):
         log2 = unpackb(self._call("CMD_GET_COMPEV_MAINMENU_INFO", {"compe_id": 5001})["compe_log"])
         self.assertEqual((log2["status"], log2["result"], log2["cleared_count"]), ("END", "FINISHWIN", 2))
         inbox_rep = self.db.list_myclub_inbox(self.pid)
-        self.assertEqual(inbox_rep[-1]["amount"], 2000)
+        self.assertEqual(inbox_rep[-1]["amount"], 500)
 
     def test_ko_elimination_league_points_leave_and_persistence(self) -> None:
         # KO cup (5002): Win R1 (Arsenal 101), then Lose R2 (Juventus 120) -> END / FINISHLOSE
@@ -181,7 +181,7 @@ class TestMyClubCompev(unittest.TestCase):
         self._play_vscom(1, 0, 114, match_id="lg5003_m2")
         lg2 = unpackb(self._call("CMD_GET_COMPEV_MAINMENU_INFO", {"compe_id": 5003})["compe_log"])
         self.assertEqual((lg2["status"], lg2["result"], lg2["cleared_count"]), ("END", "FINISHWIN", 1))
-        self.assertEqual(self.db.list_myclub_inbox(self.pid)[-1]["amount"], 40000)
+        self.assertEqual(self.db.list_myclub_inbox(self.pid)[-1]["amount"], 15000)
 
         # Leave resets active entry to 0, while cleared_count persists across DB reopen
         self._call("CMD_LEAVE_COMPEV", {"compe_mode": "EVENT_COM_COMPE"})

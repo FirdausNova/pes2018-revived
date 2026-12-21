@@ -7,6 +7,7 @@ from typing import Any
 from ..msgpack_codec import packb, unpackb
 from ..myclub_store.constants import PRESENT_RESULT_SUCCESS_ADDED
 from ..myclub_store.serializers import pack_myclub_present
+from .myclub_polish import pack_myclub_achievement_list
 from .session import ClientSession
 
 
@@ -64,8 +65,12 @@ class MyClubInboxHandlersMixin:
     def _cmd_get_myclub_achievementlist(
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_14196CF6C..0x14196E441
-        return {"achievement_list": [], "achievement_list_num": 0}
+        # Verified in PES2018.exe sub_14196CF6C..0x14196E441 (0x14256B318)
+        p = self._resolve_session_player(session, req)
+        pid = p.pid if p else int(req.get("pid") or 0)
+        rows = self.db.list_myclub_achievements(pid) if pid > 0 else []
+        packed = pack_myclub_achievement_list(rows)
+        return {"achievement_list": packed, "achievement_list_num": len(packed)}
 
     def _cmd_set_myclub_squad_gameplan(
         self, session: ClientSession, req: dict[str, Any]
@@ -109,7 +114,24 @@ class MyClubInboxHandlersMixin:
     def _cmd_get_urgent_announcement(
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_141919019..0x14191973A
+        # Verified in PES2018.exe sub_141919019..0x14191973A (only 1 command exists; mark read server-side)
+        p = self._resolve_session_player(session, req)
+        pid = p.pid if p else int(req.get("pid") or 0)
+        ann = self.db.get_active_myclub_urgent_announcement(pid=pid, mark_read=True)
+        if ann is not None:
+            return {
+                "is_announcement": "YES",
+                "announcement_data": packb(
+                    {
+                        "online_mode": str(req.get("online_mode") or "MYCLUB"),
+                        "announcement_type": str(req.get("announcement_type") or "URGENT"),
+                        "announcement_id": int(ann["announce_id"]),
+                        "read_check": "YES",
+                        "title": str(ann["title"] or ""),
+                        "body": str(ann["body"] or ""),
+                    }
+                ),
+            }
         return {
             "is_announcement": "NO",
             "announcement_data": packb(
