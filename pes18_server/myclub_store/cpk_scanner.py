@@ -241,14 +241,45 @@ def _decode_cstr(buf: bytes) -> str:
     return buf.split(b"\x00", 1)[0].decode("utf-8", "replace").strip()
 
 
+def _build_cpk_overlay_stack(primary_cpk: Path) -> list[Path]:
+    """Build PES2018.exe-order CPK fallback stack (primary -> lower DpFileList -> DP4 -> dt10)."""
+    stack: list[Path] = [primary_cpk]
+    parent = primary_cpk.parent
+    root = parent.parent if parent.name.lower() in ("download", "data") else parent
+    dl_dir = root / "download"
+    dp_file = dl_dir / "DpFileList.bin"
+    if dp_file.is_file():
+        try:
+            for name, _dp, _ex, enabled in reversed(parse_dpfilelist(dp_file.read_bytes())):
+                if name and enabled != 0:
+                    cand = dl_dir / name
+                    if cand.is_file() and cand not in stack:
+                        stack.append(cand)
+        except Exception:
+            pass
+    for rel in (Path("download") / "dt80_400E_x64.cpk", Path("Data") / "dt10_x64.cpk"):
+        cand = root / rel
+        if cand.is_file() and cand not in stack:
+            stack.append(cand)
+    return stack
+
+
+def _read_overlay_bin(stack: list[Path], rel_lower: str) -> bytes | None:
+    for cpk_path in stack:
+        data = _read_cpk_bin(cpk_path, rel_lower)
+        if data is not None:
+            return data
+    return None
+
+
 def _scan_team_and_nation_names(
-    cpk_path: Path,
+    stack: list[Path],
 ) -> tuple[dict[int, str], dict[int, str], set[int], set[int]]:
     """Extract club/nation names plus Classic (ttype=2) and ML-Default (ttype=10) team IDs."""
     teams: dict[int, str] = {}
     classic_tids: set[int] = set()
     excluded_tids: set[int] = set(_FAKE_TEAM_IDS)
-    tbin = _read_cpk_bin(cpk_path, "common/etc/pesdb/team.bin")
+    tbin = _read_overlay_bin(stack, "common/etc/pesdb/team.bin")
     if tbin and len(tbin) >= 1400:
         for i in range(len(tbin) // 1400):
             rec = tbin[i * 1400 : (i + 1) * 1400]
@@ -262,7 +293,7 @@ def _scan_team_and_nation_names(
             if tid > 0 and name:
                 teams[tid] = name
     nations: dict[int, str] = {}
-    cbin = _read_cpk_bin(cpk_path, "common/etc/pesdb/country.bin")
+    cbin = _read_overlay_bin(stack, "common/etc/pesdb/country.bin")
     if cbin and len(cbin) >= 1348:
         for i in range(len(cbin) // 1348):
             rec = cbin[i * 1348 : (i + 1) * 1348]
@@ -273,11 +304,11 @@ def _scan_team_and_nation_names(
     return teams, nations, classic_tids, excluded_tids
 
 
-def _scan_special_player_sets(cpk_path: Path) -> tuple[set[int], set[int]]:
+def _scan_special_player_sets(stack: list[Path]) -> tuple[set[int], set[int]]:
     """Read SpecialPlayerAssignment.bin & PlayerDeleteList.bin -> (legend_pids, excluded_pids)."""
     legend_pids: set[int] = set(OFFICIAL_DP4_LEGEND_IDS)
     excluded_pids: set[int] = set()
-    spa = _read_cpk_bin(cpk_path, "common/etc/pesdb/specialplayerassignment.bin")
+    spa = _read_overlay_bin(stack, "common/etc/pesdb/specialplayerassignment.bin")
     if spa and len(spa) >= 8:
         for i in range(0, len(spa) - 7, 8):
             pid, _slot, kind = struct.unpack_from("<IHH", spa, i)
@@ -285,7 +316,7 @@ def _scan_special_player_sets(cpk_path: Path) -> tuple[set[int], set[int]]:
                 legend_pids.add(int(pid))
             elif kind in (1, 2, 3, 4, 6):
                 excluded_pids.add(int(pid))
-    pdl = _read_cpk_bin(cpk_path, "common/etc/pesdb/playerdeletelist.bin")
+    pdl = _read_overlay_bin(stack, "common/etc/pesdb/playerdeletelist.bin")
     if pdl and len(pdl) >= 4:
         for i in range(0, len(pdl) - 3, 4):
             excluded_pids.add(int(struct.unpack_from("<I", pdl, i)[0]))
@@ -294,20 +325,21 @@ def _scan_special_player_sets(cpk_path: Path) -> tuple[set[int], set[int]]:
 
 def scan_local_cpk_players(cpk_path: Path) -> tuple[list[dict[str, Any]], list[int], dict[int, str], dict[int, str]]:
     """Scan Player.bin, PlayerAssignment.bin, CompetitionEntry.bin, Team.bin, Country.bin & Coach.bin."""
-    pbin = _read_cpk_bin(cpk_path, "common/etc/pesdb/player.bin")
+    stack = _build_cpk_overlay_stack(cpk_path)
+    pbin = _read_overlay_bin(stack, "common/etc/pesdb/player.bin")
     if not pbin or len(pbin) < 192:
         return [], [], {}, {}
-    teams_by_id, nations_by_id, classic_tids, excluded_tids = _scan_team_and_nation_names(cpk_path)
-    legend_pids, excluded_pids = _scan_special_player_sets(cpk_path)
+    teams_by_id, nations_by_id, classic_tids, excluded_tids = _scan_team_and_nation_names(stack)
+    legend_pids, excluded_pids = _scan_special_player_sets(stack)
     p_team: dict[int, int] = {}
-    pabin = _read_cpk_bin(cpk_path, "common/etc/pesdb/playerassignment.bin")
+    pabin = _read_overlay_bin(stack, "common/etc/pesdb/playerassignment.bin")
     if pabin:
         for i in range(0, len(pabin) - 15, 16):
             _, pid, tid, _ = struct.unpack_from("<4I", pabin, i)
             if tid >= 100 and pid not in p_team:
                 p_team[pid] = tid
     team_league: dict[int, str] = {}
-    cebin = _read_cpk_bin(cpk_path, "common/etc/pesdb/competitionentry.bin")
+    cebin = _read_overlay_bin(stack, "common/etc/pesdb/competitionentry.bin")
     if cebin:
         for i in range(0, len(cebin) - 11, 12):
             tid, _u1, _eid, _u2, cid = struct.unpack_from("<I4H", cebin, i)
@@ -343,7 +375,7 @@ def scan_local_cpk_players(cpk_path: Path) -> tuple[list[dict[str, Any]], list[i
             }
         )
     coach_ids: list[int] = []
-    cbin = _read_cpk_bin(cpk_path, "common/etc/pesdb/coach.bin")
+    cbin = _read_overlay_bin(stack, "common/etc/pesdb/coach.bin")
     if cbin and len(cbin) >= 108:
         for i in range(len(cbin) // 108):
             cid = struct.unpack_from("<I", cbin, i * 108)[0]
