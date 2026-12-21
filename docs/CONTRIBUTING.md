@@ -242,17 +242,17 @@ Rules:
 
 ---
 
-## 7. Deferred Items (revisit before exposing the server beyond a trusted LAN)
+## 7. Security & Public-Hosting Checklist (Implemented Opt-In Controls)
 
-Parked on purpose to focus on modes. Each has a trigger; when the trigger happens, these stop being optional.
+All items below are implemented and unit-tested (`tests/test_security.py`). Defaults stay open for frictionless LAN play; enable them in `config.json` (or env vars) before exposing the server to a public VPS/internet:
 
-| Item | Why it matters | Trigger |
+| Item | Config / Control | Status |
 |---|---|---|
-| `/admin` has no authentication (create account, switch, kick sessions, upload/delete banners, edit cups), bound to `0.0.0.0` | Anyone who can reach the HTTP port controls the server | Opening the server to the internet or a VPS, or inviting players outside the LAN |
-| Banner/logo upload validation | Confirm the file is really a PNG (magic bytes), within size and dimension limits | Same as above, or allowing anyone but you to upload |
-| Default `bind_host` is `0.0.0.0` | Binds every network interface | Same as above (bind admin to `127.0.0.1` or add a token) |
-| Rate limiting and connection caps | Prevent one client from exhausting memory or CPU | Public hosting |
-| Cross-platform AES backend | Needed for Linux, VPS, and CI | Moving off Windows, or adding CI |
+| `/admin` & `/api/*` authentication | Set `server.admin_token` in `config.json` or `PES18_ADMIN_TOKEN` env var (Bearer / `X-API-Key` for `/api/*`; `/admin/login` `HttpOnly` HMAC cookie for browsers) | **Done** (`http_security.py`) |
+| Restrict `/admin` & `/api/*` to localhost | Set `server.admin_localhost_only: true` in `config.json` (blocks non-loopback peers with `403`) | **Done** (`http_security.py`) |
+| Banner/logo & CPK upload validation | Strict PNG signature + IHDR dimension/size check (`validate_png_image`, max `256 KB` / `2048×2048`) & CRIWARE `CPK ` header check (`DlcStore`) | **Done** (always enforced) |
+| HTTP rate limiting & TCP connection caps | Set `server.http_rate_limit_rpm` (sliding 60s window, `429 Retry-After`) and `server.max_tcp_connections_per_ip` | **Done** (`http_security.py`, `tcp_server.py`) |
+| Cross-platform AES backend | Windows CNG `bcrypt.dll` fast path + pure-Python FIPS-197 / optional `cryptography` fallback | **Done** (`aes_pure.py`, `aes_win32.py`) |
 
 ---
 

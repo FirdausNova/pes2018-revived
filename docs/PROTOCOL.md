@@ -448,3 +448,10 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
     - `CMD_GET_MYCLUB_CONFIRM_COOP_SQUAD` (`0x1425A9850..0x1425A9CC0`): resp `my_team`, `elected_myplayerlist[{gameplayer_id, overall}]`, `elected_myplayerlist_num`, `all_elected_playerlist`.
   - **0 Stubbed Single-Client Handlers Remaining**:
     - `CMD_GET_MYCLUB_CLOUDMATCH_BONUS` (`0x1425708B0`, `0x256f340..0x256f680`): backed by `myclub_cloud_matches`; settles every 10 Cloud Squad matches into an atomic Inbox GP reward (`1,000 + 300*W + 150*D` GP) with idempotent claim tracking.
+    - `CMD_GET_URGENT_ANNOUNCEMENT`: `PES2018.exe` has no separate read-ack command and calls `CMD_GET_URGENT_ANNOUNCEMENT` on every return to the myClub Main Menu; server tracks delivered announcements per account in `myclub_news_reads (pid, announce_id, read_at)` and returns `"read_check": "YES"` once per `(pid, announce_id)`.
+- **LiveUpdate Weekly Condition Binary Format (`PlayerWeekly.bin` & `TeamWeekly.bin`)**:
+  - Parsed by `sub_1412984F0` from `LiveDataSetFlow` `v123` (`PlayerWeekly.bin` copied at `v123 + 8`, count at `v123 + 0x39EF48`, max `0x4B00` = `19,200` records; `TeamWeekly.bin` at `v123 + 0x381148`, count at `v123 + 0x39EF70`, max `600` records) and queried via `sub_1412AFBB0(player_id)` -> `sub_1412ABFD0` / `sub_1412ABF00`:
+    - `PlayerWeekly.bin` record (`12` bytes, little-endian `<III`): `player_id` (`+0`), reserved `0` (`+4`), `condition_code & 7` (`+8`).
+    - `TeamWeekly.bin` record (`8` bytes, little-endian `<II`): `team_id` (`+0`), `condition_code & 7` (`+4`).
+    - **Condition Rating enum** (verified in `sub_141D1FAE0`, `sub_140BF4620`, `sub_141E06950`): `4 = A` (`ratingUpdate_0`, Green), `3 = B` (`ratingUpdate_1`, Light Green), `2 = C` (`ratingUpdate_2`, Yellow / Neutral), `1 = D` (`ratingUpdate_3`, Orange), `0 = E` (`ratingUpdate_4`, Red), `5 / -1 = ratingUpdate_none`.
+  - Implemented in `pes18_server/liveupdate_delta.py`, `liveform_store.py`, `admin_liveform_ui.py`, and `http_liveform.py`.

@@ -5,7 +5,10 @@
 - **Input formats**: All `POST` endpoints accept **either** `application/json` bodies **or** `application/x-www-form-urlencoded` / query parameters.
 - **Response format**: Always `application/json; charset=utf-8` with `{"ok": true, ...}` on success and `{"ok": false, "error": "..."}` (`400` / `404`) on error.
 - **Atomicity**: Every economy, inbox, club-profile, and reset mutation executes inside a single SQLite transaction (`with self._conn:`).
-- **Security note**: On LAN/localhost, `/api/*` and `/admin` are open for convenience. Before exposing the server to a public VPS/internet, place `/api/*` and `/admin` behind reverse-proxy authentication / session auth (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+- **Security & Auth (Opt-In for Public / VPS)**: On LAN/localhost with `admin_token` empty, `/api/*` and `/admin` stay open for convenience. When `server.admin_token` is set in `config.json` (or `PES18_ADMIN_TOKEN` env var), **all `/api/*` and `/admin*` routes require authentication**:
+  - **REST API**: send `Authorization: Bearer <token>` or `X-API-Key: <token>` (`401 Unauthorized` JSON when missing/invalid).
+  - **Browser `/admin`**: redirects to `/admin/login` and sets an `HttpOnly; SameSite=Lax` HMAC-signed session cookie (`POST /admin/logout_admin` signs out).
+  - Optional hardening in `config.json`: `server.admin_localhost_only` (`bool`), `server.http_rate_limit_rpm` (`int`, `429 Too Many Requests`), and `server.max_tcp_connections_per_ip` (`int`). Game & public endpoints (`/`, `/health`, `/ntl/api/GateInfo.php`, `/pes18/*`, `/dlc/*`) always stay accessible.
 
 ---
 
@@ -210,3 +213,15 @@ const res = await fetch('/api/myclub/club', {
   }),
 }).then(r => r.json());
 ```
+
+---
+
+## 6. LiveUpdate Weekly Condition Ratings (`PlayerWeekly.bin` & `TeamWeekly.bin` A–E Form)
+
+Binary-verified (`PES2018.exe` `sub_1412984F0` / `sub_1412AFBB0`): condition ratings `A=4`, `B=3`, `C=2`, `D=1`, `E=0` are packed into WESYS-compressed `PlayerWeekly.bin` (12 B/record, max `19,200`) and `TeamWeekly.bin` (8 B/record, max `600`) inside a `Sorted=1` `LIVE00000000.cpk`.
+
+- `GET /api/liveupdate/forms` — Return counts (`A`–`E`), configured players, and clubs.
+- `POST /api/liveupdate/forms/set` — Set a single player (`{"player_id": 7511, "condition": "A"}`) or whole club (`{"team_id": 109, "condition": "B", "include_players": true}`).
+- `POST /api/liveupdate/forms/simulate` — Auto-generate a realistic Konami-style weekly A–E distribution across top OVR catalog players (`{"limit": 200, "seed": 42}`).
+- `POST /api/liveupdate/forms/clear` — Clear all configured weekly condition ratings.
+- `POST /api/liveupdate/forms/publish` — Build & register a new `LIVE00000000.cpk` (optional `{"version": 105}`, otherwise auto-increments `dlc_version + 1`). PES 2018 automatically downloads it on next login / Apply Live Update.
