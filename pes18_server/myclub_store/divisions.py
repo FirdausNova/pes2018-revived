@@ -146,7 +146,7 @@ class MyClubDivisionsMixin:
             """,
             (pid, coach_flag, int(st["season_no"]), opp_name, int(opp_tid), opp_side, home_goals, away_goals, wl, pts, now),
         )
-        gp_reward = 1500 if wl == "WIN" else (900 if wl == "DRAW" else 600)
+        gp_reward = 1100 if wl == "WIN" else (650 if wl == "DRAW" else 400)
         cur_gp = int(self._conn.execute("SELECT gp FROM myclub_profiles WHERE pid = ?", (pid,)).fetchone()["gp"])
         new_gp = cur_gp + gp_reward
         self._conn.execute("UPDATE myclub_profiles SET gp = ?, updated_at = ? WHERE pid = ?", (new_gp, now, pid))

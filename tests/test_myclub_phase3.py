@@ -50,9 +50,9 @@ class MyClubPhase3Test(unittest.TestCase):
 
     def test_schema_v11_and_starter_agents_seeded(self) -> None:
         self.assertEqual(self.db.get_myclub_schema_version(), MYCLUB_SCHEMA_VERSION)
-        self.assertEqual(MYCLUB_SCHEMA_VERSION, 13)
+        self.assertEqual(MYCLUB_SCHEMA_VERSION, 14)
         resp = self._call("CMD_GET_MYCLUB_AGENTLIST")
-        self.assertGreaterEqual(resp["agent_list_num"], 6)
+        self.assertGreaterEqual(resp["agent_list_num"], 4)
         items = [unpackb(b) for b in resp["agent_list"]]
         types = {it["type"] for it in items}
         self.assertIn("SCOUT", types)
@@ -99,16 +99,16 @@ class MyClubPhase3Test(unittest.TestCase):
         self.assertIn(gp_obj["gameplayer_id"], plist)
 
     def test_scout_simulator_combo_sign_and_sell(self) -> None:
-        # Simulator with 2 starter Scouts: 5★ LEAGUE_SPA + 5★ POSITION_CF
-        s1 = packb({"agent_id": 5001, "type": "SCOUT", "skill": "LEAGUE_SPA", "grade": 5, "team_id": 0, "nation_id": 0})
-        s2 = packb({"agent_id": 5002, "type": "SCOUT", "skill": "POSITION_CF", "grade": 5, "team_id": 0, "nation_id": 0})
+        # Simulator with 2 starter Scouts: 3★ LEAGUE_ENG + 3★ POSITION_CF
+        s1 = packb({"agent_id": 5001, "type": "SCOUT", "skill": "LEAGUE_ENG", "grade": 3, "team_id": 0, "nation_id": 0})
+        s2 = packb({"agent_id": 5003, "type": "SCOUT", "skill": "POSITION_CF", "grade": 3, "team_id": 0, "nation_id": 0})
         sim = self._call("CMD_GET_MYCLUB_PROCURABLE_GAMEPLAYERLIST_SCOUT", {"agent_list": [s1, s2], "agent_list_num": 2})
         self.assertGreater(sim["gameplayer_list_num"], 0)
         procurable_ids = {unpackb(b)["gameplayer_id"] for b in sim["gameplayer_list"]}
-        self.assertIn(34881, procurable_ids)  # Verified DP4 LaLiga CF
+        self.assertIn(110638, procurable_ids)  # Verified DP4 Silver English League CF
 
-        # Reverse lookup: which owned scouts match player 34881?
-        rev = self._call("CMD_GET_MYCLUB_PROCURABLE_SCOUTLIST_GAMEPLAYER", {"gameplayer": 34881})
+        # Reverse lookup: which owned scouts match player 110638?
+        rev = self._call("CMD_GET_MYCLUB_PROCURABLE_SCOUTLIST_GAMEPLAYER", {"gameplayer": 110638})
         self.assertGreaterEqual(rev["agent_list_num"], 2)
 
         # Combine & sign player at level 1
@@ -117,8 +117,8 @@ class MyClubPhase3Test(unittest.TestCase):
         self.assertIn(gp_obj["gameplayer_id"], procurable_ids)
         self.assertEqual(unpackb(gp_obj["level_info"])["level"], 1)
 
-        # Sell remaining 4★ LEAGUE_ENG starter scout (agent_id=5003)
-        s3 = packb({"agent_id": 5003, "type": "SCOUT", "skill": "LEAGUE_ENG", "grade": 4, "team_id": 0, "nation_id": 0})
+        # Sell remaining 3★ NATION_EURO starter scout (agent_id=5002)
+        s3 = packb({"agent_id": 5002, "type": "SCOUT", "skill": "NATION_EURO", "grade": 3, "team_id": 0, "nation_id": 0})
         sell = self._call("CMD_SELL_MYCLUB_SCOUT", {"agent_list": [s3]})
         self.assertGreater(sell["gain_gp"], 0)
 

@@ -155,6 +155,23 @@ class MyClubAgentsMixin:
             ).fetchone()
         return dict(row) if row else None
 
+    def _advance_agent_tutorial_in_tx(self, pid: int, is_scout: bool, now: int) -> None:
+        self._conn.execute(
+            "INSERT INTO myclub_economy_ledger (pid, delta_gp, delta_coins, reason, created_at) VALUES (?, 0, 0, ?, ?)",
+            (pid, "use_agent:scout" if is_scout else "use_agent:special", now),
+        )
+        row = self._conn.execute("SELECT progress_status FROM myclub_profiles WHERE pid = ?", (pid,)).fetchone()
+        cur_prog = str(row["progress_status"] or "") if row is not None else ""
+        nxt_prog = cur_prog
+        if cur_prog == "PROGRESS_CONTRACT_SPECIAL_AGENT" and not is_scout:
+            nxt_prog = "PROGRESS_SCOUT_SETTING"
+        elif cur_prog == "PROGRESS_SCOUT_SETTING" and is_scout:
+            nxt_prog = "PROGRESS_ACHIEVEMENT_LIST"
+        self._conn.execute(
+            "UPDATE myclub_profiles SET total_get_player_num = total_get_player_num + 1, progress_status = ?, updated_at = ? WHERE pid = ?",
+            (nxt_prog, now, pid),
+        )
+
     def use_myclub_agents(self, pid: int, agent_specs: list[dict[str, Any]]) -> tuple[bool, dict[str, Any]]:
         """Step 2 of ball-spin / Scout combo signing: consume owned agents & sign rolled DP4 player."""
         pid = int(pid)
@@ -174,7 +191,12 @@ class MyClubAgentsMixin:
                 target_level = 1
             else:
                 ag_def = self.get_effective_market_agent_by_id(int(matched[0]["agent_id"]))
-                candidates = filter_players_for_agent(ag_def) if ag_def else list(get_active_recruit_players())
+                if ag_def is not None:
+                    candidates = filter_players_for_agent(ag_def)
+                elif int(matched[0]["agent_id"]) == 9001:
+                    candidates = filter_players_for_agent({"min_rarity": 2, "max_rarity": 4})
+                else:
+                    candidates = list(get_active_recruit_players())
                 target_level = max(1, int(matched[0].get("target_level") or 30))
             owned_rows = self._conn.execute(
                 "SELECT gameplayer_id, uniform_number FROM myclub_players WHERE pid = ?",
@@ -206,11 +228,9 @@ class MyClubAgentsMixin:
                     """,
                     (pid, int(m["agent_id"]), str(m["agent_type"]), str(m["skill"]), int(m["grade"]), int(m["team_id"]), int(m["nation_id"])),
                 )
+            now = int(time.time())
             self._conn.execute("DELETE FROM myclub_owned_agents WHERE pid = ? AND count <= 0", (pid,))
-            self._conn.execute(
-                "UPDATE myclub_profiles SET total_get_player_num = total_get_player_num + 1, updated_at = ? WHERE pid = ?",
-                (int(time.time()), pid),
-            )
+            self._advance_agent_tutorial_in_tx(pid, is_scout, now)
             p_row = dict(
                 self._conn.execute(
                     "SELECT * FROM myclub_players WHERE pid = ? AND gameplayer_id = ?",

@@ -20,6 +20,7 @@ from .constants import (
     STARTER_GK_IDS,
     STARTER_ITEMS,
     STARTER_OUTFIELD_IDS,
+    WELCOME_INBOX_GP,
 )
 from .recruit_pool import STARTER_OWNED_AGENTS
 
@@ -104,9 +105,9 @@ class MyClubEconomyMixin:
         self._conn.execute(
             """
             INSERT INTO myclub_inbox (pid, title, item_type, amount, claimed, created_at)
-            VALUES (?, 'Welcome to PES 2018 Revived myClub!', 'GP', 10000, 0, ?)
+            VALUES (?, 'Welcome to PES 2018 Revived myClub!', 'GP', ?, 0, ?)
             """,
-            (pid, now),
+            (pid, WELCOME_INBOX_GP, now),
         )
         self._conn.execute(
             """

@@ -45,23 +45,23 @@ _FONT_5X7: dict[str, tuple[str, ...]] = {
 _CUP_THEMES: dict[int, tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int], str, str, str]] = {
     5001: (
         (10, 28, 56), (0, 128, 178), (0, 229, 255),
-        "STEP-UP TRIAL", "VS COM CHALLENGE CUP  1 MATCH", "10,000 GP",
+        "STEP-UP TRIAL", "VS COM CHALLENGE CUP  1 MATCH", "5,000 GP",
     ),
     5002: (
         (12, 18, 58), (34, 68, 152), (245, 197, 66),
-        "EUROPEAN CHAMPIONS", "3-MATCH KNOCKOUT CUP", "25,000 GP",
+        "EUROPEAN CHAMPIONS", "3-MATCH KNOCKOUT CUP", "10,000 GP",
     ),
     5003: (
         (34, 8, 20), (138, 20, 48), (255, 184, 48),
-        "SUPERSTAR LEGENDS", "3-MATCH LEAGUE  6 PTS TO CLEAR", "40,000 GP",
+        "SUPERSTAR LEGENDS", "3-MATCH LEAGUE  6 PTS TO CLEAR", "15,000 GP",
     ),
     5101: (
         (8, 42, 34), (16, 134, 96), (72, 245, 168),
-        "ONLINE STEP-UP", "ONLINE CHALLENGE CUP  1 MATCH", "15,000 GP",
+        "ONLINE STEP-UP", "ONLINE CHALLENGE CUP  1 MATCH", "5,000 GP",
     ),
     5102: (
         (28, 12, 54), (96, 36, 164), (255, 206, 72),
-        "ONLINE CHAMPIONS", "3-MATCH LEAGUE  4 PTS TO CLEAR", "30,000 GP",
+        "ONLINE CHAMPIONS", "3-MATCH LEAGUE  4 PTS TO CLEAR", "10,000 GP",
     ),
 }
 

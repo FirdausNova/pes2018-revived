@@ -46,8 +46,8 @@ class TestMyClubPhase4e(unittest.TestCase):
         return resp
 
     def test_achievements_list_set_read_claim_and_idempotency(self) -> None:
-        self.assertEqual(MYCLUB_SCHEMA_VERSION, 13)
-        self.assertEqual(self.db.get_myclub_schema_version(), 13)
+        self.assertEqual(MYCLUB_SCHEMA_VERSION, 14)
+        self.assertEqual(self.db.get_myclub_schema_version(), 14)
 
         lst0 = self._call("CMD_GET_MYCLUB_ACHIEVEMENTLIST")
         self.assertEqual(lst0["achievement_list_num"], 10)
@@ -55,7 +55,7 @@ class TestMyClubPhase4e(unittest.TestCase):
         self.assertIn("PLAY_VSCOM_MATCH", cats)
         self.assertIn("JOIN_VSCOM_COMPE", cats)
 
-        # Increment PLAY_VSCOM_MATCH to 1 -> becomes claimable (2,000 GP)
+        # Increment PLAY_VSCOM_MATCH to 1 -> becomes claimable (500 GP)
         self._call("CMD_SET_MYCLUB_ACHIEVEMENT", {"achievement_category": "PLAY_VSCOM_MATCH"})
         self._call("CMD_SEND_MYCLUB_READ_ACHIEVEMENTLIST", {"achievement_category_list": ["PLAY_VSCOM_MATCH"]})
         lst1 = [unpackb(b) for b in self._call("CMD_GET_MYCLUB_ACHIEVEMENTLIST")["achievement_list"]]
@@ -66,12 +66,12 @@ class TestMyClubPhase4e(unittest.TestCase):
         gp_before = self.db.ensure_myclub_profile(self.pid)["gp"]
         recv = self._call("CMD_RECV_MYCLUB_ACHIEVEMENT_BONUS", {"achievement_category": "PLAY_VSCOM_MATCH", "is_all": "NO"})
         self.assertEqual(len(recv["recv_achievement_list"]), 1)
-        self.assertEqual(self.db.ensure_myclub_profile(self.pid)["gp"], gp_before + 2000)
+        self.assertEqual(self.db.ensure_myclub_profile(self.pid)["gp"], gp_before + 500)
 
         # Second claim on same milestone must be idempotent (0 rewards)
         recv2 = self._call("CMD_RECV_MYCLUB_ACHIEVEMENT_BONUS", {"achievement_category": "PLAY_VSCOM_MATCH", "is_all": "NO"})
         self.assertEqual(len(recv2["recv_achievement_list"]), 0)
-        self.assertEqual(self.db.ensure_myclub_profile(self.pid)["gp"], gp_before + 2000)
+        self.assertEqual(self.db.ensure_myclub_profile(self.pid)["gp"], gp_before + 500)
 
     def test_coach_contract_update_special_training_coins_wishlist_and_myclub_complg(self) -> None:
         # 1. Coach free Norma contract extension
@@ -193,7 +193,7 @@ class TestMyClubPhase4e(unittest.TestCase):
         u0 = self._call("CMD_GET_MYCLUB_USER_INFO")
         self.assertEqual(u0["progress_status"], "PROGRESS_CREATE_TEAM")
         self.assertEqual(u0["pes_point"], 750)
-        self.assertEqual(u0["gp"], 10000)
+        self.assertEqual(u0["gp"], 0)
         self.assertEqual(self._call("CMD_GET_MYCLUB_GAMEPLAYERLIST")["gameplayer_list_num"], 0)
 
         # 2. Special Coach registration + Authentic 4 starter managers (Sabatini, Aramburu, Fischer, Roldan)
@@ -224,19 +224,34 @@ class TestMyClubPhase4e(unittest.TestCase):
         self.assertEqual(u1["pes_point"], 750)
         self.assertEqual(self._call("CMD_GET_MYCLUB_GAMEPLAYERLIST")["gameplayer_list_num"], 23)
 
-        # 3. Walk tutorial progress status to PROGRESS_CONTINUE_MYCLUB
-        cur = "PROGRESS_MEMBER_CHANGE"
-        for expected in (
-            "PROGRESS_CONTRACT_SPECIAL_AGENT",
-            "PROGRESS_SCOUT_SETTING",
-            "PROGRESS_ACHIEVEMENT_LIST",
-            "PROGRESS_INFO_MYCLUB",
-            "PROGRESS_CONTINUE_MYCLUB",
-        ):
-            nxt = self._call("CMD_SEND_MYCLUB_PROGRESS_STATUS", {"status": cur})["next_status"]
-            self.assertEqual(nxt, expected)
-            cur = nxt
+        # 3. Real PES2018.exe tutorial auto-progression (ZERO loop: Special Agent -> Scout -> Records -> Continue!)
+        # Client only sends CMD_SEND_MYCLUB_PROGRESS_STATUS after MEMBER_CHANGE, then relies on server auto-advance.
+        nxt0 = self._call("CMD_SEND_MYCLUB_PROGRESS_STATUS", {"status": "PROGRESS_MEMBER_CHANGE"})["next_status"]
+        self.assertEqual(nxt0, "PROGRESS_CONTRACT_SPECIAL_AGENT")
+        self._call(
+            "CMD_USE_MYCLUB_AGENT",
+            {
+                "agent_list": [packb({"agent_id": 9001, "type": "SPECIAL", "skill": "SPECIAL", "grade": 5, "team_id": 0, "nation_id": 0})],
+                "agent_list_num": 1,
+            },
+        )
+        self.assertEqual(self._call("CMD_GET_MYCLUB_USER_INFO")["progress_status"], "PROGRESS_SCOUT_SETTING")
+        self._call(
+            "CMD_USE_MYCLUB_AGENT",
+            {
+                "agent_list": [packb({"agent_id": 5001, "type": "SCOUT", "skill": "LEAGUE_ENG", "grade": 3, "team_id": 0, "nation_id": 0})],
+                "agent_list_num": 1,
+            },
+        )
+        self.assertEqual(self._call("CMD_GET_MYCLUB_USER_INFO")["progress_status"], "PROGRESS_ACHIEVEMENT_LIST")
+        # Records claim finishes tutorial cleanly and monotonic guard prevents rewinding!
+        claim = self._call("CMD_RECV_MYCLUB_ACHIEVEMENT_BONUS", {"achievement_category": "GET_PLAYER_BY_SPECIAL_AGENT", "is_all": "NO"})
+        self.assertEqual(len(claim["recv_achievement_list"]), 1)
         self.assertEqual(self._call("CMD_GET_MYCLUB_USER_INFO")["progress_status"], "PROGRESS_CONTINUE_MYCLUB")
+        self.assertEqual(
+            self._call("CMD_SEND_MYCLUB_PROGRESS_STATUS", {"status": "PROGRESS_MEMBER_CHANGE"})["next_status"],
+            "PROGRESS_CONTINUE_MYCLUB",
+        )
 
         # 4. Daily Login Bonus (grants once per UTC day to Inbox, idempotent on repeat) & Event Feed
         lb1 = self._call("CMD_GET_MYCLUB_LOGIN_BONUS")

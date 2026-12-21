@@ -16,19 +16,18 @@ from .constants import (
 )
 from .training import _compute_level_from_exp
 
-# Authentic PES2018.exe achievement_category enum values (0x254447D & 0x2544080)
-# Each tuple: (category, title_prefix, [(target_value, reward_gp), ...])
+# Authentic Konami PES 2018 myClub Records/Achievements scale (500..5,000 GP)
 MYCLUB_ACHIEVEMENT_DEFS: tuple[tuple[str, str, tuple[tuple[int, int], ...]], ...] = (
-    ("PLAY_VSCOM_MATCH", "VS COM Matches", ((1, 2000), (5, 5000), (20, 15000))),
-    ("JOIN_VSCOM_COMPE", "VS COM Challenge Cup", ((1, 3000), (3, 10000))),
-    ("PLAY_RANK_MATCH", "myClub Divisions Matches", ((1, 3000), (5, 8000), (20, 20000))),
-    ("PLAY_RANK_MATCH_COACH", "myClub Divisions (SIM)", ((1, 2000), (5, 6000))),
-    ("GET_PLAYER_BY_TOP_AGENT", "Top Agent Signings", ((1, 2500), (5, 10000))),
-    ("GET_PLAYER_BY_SPECIAL_AGENT", "Special Agent Signings", ((1, 2500), (5, 10000))),
-    ("GET_PLAYER_BY_SCOUT", "Scout Signings", ((1, 2000), (5, 8000))),
-    ("GET_COACH", "Managers Signed", ((1, 2000), (3, 5000))),
-    ("EXTEND_PLAYER_CONTRACT", "Contract Renewals", ((1, 1500), (10, 5000))),
-    ("RECV_PRESENT", "Inbox Claims", ((1, 1000), (5, 5000))),
+    ("PLAY_VSCOM_MATCH", "VS COM Matches", ((1, 500), (5, 1500), (20, 5000))),
+    ("JOIN_VSCOM_COMPE", "VS COM Challenge Cup", ((1, 1000), (3, 3000))),
+    ("PLAY_RANK_MATCH", "myClub Divisions Matches", ((1, 1000), (5, 2500), (20, 5000))),
+    ("PLAY_RANK_MATCH_COACH", "myClub Divisions (SIM)", ((1, 500), (5, 2000))),
+    ("GET_PLAYER_BY_TOP_AGENT", "Top Agent Signings", ((1, 500), (5, 2000))),
+    ("GET_PLAYER_BY_SPECIAL_AGENT", "Special Agent Signings", ((1, 500), (5, 2000))),
+    ("GET_PLAYER_BY_SCOUT", "Scout Signings", ((1, 500), (5, 2000))),
+    ("GET_COACH", "Managers Signed", ((1, 500), (3, 1500))),
+    ("EXTEND_PLAYER_CONTRACT", "Contract Renewals", ((1, 500), (10, 2000))),
+    ("RECV_PRESENT", "Inbox Claims", ((1, 500), (5, 1500))),
 )
 _ACHIEVEMENT_MAP = {cat: (title, miles) for cat, title, miles in MYCLUB_ACHIEVEMENT_DEFS}
 
@@ -56,10 +55,12 @@ class MyClubAchievementsMixin:
             "SELECT COUNT(*) FROM myclub_economy_ledger WHERE pid = ? AND reason LIKE 'buy_agent:10%'", (pid,)
         ).fetchone()[0]
         spec_ag = self._conn.execute(
-            "SELECT COUNT(*) FROM myclub_economy_ledger WHERE pid = ? AND reason LIKE 'buy_agent:20%'", (pid,)
+            "SELECT COUNT(*) FROM myclub_economy_ledger WHERE pid = ? AND (reason LIKE 'buy_agent:20%' OR reason = 'use_agent:special')",
+            (pid,),
         ).fetchone()[0]
         scout_sign = self._conn.execute(
-            "SELECT COUNT(*) FROM myclub_economy_ledger WHERE pid = ? AND reason LIKE '%scout%'", (pid,)
+            "SELECT COUNT(*) FROM myclub_economy_ledger WHERE pid = ? AND (reason LIKE '%scout%' OR reason = 'use_agent:scout')",
+            (pid,),
         ).fetchone()[0]
         ext_cnt = self._conn.execute(
             "SELECT COUNT(*) FROM myclub_economy_ledger WHERE pid = ? AND reason LIKE 'extend_player%'", (pid,)
@@ -128,24 +129,37 @@ class MyClubAchievementsMixin:
             )
             return new_val
 
+    def _finish_records_tutorial_in_tx(self, pid: int, now: int) -> None:
+        self._conn.execute(
+            """
+            UPDATE myclub_profiles SET progress_status = 'PROGRESS_CONTINUE_MYCLUB', updated_at = ?
+            WHERE pid = ? AND progress_status IN (
+                'PROGRESS_CONTRACT_SPECIAL_AGENT', 'PROGRESS_SCOUT_SETTING',
+                'PROGRESS_ACHIEVEMENT_LIST', 'PROGRESS_INFO_MYCLUB'
+            )
+            """,
+            (now, int(pid)),
+        )
+
     def mark_myclub_achievements_read(self, pid: int, categories: list[str]) -> None:
         pid, now = int(pid), int(time.time())
         with self._conn:
             if not categories:
                 self._conn.execute("UPDATE myclub_achievements SET is_new = 0, updated_at = ? WHERE pid = ?", (now, pid))
-                return
-            for cat in categories:
-                c = str(cat or "").strip().upper()
-                if not c:
-                    continue
-                self._conn.execute(
-                    """
-                    INSERT INTO myclub_achievements (pid, category, value, received_level, is_new, updated_at)
-                    VALUES (?, ?, 0, 0, 0, ?)
-                    ON CONFLICT(pid, category) DO UPDATE SET is_new = 0, updated_at = excluded.updated_at
-                    """,
-                    (pid, c, now),
-                )
+            else:
+                for cat in categories:
+                    c = str(cat or "").strip().upper()
+                    if not c:
+                        continue
+                    self._conn.execute(
+                        """
+                        INSERT INTO myclub_achievements (pid, category, value, received_level, is_new, updated_at)
+                        VALUES (?, ?, 0, 0, 0, ?)
+                        ON CONFLICT(pid, category) DO UPDATE SET is_new = 0, updated_at = excluded.updated_at
+                        """,
+                        (pid, c, now),
+                    )
+            self._finish_records_tutorial_in_tx(pid, now)
 
     def claim_myclub_achievements(
         self, pid: int, category: str = "", claim_all: bool = False
@@ -201,6 +215,7 @@ class MyClubAchievementsMixin:
                 new_gp = cur_gp + total_added
                 self._conn.execute("UPDATE myclub_profiles SET gp = ?, updated_at = ? WHERE pid = ?", (new_gp, now, pid))
                 self._conn.execute("UPDATE players SET gp = ? WHERE pid = ?", (new_gp, pid))
+            self._finish_records_tutorial_in_tx(pid, now)
         return claimed
 
     def update_myclub_coach_contract(self, pid: int, coach_unique_id: int) -> dict[str, int]:

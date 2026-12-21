@@ -77,6 +77,8 @@ class MyClubSchemaMixin:
                     self._migrate_myclub_v12(now)
                 if current < 13:
                     self._migrate_myclub_v13(now)
+                if current < 14:
+                    self._migrate_myclub_v14(now)
 
     def _migrate_myclub_v3(self, now: int) -> None:
         """v3: add coach adaptability_rate, multi-coach squad slots, items, staff & extras."""
@@ -260,5 +262,19 @@ class MyClubSchemaMixin:
         """v13: record myclub_login_bonus table creation (via MYCLUB_SCHEMA_DDL)."""
         self._conn.execute(
             "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (13, ?)",
+            (now,),
+        )
+
+    def _migrate_myclub_v14(self, now: int) -> None:
+        """v14: rebalance Challenge Cup GP rewards to authentic PES 2018 scale & unstick looped tutorials."""
+        from .compev_catalog import DEFAULT_COMPEV_CUPS
+
+        for c in DEFAULT_COMPEV_CUPS:
+            self._conn.execute(
+                "UPDATE myclub_compev_catalog SET first_reward_gp = ?, repeat_reward_gp = ?, updated_at = ? WHERE compe_id = ?",
+                (int(c["first_reward_gp"]), int(c["repeat_reward_gp"]), now, int(c["compe_id"])),
+            )
+        self._conn.execute(
+            "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (14, ?)",
             (now,),
         )

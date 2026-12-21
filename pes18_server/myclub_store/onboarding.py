@@ -17,22 +17,24 @@ from .constants import (
     DEFAULT_PLAYER_CONTRACT_TERM,
     DEFAULT_PLAYER_SLOT_MAX,
     DEFAULT_SCOUT_SLOT_MAX,
+    RESET_TEAM_GP,
     STARTER_COACH_IDS,
     VALID_PROGRESS_STATUSES,
+    WELCOME_INBOX_GP,
 )
 from .economy import deterministic_starter_selection
 from .recruit_pool import MARKET_COACHES
 from .starter_managers import DEFAULT_STARTER_MANAGERS, STARTER_MANAGERS_BY_ID
 
-# 7-day rolling Daily Login Bonus campaign (present_type, title, amount)
+# Authentic Konami PES 2018 7-day rolling Daily Login Bonus campaign (7,500 GP + 70 Coins / week)
 DAILY_LOGIN_BONUS_SCHEDULE: tuple[tuple[str, str, int], ...] = (
-    ("GP", "Daily Login Bonus - Day 1 (3,000 GP)", 3000),
-    ("PES_POINT", "Daily Login Bonus - Day 2 (50 Coins)", 50),
-    ("GP", "Daily Login Bonus - Day 3 (5,000 GP)", 5000),
-    ("PES_POINT", "Daily Login Bonus - Day 4 (50 Coins)", 50),
-    ("GP", "Daily Login Bonus - Day 5 (7,500 GP)", 7500),
-    ("PES_POINT", "Daily Login Bonus - Day 6 (100 Coins)", 100),
-    ("GP", "Daily Login Bonus - Day 7 (10,000 GP)", 10000),
+    ("GP", "Daily Login Bonus - Day 1 (1,000 GP)", 1000),
+    ("PES_POINT", "Daily Login Bonus - Day 2 (20 Coins)", 20),
+    ("GP", "Daily Login Bonus - Day 3 (1,500 GP)", 1500),
+    ("PES_POINT", "Daily Login Bonus - Day 4 (20 Coins)", 20),
+    ("GP", "Daily Login Bonus - Day 5 (2,000 GP)", 2000),
+    ("PES_POINT", "Daily Login Bonus - Day 6 (30 Coins)", 30),
+    ("GP", "Daily Login Bonus - Day 7 (3,000 GP)", 3000),
 )
 
 _RESET_TABLES: tuple[str, ...] = (
@@ -82,7 +84,7 @@ class MyClubOnboardingMixin:
         """Atomically wipe myClub club data & set progress_status=PROGRESS_CREATE_TEAM (preserves Coins)."""
         pid = int(pid)
         prof = self.ensure_myclub_profile(pid)
-        keep_coins = max(DEFAULT_MYCLUB_COINS, int(prof["pes_point"]))
+        keep_coins = max(0, int(prof["pes_point"]))
         now = int(time.time())
         with self._conn:
             for tbl in _RESET_TABLES:
@@ -101,17 +103,17 @@ class MyClubOnboardingMixin:
                     updated_at = ?
                 WHERE pid = ?
                 """,
-                (DEFAULT_MYCLUB_GP, keep_coins, DEFAULT_PLAYER_SLOT_MAX, DEFAULT_SCOUT_SLOT_MAX, now, pid),
+                (RESET_TEAM_GP, keep_coins, DEFAULT_PLAYER_SLOT_MAX, DEFAULT_SCOUT_SLOT_MAX, now, pid),
             )
             self._conn.execute(
                 "UPDATE players SET gp = ?, pes_point = ? WHERE pid = ?",
-                (DEFAULT_MYCLUB_GP, keep_coins, pid),
+                (RESET_TEAM_GP, keep_coins, pid),
             )
             self._conn.execute(
                 "INSERT INTO myclub_economy_ledger (pid, delta_gp, delta_coins, reason, created_at) VALUES (?, 0, 0, 'reset_team', ?)",
                 (pid, now),
             )
-        return {"gp": DEFAULT_MYCLUB_GP, "pes_point": keep_coins, "progress_status": "PROGRESS_CREATE_TEAM"}
+        return {"gp": RESET_TEAM_GP, "pes_point": keep_coins, "progress_status": "PROGRESS_CREATE_TEAM"}
 
     def _provision_created_squad_in_tx(
         self, pid: int, sel_cid: int, mgmt: int, adapt: int,
@@ -201,8 +203,8 @@ class MyClubOnboardingMixin:
                 (pid, int(commentary_id or 0), int(hometown_nation_id or 0), str(hometown_label or "")[:32], str(hometown_name or "")[:48]),
             )
             self._conn.execute(
-                "INSERT INTO myclub_inbox (pid, title, item_type, amount, claimed, created_at) VALUES (?, 'Welcome to PES 2018 Revived myClub!', 'GP', 10000, 0, ?)",
-                (pid, now),
+                "INSERT INTO myclub_inbox (pid, title, item_type, amount, claimed, created_at) VALUES (?, 'Welcome to PES 2018 Revived myClub!', 'GP', ?, 0, ?)",
+                (pid, WELCOME_INBOX_GP, now),
             )
             self._seed_starter_items_and_agents(pid)
         return {
@@ -212,11 +214,15 @@ class MyClubOnboardingMixin:
         }
 
     def advance_myclub_progress_status(self, pid: int, current_status: str) -> str:
-        """Advance onboarding/tutorial state machine and persist next_status atomically."""
+        """Advance onboarding/tutorial state machine monotonically and persist next_status."""
         pid = int(pid)
         prof = self.ensure_myclub_profile(pid)
-        base = str(current_status or prof["progress_status"] or "PROGRESS_CONTINUE_MYCLUB").strip().upper()
-        nxt = next_myclub_progress_status(base)
+        db_cur = str(prof["progress_status"] or "PROGRESS_CONTINUE_MYCLUB").strip().upper()
+        req_cur = str(current_status or db_cur).strip().upper()
+        req_nxt = next_myclub_progress_status(req_cur)
+        db_idx = VALID_PROGRESS_STATUSES.index(db_cur) if db_cur in VALID_PROGRESS_STATUSES else len(VALID_PROGRESS_STATUSES) - 1
+        nxt_idx = VALID_PROGRESS_STATUSES.index(req_nxt) if req_nxt in VALID_PROGRESS_STATUSES else len(VALID_PROGRESS_STATUSES) - 1
+        nxt = VALID_PROGRESS_STATUSES[max(db_idx, nxt_idx)]
         now = int(time.time())
         with self._conn:
             self._conn.execute(

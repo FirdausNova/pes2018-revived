@@ -157,13 +157,13 @@ def _compute_vscom_outcome(
     cont_win = (int(st["cont_win_num"]) + 1) if game_res == "WIN" else 0
     today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
     is_first_win = game_res == "WIN" and str(st["first_win_day"]) != today
-    base_gp = 1200 if game_res == "WIN" else (700 if game_res == "DRAW" else 450)
+    base_gp = 950 if game_res == "WIN" else (550 if game_res == "DRAW" else 350)
     rank_rate, team_rate = _CPU_TIER_PROFILE[old_level][3], 110
     gp_bonus_list = [
         {"bonus_kind": "TEAM_LEVEL", "bonus_rate": team_rate},
         {"bonus_kind": "GAME_RANK", "bonus_rate": rank_rate},
     ]
-    gain_gp = int(round(base_gp * (team_rate / 100.0) * (rank_rate / 100.0))) + (3000 if is_first_win else 0)
+    gain_gp = int(round(base_gp * (team_rate / 100.0) * (rank_rate / 100.0))) + (1500 if is_first_win else 0)
     rng = random.Random(int(time.time() * 1000) ^ (pid << 4) ^ match_num)
     scout_skill = rng.choice(_SCOUT_REWARD_SKILLS)
     scout_grade = 4 if (game_res == "WIN" and old_level in ("VERYHARD", "HARDEST", "LEGEND")) else (

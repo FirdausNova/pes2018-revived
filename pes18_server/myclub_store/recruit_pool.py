@@ -174,14 +174,12 @@ MARKET_AGENTS: tuple[dict[str, Any], ...] = (
 
 MARKET_AGENT_BY_ID: dict[int, dict[str, Any]] = {int(a["agent_id"]): a for a in MARKET_AGENTS}
 
-# Starter Scouts + 1 free Special Agent ticket seeded for every account in schema v4
+# Authentic Konami PES 2018 starter kit: 1 tutorial Special Agent + 3 modest 3* Silver-cap Scouts
 STARTER_OWNED_AGENTS: tuple[dict[str, Any], ...] = (
     {"agent_id": 9001, "type": "SPECIAL", "skill": "SPECIAL", "grade": 5, "team_id": 0, "nation_id": 0, "count": 1, "target_level": 30, "name": "Welcome Special Agent", "sell_gp": 0},
-    {"agent_id": 5001, "type": "SCOUT", "skill": "LEAGUE_SPA", "grade": 5, "team_id": 0, "nation_id": 0, "count": 1, "target_level": 1, "name": "", "sell_gp": 500},
-    {"agent_id": 5002, "type": "SCOUT", "skill": "POSITION_CF", "grade": 5, "team_id": 0, "nation_id": 0, "count": 1, "target_level": 1, "name": "", "sell_gp": 500},
-    {"agent_id": 5003, "type": "SCOUT", "skill": "LEAGUE_ENG", "grade": 4, "team_id": 0, "nation_id": 0, "count": 1, "target_level": 1, "name": "", "sell_gp": 350},
-    {"agent_id": 5004, "type": "SCOUT", "skill": "NATION_EURO", "grade": 4, "team_id": 0, "nation_id": 0, "count": 1, "target_level": 1, "name": "", "sell_gp": 350},
-    {"agent_id": 5005, "type": "SCOUT", "skill": "POSITION_CB", "grade": 4, "team_id": 0, "nation_id": 0, "count": 1, "target_level": 1, "name": "", "sell_gp": 350},
+    {"agent_id": 5001, "type": "SCOUT", "skill": "LEAGUE_ENG", "grade": 3, "team_id": 0, "nation_id": 0, "count": 1, "target_level": 1, "name": "", "sell_gp": 250},
+    {"agent_id": 5002, "type": "SCOUT", "skill": "NATION_EURO", "grade": 3, "team_id": 0, "nation_id": 0, "count": 1, "target_level": 1, "name": "", "sell_gp": 250},
+    {"agent_id": 5003, "type": "SCOUT", "skill": "POSITION_CF", "grade": 3, "team_id": 0, "nation_id": 0, "count": 1, "target_level": 1, "name": "", "sell_gp": 250},
 )
 
 # Verified PES 2018 DP4 Coach.bin IDs for Sign Managers (formation_data="" loads real Coach.bin tactics!)
