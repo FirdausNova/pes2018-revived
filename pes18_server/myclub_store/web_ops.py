@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 from typing import Any
 
 from .recruit_catalog import get_team_name
 
-VALID_INBOX_TYPES = ("GP", "PES_POINT")
+VALID_INBOX_TYPES = ("GP", "PES_POINT", "SPECIAL_AGENT", "TOP_AGENT", "SCOUT", "ITEM")
 VALID_NEWS_KINDS = ("EVENT", "URGENT")
 
 
@@ -17,6 +18,40 @@ class MyClubWebOpsMixin:
 
     _conn: sqlite3.Connection
 
+    def _build_inbox_payload(self, itype: str, extra: dict[str, Any]) -> dict[str, Any]:
+        if itype in ("SPECIAL_AGENT", "TOP_AGENT"):
+            aid = int(extra.get("agent_id") or extra.get("entity_id") or (1001 if itype == "TOP_AGENT" else 9001))
+            ag = self.get_effective_market_agent_by_id(aid) if hasattr(self, "get_effective_market_agent_by_id") else None
+            default_nm = "Welcome Special Agent" if aid == 9001 else (str(ag["name"]) if ag else f"Special Agent #{aid}")
+            return {
+                "entity_id": aid,
+                "name": str(extra.get("name") or default_nm)[:80],
+                "skill": str(extra.get("skill") or (ag["skill"] if ag else ("TOP_POSITION_LARGE_FW" if itype == "TOP_AGENT" else "SPECIAL"))),
+                "grade": max(1, min(5, int(extra.get("grade") or (ag["grade"] if ag else 5)))),
+                "target_level": max(1, min(50, int(extra.get("target_level") or (ag["target_level"] if ag else 30)))),
+                "bgm_id": int(extra.get("bgm_id") or (ag["bgm_id"] if ag else 1)),
+            }
+        if itype == "SCOUT":
+            grade = max(1, min(5, int(extra.get("grade") or 3)))
+            skill = str(extra.get("skill") or "LEAGUE_ENG").strip().upper() or "LEAGUE_ENG"
+            return {
+                "entity_id": int(extra.get("entity_id") or extra.get("agent_id") or 5099),
+                "name": str(extra.get("name") or f"{grade}★ Scout ({skill})")[:80],
+                "skill": skill, "grade": grade,
+                "team_id": max(0, int(extra.get("team_id") or 0)),
+                "nation_id": max(0, int(extra.get("nation_id") or 0)),
+                "target_level": 1, "sell_gp": grade * 100, "bgm_id": 0,
+            }
+        if itype == "ITEM":
+            sub = str(extra.get("item_sub_type") or "EXTEND_PLAYER").strip().upper() or "EXTEND_PLAYER"
+            return {
+                "item_sub_type": sub,
+                "item_variation": str(extra.get("item_variation") or "NONE").strip().upper() or "NONE",
+                "item_effect_arg": int(extra.get("item_effect_arg") or (5 if "ADAPT" in sub else (10 if "MANAGE" in sub else 0))),
+                "name": str(extra.get("name") or sub)[:80],
+            }
+        return {}
+
     def send_myclub_inbox_gift(
         self,
         pid: int | str,
@@ -24,19 +59,20 @@ class MyClubWebOpsMixin:
         title: str,
         item_type: str = "GP",
         amount: int = 1000,
+        extra: dict[str, Any] | None = None,
     ) -> tuple[bool, list[dict[str, int]] | str]:
-        """Atomically deliver a custom Inbox gift to one pid or broadcast to all myClub clubs."""
+        """Atomically deliver a custom Inbox gift (GP, Coins, Agent, Scout, or Item) to 1 or all clubs."""
         clean_title = str(title or "").strip()[:120]
         if not clean_title:
             return False, "title is required"
         itype = str(item_type or "GP").strip().upper()
-        if itype in ("COINS", "COIN", "MYCLUB_COINS"):
-            itype = "PES_POINT"
+        itype = {"COINS": "PES_POINT", "COIN": "PES_POINT", "MYCLUB_COINS": "PES_POINT", "AGENT": "SPECIAL_AGENT"}.get(itype, itype)
         if itype not in VALID_INBOX_TYPES:
             return False, f"item_type must be one of {VALID_INBOX_TYPES}"
-        amt = int(amount or 0)
+        amt = int(amount or (1 if itype not in ("GP", "PES_POINT") else 0))
         if amt <= 0:
             return False, "amount must be > 0"
+        payload_s = json.dumps(self._build_inbox_payload(itype, extra or {}))
         now = int(time.time())
         target_pids: list[int] = []
         if str(pid).strip().lower() in ("all", "*", "0"):
@@ -54,8 +90,8 @@ class MyClubWebOpsMixin:
         with self._conn:
             for tpid in target_pids:
                 cur = self._conn.execute(
-                    "INSERT INTO myclub_inbox (pid, title, item_type, amount, claimed, created_at) VALUES (?, ?, ?, ?, 0, ?)",
-                    (tpid, clean_title, itype, amt, now),
+                    "INSERT INTO myclub_inbox (pid, title, item_type, amount, claimed, created_at, payload_json) VALUES (?, ?, ?, ?, 0, ?, ?)",
+                    (tpid, clean_title, itype, amt, now, payload_s),
                 )
                 delivered.append({"pid": tpid, "present_id": int(cur.lastrowid or 0)})
         return True, delivered

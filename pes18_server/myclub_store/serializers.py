@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import json
 from typing import Any
 
 from ..msgpack_codec import packb
@@ -196,31 +197,45 @@ def pack_myclub_present(row: dict[str, Any]) -> bytes:
     item_type = str(row.get("item_type") or "GP").upper()
     amount = int(row.get("amount") or 0)
     title = str(row.get("title") or "Gift")
+    raw_meta = row.get("payload_json") or "{}"
+    try:
+        meta = json.loads(raw_meta) if isinstance(raw_meta, str) else (dict(raw_meta) if isinstance(raw_meta, dict) else {})
+    except Exception:
+        meta = {}
+    is_agent = item_type in ("SPECIAL_AGENT", "TOP_AGENT", "SCOUT")
+    is_item = item_type == "ITEM"
+    content_name = str(meta.get("name") or "")
+    if not content_name:
+        if is_agent:
+            content_name = title
+        elif is_item:
+            content_name = str(meta.get("item_sub_type") or title)
+        else:
+            content_name = f"{amount:,} {item_type}" if amount > 0 else title
+    item_sub = {
+        "item_type": str(meta.get("item_sub_type") or "") if is_item else "",
+        "item_variation": str(meta.get("item_variation") or "NONE") if is_item else "",
+        "item_effect_arg": int(meta.get("item_effect_arg") or 0) if is_item else 0,
+        "count": amount if is_item else 0,
+        "pes_point_price": int(meta.get("pes_point_price") or 0) if is_item else 0,
+    }
     return packb(
         {
             "present_id": int(row["present_id"]),
-            "name": f"{amount:,} {item_type}" if amount > 0 else title,
+            "name": content_name,
             "title": title,
-            "body": f"Reward: {amount:,} {item_type}",
-            "entity_id": 0,
-            "grade": 0,
-            "skill": "",
-            "player_level": 0,
-            "contract_term": 0,
+            "body": str(meta.get("body") or f"Reward: {content_name}"),
+            "entity_id": int(meta.get("entity_id") or 0),
+            "grade": int(meta.get("grade") or (5 if item_type in ("SPECIAL_AGENT", "TOP_AGENT") else 0)),
+            "skill": str(meta.get("skill") or ("SPECIAL" if item_type == "SPECIAL_AGENT" else "")),
+            "player_level": int(meta.get("target_level") or (30 if item_type in ("SPECIAL_AGENT", "TOP_AGENT") else 0)),
+            "contract_term": int(meta.get("contract_term") or 0),
             "present_type": item_type,
-            "item": packb(
-                {
-                    "item_type": "",
-                    "item_variation": "",
-                    "item_effect_arg": 0,
-                    "count": 0,
-                    "pes_point_price": 0,
-                }
-            ),
+            "item": packb(item_sub),
             "date": int(row.get("created_at") or 0),
             "count": amount,
-            "team_id": 0,
-            "nation_id": 0,
+            "team_id": int(meta.get("team_id") or 0),
+            "nation_id": int(meta.get("nation_id") or 0),
         }
     )
 

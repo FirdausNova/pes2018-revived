@@ -219,8 +219,43 @@ class MyClubEconomyMixin:
         ).fetchall()
         return [dict(r) for r in rows]
 
+    def _apply_inbox_payload_in_tx(self, pid: int, item_type: str, amount: int, meta: dict[str, Any], title: str) -> None:
+        if item_type in ("SPECIAL_AGENT", "TOP_AGENT", "SCOUT"):
+            atype = "SCOUT" if item_type == "SCOUT" else ("TOP" if item_type == "TOP_AGENT" else "SPECIAL")
+            aid = int(meta.get("entity_id") or (5099 if atype == "SCOUT" else 9001))
+            skill = str(meta.get("skill") or ("LEAGUE_ENG" if atype == "SCOUT" else "SPECIAL"))
+            grade = max(1, min(5, int(meta.get("grade") or (3 if atype == "SCOUT" else 5))))
+            tid, nid = int(meta.get("team_id") or 0), int(meta.get("nation_id") or 0)
+            tlvl = max(1, min(50, int(meta.get("target_level") or (1 if atype == "SCOUT" else 30))))
+            name = str(meta.get("name") or ("" if atype == "SCOUT" else title))
+            sell_gp = int(meta.get("sell_gp") or (grade * 100 if atype == "SCOUT" else 0))
+            bgm_id = int(meta.get("bgm_id") or (0 if atype == "SCOUT" else 1))
+            self._conn.execute(
+                """
+                INSERT INTO myclub_owned_agents
+                    (pid, agent_id, agent_type, skill, grade, team_id, nation_id, count, target_level, name, sell_gp, bgm_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(pid, agent_id, agent_type, skill, grade, team_id, nation_id)
+                DO UPDATE SET count = count + excluded.count, name = COALESCE(NULLIF(excluded.name, ''), name)
+                """,
+                (pid, aid, atype, skill, grade, tid, nid, max(1, amount), tlvl, name, sell_gp, bgm_id),
+            )
+        elif item_type == "ITEM":
+            sub = str(meta.get("item_sub_type") or "EXTEND_PLAYER").strip().upper()
+            var = str(meta.get("item_variation") or "NONE").strip().upper() or "NONE"
+            earg = int(meta.get("item_effect_arg") or 0)
+            price = int(meta.get("pes_point_price") or (10 if sub == "RECOVERY_ALL" else 0))
+            self._conn.execute(
+                """
+                INSERT INTO myclub_items (pid, item_type, item_variation, item_effect_arg, count, pes_point_price)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(pid, item_type, item_variation) DO UPDATE SET count = count + excluded.count
+                """,
+                (pid, sub, var, earg, max(1, amount), price),
+            )
+
     def claim_myclub_inbox_item(self, pid: int, present_id: int) -> tuple[bool, str]:
-        """Atomically claim a single inbox item and credit its currency reward."""
+        """Atomically claim a single inbox item (GP, Coins, Special/Top Agent, Scout, or Item)."""
         pid, present_id = int(pid), int(present_id)
         now = int(time.time())
         with self._conn:
@@ -234,20 +269,28 @@ class MyClubEconomyMixin:
                 return False, "Inbox item already claimed"
             amount = int(row["amount"])
             item_type = str(row["item_type"]).upper()
+            raw_meta = row["payload_json"] if "payload_json" in row.keys() else "{}"
+            try:
+                meta = json.loads(raw_meta or "{}") if isinstance(raw_meta, str) else {}
+            except Exception:
+                meta = {}
             d_gp = amount if item_type == "GP" else 0
             d_coins = amount if item_type == "PES_POINT" else 0
             self._conn.execute(
                 "UPDATE myclub_inbox SET claimed = 1 WHERE present_id = ? AND pid = ?",
                 (present_id, pid),
             )
-            self._conn.execute(
-                "UPDATE myclub_profiles SET gp = gp + ?, pes_point = pes_point + ?, updated_at = ? WHERE pid = ?",
-                (d_gp, d_coins, now, pid),
-            )
-            self._conn.execute(
-                "UPDATE players SET gp = gp + ?, pes_point = pes_point + ? WHERE pid = ?",
-                (d_gp, d_coins, pid),
-            )
+            if d_gp or d_coins:
+                self._conn.execute(
+                    "UPDATE myclub_profiles SET gp = gp + ?, pes_point = pes_point + ?, updated_at = ? WHERE pid = ?",
+                    (d_gp, d_coins, now, pid),
+                )
+                self._conn.execute(
+                    "UPDATE players SET gp = gp + ?, pes_point = pes_point + ? WHERE pid = ?",
+                    (d_gp, d_coins, pid),
+                )
+            else:
+                self._apply_inbox_payload_in_tx(pid, item_type, amount, meta, str(row["title"] or "Gift"))
             self._conn.execute(
                 """
                 INSERT INTO myclub_economy_ledger (pid, delta_gp, delta_coins, reason, created_at)

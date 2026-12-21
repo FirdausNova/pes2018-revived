@@ -111,20 +111,29 @@ Reset a player's myClub team back to onboarding (`PROGRESS_CREATE_TEAM`, `0 GP`,
 List unclaimed inbox gifts (`all=1` includes already-claimed gifts).
 
 ### `POST /api/myclub/inbox/send`
-Deliver a custom gift directly to one player's myClub Inbox **or broadcast to all myClub clubs** (`pid: "all"`). Appears immediately in-game under **myClub → Inbox** (`present_num` badge updates on next menu refresh).
+Deliver a custom gift directly to one player's myClub Inbox **or broadcast to all myClub clubs** (`pid: "all"`). Supports **GP**, **myClub Coins**, **Special Agents**, **Top Agents**, **Scouts**, and **Consumable Items**. Appears immediately in-game under **myClub → Inbox** (`present_num` badge updates on next menu refresh); claiming a Special Agent, Top Agent, or Scout atomically adds it to the player's Contract list ready to spin.
 
 | Field | Type | Required | Description |
 |---|---|:-:|---|
 | `pid` | `int \| "all"` | Yes | Specific `pid`, or `"all"` to broadcast to every myClub club |
-| `title` | `string` | Yes | Gift title shown in Inbox (max 120 chars) |
-| `item_type` | `string` | No | `"GP"` (default) or `"PES_POINT"` (alias `"COINS"`) |
-| `amount` | `int` | Yes | Quantity of GP or myClub Coins (`> 0`) |
+| `title` | `string` | Yes | Title column text shown in Inbox (e.g. `Veterans Bonus`, `myClub Starter Kit`) |
+| `item_type` | `string` | No | `"GP"`, `"PES_POINT"` (`"COINS"`), `"SPECIAL_AGENT"`, `"TOP_AGENT"`, `"SCOUT"`, or `"ITEM"` |
+| `amount` | `int` | Yes | Quantity (GP/Coins amount, or `1+` for Agents/Scouts/Items) |
+| `agent_id` | `int` | Opt | For `SPECIAL_AGENT`/`TOP_AGENT`: market agent ID (e.g. `2001`, `2003`, `9001`, `1001..1004`; auto-resolves name, skill & pool) |
+| `name` | `string` | Opt | Custom Content column label (e.g. `PES2017-18 Special Agent`) |
+| `grade` / `skill` | `int` / `string` | Opt | For `SCOUT`: star grade (`1`–`5`) and skill (`LEAGUE_ENG`, `POSITION_CF`, `NATION_EURO`, etc.) |
+| `item_sub_type` | `string` | Opt | For `ITEM`: `EXTEND_PLAYER`, `RECOVERY_ALL`, `TACTICS_TRAINING`, `IMPROVE_MANAGEMENT` |
 
 ```bash
-# Broadcast 10,000 GP Jump Start Campaign gift to all myClub players
+# 1. Broadcast 10,000 GP Jump Start Campaign gift to all myClub players
 curl -X POST http://127.0.0.1/api/myclub/inbox/send \
   -H "Content-Type: application/json" \
   -d '{"pid": "all", "title": "Jump Start Campaign Bonus", "item_type": "GP", "amount": 10000}'
+
+# 2. Send a Special Agent (e.g. #2001 PES 18 Revived Stars) to player #2's Inbox
+curl -X POST http://127.0.0.1/api/myclub/inbox/send \
+  -H "Content-Type: application/json" \
+  -d '{"pid": 2, "title": "Veterans Bonus", "item_type": "SPECIAL_AGENT", "agent_id": 2001, "name": "PES 18 Special Agent", "amount": 1}'
 ```
 
 ### `POST /api/myclub/inbox/delete`

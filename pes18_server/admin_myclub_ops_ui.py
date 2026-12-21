@@ -37,6 +37,52 @@ def _render_news_rows(items: list[dict[str, Any]]) -> str:
     return "".join(out)
 
 
+def _render_inbox_sender_box(pid_opts_inbox: str, agent_opts: str) -> str:
+    return (
+        "  <div class='mc-box'>\n"
+        "    <label><b>1. Send Custom myClub Inbox Gift</b> <span class='mc-muted'>(GP / Coins / Special Agent / Top Agent / Scout / Item — API: <code>POST /api/myclub/inbox/send</code>)</span></label>\n"
+        "    <form method='POST' action='/admin/myclub/inbox/send' style='margin-top:6px'>\n"
+        "      <div style='display:flex;gap:8px;flex-wrap:wrap;align-items:center'>\n"
+        f"        <select name='pid'>{pid_opts_inbox}</select>\n"
+        "        <select name='item_type' id='mc-in-type' onchange='mcToggleInboxFields()'>"
+        "<option value='GP'>GP</option><option value='PES_POINT'>myClub Coins</option>"
+        "<option value='SPECIAL_AGENT'>Special Agent</option><option value='TOP_AGENT'>Top Agent</option>"
+        "<option value='SCOUT'>Scout (1★-5★)</option><option value='ITEM'>Consumable Item</option></select>\n"
+        "        <input type='text' name='title' required maxlength='120' placeholder='Title (e.g. Veterans Bonus)' style='width:210px'>\n"
+        "        <input type='number' name='amount' id='mc-in-amt' value='10000' min='1' style='width:95px' title='Quantity'>\n"
+        "        <button type='submit' class='primary sm'>+ Send to Inbox</button>\n"
+        "      </div>\n"
+        "      <div id='mc-in-agent-row' style='display:none;margin-top:6px;gap:8px;flex-wrap:wrap;align-items:center'>\n"
+        f"        <label class='mc-muted'>Agent:</label><select name='agent_id'>{agent_opts}</select>\n"
+        "        <input type='text' name='name' placeholder='Custom Agent Label (opt)' maxlength='80' style='width:200px'>\n"
+        "      </div>\n"
+        "      <div id='mc-in-scout-row' style='display:none;margin-top:6px;gap:8px;flex-wrap:wrap;align-items:center'>\n"
+        "        <label class='mc-muted'>Scout:</label>"
+        "<select name='grade'><option value='5'>5★ (Black)</option><option value='4'>4★ (Gold)</option>"
+        "<option value='3' selected>3★ (Silver)</option><option value='2'>2★ (Bronze)</option><option value='1'>1★ (White)</option></select>\n"
+        "        <select name='skill'><option value='LEAGUE_ENG'>English League</option><option value='LEAGUE_SPA'>Spanish League</option>"
+        "<option value='LEAGUE_ITA'>Italian League</option><option value='LEAGUE_FRA'>French League</option>"
+        "<option value='NATION_EURO'>Europe</option><option value='NATION_AME'>America</option>"
+        "<option value='POSITION_CF'>Position: CF</option><option value='POSITION_LWG'>Position: LWF</option>"
+        "<option value='POSITION_CMF'>Position: CMF</option><option value='POSITION_CB'>Position: CB</option></select>\n"
+        "      </div>\n"
+        "      <div id='mc-in-item-row' style='display:none;margin-top:6px;gap:8px;flex-wrap:wrap;align-items:center'>\n"
+        "        <label class='mc-muted'>Item:</label>"
+        "<select name='item_sub_type'><option value='EXTEND_PLAYER'>Contract Renewal Ticket</option>"
+        "<option value='RECOVERY_ALL'>Stamina Recovery</option><option value='TACTICS_TRAINING'>Tactical Training</option>"
+        "<option value='IMPROVE_MANAGEMENT'>Management Skills Boost</option></select>\n"
+        "      </div>\n"
+        "    </form>\n"
+        "    <script>function mcToggleInboxFields(){var t=document.getElementById('mc-in-type').value;"
+        "document.getElementById('mc-in-agent-row').style.display=(t==='SPECIAL_AGENT'||t==='TOP_AGENT')?'flex':'none';"
+        "document.getElementById('mc-in-scout-row').style.display=(t==='SCOUT')?'flex':'none';"
+        "document.getElementById('mc-in-item-row').style.display=(t==='ITEM')?'flex':'none';"
+        "var a=document.getElementById('mc-in-amt');if(t==='GP'&&a.value==='1')a.value='10000';"
+        "else if(t!=='GP'&&t!=='PES_POINT')a.value='1';}</script>\n"
+        "  </div>\n"
+    )
+
+
 def render_myclub_ops_section(db: Database) -> str:
     """Render /admin card for Custom myClub Inbox, myClub Ticker/Popup News & Club Switcher."""
     profiles = db._conn.execute(
@@ -57,6 +103,11 @@ def render_myclub_ops_section(db: Database) -> str:
         for r in profiles
     )
     pid_opts_inbox = "<option value='all'>ALL myClub Clubs (Broadcast)</option>" + pid_opts_single
+    agents = db.get_effective_market_agents()
+    agent_opts = "<option value='9001'>#9001 Welcome Special Agent (Silver+)</option>" + "".join(
+        f"<option value='{int(a['agent_id'])}'>#{int(a['agent_id'])} [{html.escape(str(a['type']))}] {html.escape(str(a['name']))}</option>"
+        for a in agents
+    )
     news_items = db.list_myclub_custom_news(include_disabled=True)
     club_form = (
         "<form method='POST' action='/admin/myclub/club/update' class='inline-form' style='gap:8px;flex-wrap:wrap'>"
@@ -71,16 +122,7 @@ def render_myclub_ops_section(db: Database) -> str:
     return (
         "<div class='card' id='mc-ops-card'>\n"
         "  <h2 style='margin-top:0'>myClub Inbox Gifts, News/Popups &amp; Club Editor</h2>\n"
-        "  <div class='mc-box'>\n"
-        "    <label><b>1. Send Custom myClub Inbox Gift</b> <span class='mc-muted'>(API: <code>POST /api/myclub/inbox/send</code>)</span></label>\n"
-        "    <form method='POST' action='/admin/myclub/inbox/send' class='inline-form' style='margin-top:6px;gap:8px;flex-wrap:wrap'>\n"
-        f"      <select name='pid'>{pid_opts_inbox}</select>\n"
-        "      <input type='text' name='title' required maxlength='120' placeholder='e.g. Jump Start Campaign Bonus' style='width:220px'>\n"
-        "      <select name='item_type'><option value='GP'>GP</option><option value='PES_POINT'>myClub Coins</option></select>\n"
-        "      <input type='number' name='amount' value='10000' min='1' step='50' style='width:105px'>\n"
-        "      <button type='submit' class='primary sm'>+ Send to Inbox</button>\n"
-        "    </form>\n"
-        "  </div>\n"
+        f"{_render_inbox_sender_box(pid_opts_inbox, agent_opts)}"
         "  <div class='mc-box'>\n"
         "    <label><b>2. Custom myClub News (Bottom Ticker &amp; Full-Screen Campaign Popup)</b> <span class='mc-muted'>(API: <code>/api/myclub/news/*</code>)</span></label>\n"
         "    <form method='POST' action='/admin/myclub/news/create' style='margin-top:6px'>\n"

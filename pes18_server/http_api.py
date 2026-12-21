@@ -165,7 +165,7 @@ class ApiHttpHandlersMixin:
     def _api_send_myclub_inbox(self, params: dict[str, Any]) -> tuple[int, str, bytes]:
         raw_pid = params.get("pid", "all")
         try:
-            amount = int(params.get("amount") or 0)
+            amount = int(params.get("amount") or 1)
         except (TypeError, ValueError):
             return _json_resp(400, {"ok": False, "error": "Invalid amount"})
         ok, res = self.db.send_myclub_inbox_gift(
@@ -173,6 +173,7 @@ class ApiHttpHandlersMixin:
             title=str(params.get("title") or ""),
             item_type=str(params.get("item_type") or "GP"),
             amount=amount,
+            extra=params,
         )
         if not ok:
             return _json_resp(400, {"ok": False, "error": str(res)})

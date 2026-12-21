@@ -135,7 +135,7 @@ class AdminMyClubHttpMixin:
 
     def _handle_admin_mc_inbox_send(self, params: dict[str, str]) -> tuple[int, str, bytes]:
         try:
-            amt = int(params.get("amount") or "0")
+            amt = int(params.get("amount") or "1")
         except ValueError:
             return self._redirect("/admin?err=Invalid+Inbox+amount")
         ok, res = self.db.send_myclub_inbox_gift(
@@ -143,6 +143,7 @@ class AdminMyClubHttpMixin:
             title=str(params.get("title") or ""),
             item_type=str(params.get("item_type") or "GP"),
             amount=amt,
+            extra=params,
         )
         if ok and isinstance(res, list):
             return self._redirect(f"/admin?msg={urllib.parse.quote_plus(f'Sent Inbox gift to {len(res)} club(s)')}")

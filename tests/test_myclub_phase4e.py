@@ -46,8 +46,8 @@ class TestMyClubPhase4e(unittest.TestCase):
         return resp
 
     def test_achievements_list_set_read_claim_and_idempotency(self) -> None:
-        self.assertEqual(MYCLUB_SCHEMA_VERSION, 14)
-        self.assertEqual(self.db.get_myclub_schema_version(), 14)
+        self.assertEqual(MYCLUB_SCHEMA_VERSION, 15)
+        self.assertEqual(self.db.get_myclub_schema_version(), 15)
 
         lst0 = self._call("CMD_GET_MYCLUB_ACHIEVEMENTLIST")
         self.assertEqual(lst0["achievement_list_num"], 10)
@@ -297,15 +297,29 @@ class TestMyClubPhase4e(unittest.TestCase):
         self.assertEqual(sc_a, 200)
         self.assertEqual(_json.loads(body_a)["account"]["team_name"], "Web Arsenal FC")
 
-        # 2. Custom Inbox gift via JSON API (broadcast & single) -> visible in CMD_GET_MYCLUB_PRESENTLIST
+        # 2. Custom Inbox gifts via JSON API (Coins + Special Agent + 5★ Scout + Item) -> claim & spin!
         sc_in, _, body_in = http._route(
             "POST", "/api/myclub/inbox/send",
             _json.dumps({"pid": "all", "title": "Jump Start Bonus", "item_type": "COINS", "amount": 100}).encode(),
         )
         self.assertEqual(sc_in, 200)
         self.assertEqual(_json.loads(body_in)["delivered_count"], 1)
+        sc_ag, _, _ = http._route(
+            "POST", "/api/myclub/inbox/send",
+            _json.dumps({"pid": self.pid, "title": "Veterans Bonus", "item_type": "SPECIAL_AGENT", "agent_id": 2001, "name": "PES 18 Special Agent", "amount": 1}).encode(),
+        )
+        self.assertEqual(sc_ag, 200)
         plist = [unpackb(b) for b in self._call("CMD_GET_MYCLUB_PRESENTLIST")["present_list"]]
         self.assertTrue(any(p["title"] == "Jump Start Bonus" and p["present_type"] == "PES_POINT" and p["count"] == 100 for p in plist))
+        ag_pres = next(p for p in plist if p["present_type"] == "SPECIAL_AGENT" and p["entity_id"] == 2001)
+        self.assertEqual((ag_pres["title"], ag_pres["name"], ag_pres["count"]), ("Veterans Bonus", "PES 18 Special Agent", 1))
+        # Claim Special Agent from Inbox -> immediately ownable & spinnable via CMD_USE_MYCLUB_AGENT!
+        self._call("CMD_RECV_MYCLUB_PRESENT", {"present_id": ag_pres["present_id"], "is_all": "NO"})
+        spin = self._call(
+            "CMD_USE_MYCLUB_AGENT",
+            {"agent_list": [packb({"agent_id": 2001, "type": "SPECIAL", "skill": "SPECIAL", "grade": 5, "team_id": 0, "nation_id": 0})], "agent_list_num": 1},
+        )
+        self.assertTrue(spin["gameplayer"])
 
         # 3. Custom myClub EVENT ticker + URGENT popup via JSON API -> live TCP commands return them!
         http._route(

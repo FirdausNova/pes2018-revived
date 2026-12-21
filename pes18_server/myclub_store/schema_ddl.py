@@ -81,7 +81,8 @@ CREATE TABLE IF NOT EXISTS myclub_inbox (
     item_type TEXT NOT NULL DEFAULT 'GP',
     amount INTEGER NOT NULL DEFAULT 0,
     claimed INTEGER NOT NULL DEFAULT 0,
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    payload_json TEXT NOT NULL DEFAULT '{}'
 );
 
 CREATE TABLE IF NOT EXISTS myclub_items (

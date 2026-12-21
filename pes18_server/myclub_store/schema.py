@@ -79,6 +79,8 @@ class MyClubSchemaMixin:
                     self._migrate_myclub_v13(now)
                 if current < 14:
                     self._migrate_myclub_v14(now)
+                if current < 15:
+                    self._migrate_myclub_v15(now)
 
     def _migrate_myclub_v3(self, now: int) -> None:
         """v3: add coach adaptability_rate, multi-coach squad slots, items, staff & extras."""
@@ -276,5 +278,15 @@ class MyClubSchemaMixin:
             )
         self._conn.execute(
             "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (14, ?)",
+            (now,),
+        )
+
+    def _migrate_myclub_v15(self, now: int) -> None:
+        """v15: add myclub_inbox.payload_json for Special Agent, Top Agent, Scout & Item inbox gifts."""
+        cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(myclub_inbox)").fetchall()}
+        if "payload_json" not in cols:
+            self._conn.execute("ALTER TABLE myclub_inbox ADD COLUMN payload_json TEXT NOT NULL DEFAULT '{}'")
+        self._conn.execute(
+            "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (15, ?)",
             (now,),
         )
