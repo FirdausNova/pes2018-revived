@@ -566,6 +566,7 @@ class _ChannelState:
     tx_ack_sent: bool = False
     last_tx_ack_ts: float = 0.0
     seen_data: bool = False
+    log_count: int = 0
     last_logged_client_ack: int = 0
     unacked_rel: list[tuple[int, bytes, float]] = field(default_factory=list)
     sniffer: _MspStreamSniffer = field(default_factory=_MspStreamSniffer)
@@ -956,8 +957,8 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
         by_target: dict[tuple[str, int], tuple[_RelayPeer, list[bytes], list[bytes], list[bytes]]] = {}
         addr = peer.addr
         for m in new_rel_msgs:
-            if peer.data_log_count < 30:
-                peer.data_log_count += 1
+            if ch_st.log_count < 6:
+                ch_st.log_count += 1
                 log.info(
                     "GameRelay APP ch=%d ft=%d rel %s:%d node=%d (%dB): %s",
                     ch.channel,
@@ -983,8 +984,8 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
             self._relay_cs_message(peer, ch.channel, m, kind="rel", by_target=by_target)
         for kind, items in (("q0", ch.imm_q0), ("q1", ch.imm_q1)):
             for m in items:
-                if peer.data_log_count < 30:
-                    peer.data_log_count += 1
+                if ch_st.log_count < 6:
+                    ch_st.log_count += 1
                     log.info(
                         "GameRelay APP ch=%d ft=%d %s %s:%d node=%d (%dB): %s",
                         ch.channel,
@@ -1006,7 +1007,7 @@ class _GameRelayProtocol(asyncio.DatagramProtocol):
             ch_st.tx_ack_sent = True
             ch_st.last_tx_ack_ts = now
             return LltcpChunk(channel=ch.channel, frame_type=ch.frame_type, ack_seq=ch_st.recv_ack_seq)
-        if should_send_tx_unlock_ack(ch_st, now, has_payload=has_payload):
+        if ch.channel in peer.open_channels and should_send_tx_unlock_ack(ch_st, now, has_payload=has_payload):
             if not ch_st.tx_ack_sent:
                 log.info(
                     "GameRelay CS TX-UNLOCK %s:%d node=%d ch=%d ack=%d",

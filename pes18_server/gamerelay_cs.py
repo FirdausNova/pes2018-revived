@@ -11,11 +11,11 @@ PES2018.exe MODE_CS channel assignments (all 4 callers of sub_140F590D0):
   - ch=6  (sub_140FCC740) : mode 0 (Direct raw)
   - ch=7  (sub_140FC3C50) : mode 3 (Broadcast: raw C->S, src-enveloped S->C)
   - ch=8  (sub_140FC3C50) : mode 3 (Broadcast: raw C->S, src-enveloped S->C)
-  - ch=9  (sub_140FCCE80) : mode 0 (Direct raw)
+  - ch=9  (sub_140FCCE80) : mode 0 (Lockstep input relay: raw C->S -> 1B (node<<3) header S->ALL incl. self!)
   - ch=10 (sub_140FCCE80) : mode 2 (Broadcast: raw C->S, src-enveloped S->C)
-  - ch=11 (sub_140FCCE80) : mode 0 (Direct raw)
+  - ch=11 (sub_140FCCE80) : mode 0 (C->S telemetry sink; no RecvCh11 in PES2018.exe)
   - ch=12 (sub_140FCCE80) : mode 2 (Broadcast: raw C->S, src-enveloped S->C)
-  - ch=13 (sub_140FCCE80) : mode 0 (Direct raw)
+  - ch=13 (sub_140FCCE80) : mode 0 (C->S 3B RTT/delay monitor; S->C is 4-bit quality nibble map)
   - ch=14 (sub_140F9FD90) : mode 1 (Unicast Msp: dst-enveloped C->S, src-enveloped S->C)
   - ch=15 (sub_140F9FD90) : mode 2 (Broadcast Msp: raw C->S, src-enveloped S->C)
 """
@@ -27,10 +27,28 @@ from typing import Any, Callable
 
 log = logging.getLogger("pes18.gamerelay")
 
-MODE_CS_DIRECT_CHANNELS: frozenset[int] = frozenset({6, 9, 11, 13})
+MODE_CS_DIRECT_CHANNELS: frozenset[int] = frozenset({6})
+MODE_CS_LOCKSTEP_CHANNELS: frozenset[int] = frozenset({9})
+MODE_CS_SERVER_SINK_CHANNELS: frozenset[int] = frozenset({11, 13})
 MODE_CS_UNICAST_CHANNELS: frozenset[int] = frozenset({14})
 MODE_CS_BROADCAST_CHANNELS: frozenset[int] = frozenset({7, 8, 10, 12, 15})
 CS_TX_UNLOCK_RETRY_INTERVAL = 0.25
+
+
+def build_cs_ch9_envelope(payload: bytes, *, src_node_id: int, extra_bits: int = 0) -> bytes:
+    """Build 1-byte ch=9 S->C header + payload (PES2018.exe 0x140FD5210 / 0x140FD5050).
+
+    byte[0] = ((src_node_id & 0x1F) << 3) | (extra_bits & 0x07).
+    """
+    return bytes([((src_node_id & 0x1F) << 3) | (extra_bits & 0x07)]) + payload
+
+
+def parse_cs_ch9_envelope(data: bytes) -> tuple[int, int, bytes] | None:
+    """Parse 1-byte ch=9 S->C header (0x140FD5050) -> (src_node_id, extra_byte, payload)."""
+    if len(data) < 2:
+        return None
+    b0 = data[0]
+    return (b0 >> 3) & 0x1F, (b0 << 5) & 0xFF, data[1:]
 
 
 def should_send_tx_unlock_ack(ch_st: Any, now: float, *, has_payload: bool) -> bool:
@@ -142,7 +160,24 @@ def route_cs_channel_message(
                 _append_target(by_target, dst, kind, out_msg)
         return
 
-    # Mode 0 (ch=6,9,11,13) or other direct channels: forward raw bytes without 2B header.
+    if channel in MODE_CS_LOCKSTEP_CHANNELS:
+        # Mode 0 (ch=9 lockstep input relay): in MODE_CS, client skips local loopback
+        # (*(a1+0xB0)==0 in sub_140FCE2F0) and RecvCh9 (sub_140FCDDA0 -> 0x140FD5050)
+        # unconditionally strips 1-byte header (src_node_id<<3 | extra>>5) and checks
+        # src_node_id == self_node_id (0x141DCCE0E). Server MUST wrap and broadcast to ALL
+        # session peers INCLUDING sender!
+        out_msg = build_cs_ch9_envelope(msg, src_node_id=sender.node_id)
+        for dst in peers.values():
+            if dst.ch5_open:
+                _append_target(by_target, dst, kind, out_msg)
+        return
+
+    if channel in MODE_CS_SERVER_SINK_CHANNELS:
+        # Mode 0 C->S server-only channels (ch=11 telemetry, ch=13 3B RTT/delay monitor):
+        # ACK locally; never forward raw C->S bytes to peers (0x140FCC0C0 rejects 3B C->S).
+        return
+
+    # Mode 0 (ch=6) or other direct channels: forward raw bytes without 2B header.
     for dst in peers.values():
         if dst.addr != sender.addr and dst.ch5_open:
             _append_target(by_target, dst, kind, msg)

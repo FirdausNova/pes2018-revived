@@ -7,6 +7,7 @@ import struct
 import unittest
 
 from pes18_server.config import ServerConfig
+from pes18_server.gamerelay_cs import build_cs_ch9_envelope, parse_cs_ch9_envelope
 from pes18_server.gamerelay_server import (
     CTRL_FIN,
     CTRL_SYN,
@@ -225,6 +226,64 @@ class TestGameRelayModeCsRouting(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([(c.channel, c.frame_type, c.ack_seq) for c in m_rearm.chunks], [(14, 14, 0)])
         finally:
             t1.close()
+            await srv.stop()
+
+    async def test_mode_cs_ch9_lockstep_self_echo_and_ch11_ch13_sinks(self) -> None:
+        """Verify ch=9 wraps 1-byte (src_node_id<<3) header and echoes to ALL peers incl. sender; ch=11/13 do not forward."""
+        cfg = ServerConfig(bind_host="127.0.0.1", public_host="127.0.0.1", gamerelay_udp_port=0)
+        srv = Pes18GameRelayServer(cfg)
+        await srv.start()
+        loop = asyncio.get_running_loop()
+        t1, c1 = await loop.create_datagram_endpoint(_UdpClient, remote_addr=("127.0.0.1", srv.bound_port))
+        t2, c2 = await loop.create_datagram_endpoint(_UdpClient, remote_addr=("127.0.0.1", srv.bound_port))
+        try:
+            chs = [LLTCP_CS_CONTROL_CHANNEL, 9, 10, 11, 12, 13]
+            k1 = await _open_cs_peer(t1, c1, 0x10203040, chs)
+            k2 = await _open_cs_peer(t2, c2, 0x50607080, chs)
+
+            # C1 sends raw lockstep payload on ch=9 -> BOTH C1 (self-loopback) AND C2 receive bytes([1<<3]) + payload!
+            lockstep_p1 = b"\x01\x02\x03\x04\x05\x06"
+            t1.sendto(
+                wrap_outer_packet(
+                    build_middle_packet(1, [LltcpChunk(channel=9, frame_type=9, ack_seq=0, imm_q0=[lockstep_p1])]),
+                    k1,
+                )
+            )
+            expected_p1 = build_cs_ch9_envelope(lockstep_p1, src_node_id=1)
+            self.assertEqual(parse_cs_ch9_envelope(expected_p1), (1, 0, lockstep_p1))
+            # C1 receives self-loopback (and possibly its one-time TX-unlock empty chunk)
+            got_self = []
+            for _ in range(2):
+                pkt = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c1.inbox.get(), timeout=2.0), k1)[1])  # type: ignore[index]
+                assert pkt is not None
+                got_self.extend(pkt.chunks[0].imm_q0)
+            self.assertEqual(got_self, [expected_p1])
+            m2_ch9 = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c2.inbox.get(), timeout=2.0), k2)[1])  # type: ignore[index]
+            assert m2_ch9 is not None
+            self.assertEqual(m2_ch9.chunks[0].channel, 9)
+            self.assertEqual(m2_ch9.chunks[0].imm_q0, [expected_p1])
+
+            # C1 sends on ch=11 (telemetry) and ch=13 (3B RTT/delay) -> ACKed locally to C1, NEVER forwarded to C2
+            t1.sendto(
+                wrap_outer_packet(
+                    build_middle_packet(
+                        2,
+                        [
+                            LltcpChunk(channel=11, frame_type=11, ack_seq=0, reliable_groups=[(0, [b"log"])]),
+                            LltcpChunk(channel=13, frame_type=13, ack_seq=0, reliable_groups=[(0, [b"\x00\x10\x02"])]),
+                        ],
+                    ),
+                    k1,
+                )
+            )
+            m1_sink_ack = parse_middle_packet(unwrap_outer_packet(await asyncio.wait_for(c1.inbox.get(), timeout=2.0), k1)[1])  # type: ignore[index]
+            assert m1_sink_ack is not None
+            self.assertEqual([(c.channel, c.ack_seq) for c in m1_sink_ack.chunks], [(11, 1), (13, 1)])
+            with self.assertRaises(asyncio.TimeoutError):
+                await asyncio.wait_for(c2.inbox.get(), timeout=0.08)
+        finally:
+            t1.close()
+            t2.close()
             await srv.stop()
 
 
