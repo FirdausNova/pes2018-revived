@@ -373,9 +373,11 @@ class MyClubAgentsMixin:
                 "INSERT INTO myclub_economy_ledger (pid, delta_gp, delta_coins, reason, created_at) VALUES (?, ?, ?, ?, ?)",
                 (pid, -cost_gp, -cost_coins, f"rent_player:{gp_id}", now),
             )
+            loan_term = int(entry.get("matches") or 10) * 90
+            loan_lim = max(30, min(50, int(entry.get("level_limit") or 42)))
             self._conn.execute(
                 "INSERT OR REPLACE INTO myclub_rental_players (pid, gameplayer_id, contract_term, rented_at) VALUES (?, ?, ?, ?)",
-                (pid, gp_id, DEFAULT_PLAYER_CONTRACT_TERM, now),
+                (pid, gp_id, loan_term, now),
             )
             used_nums = {int(r["uniform_number"]) for r in self._conn.execute("SELECT uniform_number FROM myclub_players WHERE pid = ?", (pid,)).fetchall()}
             uni = next((n for n in range(1, 100) if n not in used_nums), 99)
@@ -385,8 +387,8 @@ class MyClubAgentsMixin:
                 INSERT OR IGNORE INTO myclub_players
                     (pid, gameplayer_id, level, level_limit, exp_total, contract_term,
                      tiredness, uniform_number, games, goals, assists, is_protected)
-                VALUES (?, ?, 30, 30, ?, ?, 0, ?, 0, 0, 0, 0)
+                VALUES (?, ?, 30, ?, ?, ?, 0, ?, 0, 0, 0, 0)
                 """,
-                (pid, gp_id, exp30, DEFAULT_PLAYER_CONTRACT_TERM, uni),
+                (pid, gp_id, loan_lim, exp30, loan_term, uni),
             )
         return True, {"gp": new_gp, "pes_point": new_coins}

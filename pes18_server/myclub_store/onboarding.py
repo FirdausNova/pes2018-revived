@@ -23,7 +23,7 @@ from .constants import (
     WELCOME_INBOX_GP,
 )
 from .economy import deterministic_starter_selection
-from .recruit_pool import MARKET_COACHES
+from .recruit_pool import LOAN_PLAYER_BY_ID, MARKET_COACHES
 from .starter_managers import DEFAULT_STARTER_MANAGERS, STARTER_MANAGERS_BY_ID
 
 # Authentic Konami PES 2018 7-day rolling Daily Login Bonus campaign (7,500 GP + 70 Coins / week)
@@ -129,14 +129,17 @@ class MyClubOnboardingMixin:
         squad_ids = list(player_ids[:18])
         added_rental = rental_gpid > 0 and rental_gpid not in player_ids
         if added_rental:
+            loan_meta = LOAN_PLAYER_BY_ID.get(rental_gpid, {})
+            loan_term = int(loan_meta.get("matches") or 5) * 90
+            loan_lim = max(30, min(50, int(loan_meta.get("level_limit") or 42)))
             squad_ids[10] = rental_gpid
             self._conn.execute(
-                "INSERT OR REPLACE INTO myclub_players (pid, gameplayer_id, level, level_limit, exp_total, contract_term, tiredness, uniform_number, games, goals, assists, is_protected) VALUES (?, ?, 30, 30, ?, ?, 0, 10, 0, 0, 0, 0)",
-                (pid, rental_gpid, DEFAULT_LEVEL_NEED_EXP[29], DEFAULT_PLAYER_CONTRACT_TERM),
+                "INSERT OR REPLACE INTO myclub_players (pid, gameplayer_id, level, level_limit, exp_total, contract_term, tiredness, uniform_number, games, goals, assists, is_protected) VALUES (?, ?, 30, ?, ?, ?, 0, 10, 0, 0, 0, 0)",
+                (pid, rental_gpid, loan_lim, DEFAULT_LEVEL_NEED_EXP[29], loan_term),
             )
             self._conn.execute(
                 "INSERT OR REPLACE INTO myclub_rental_players (pid, gameplayer_id, contract_term, rented_at) VALUES (?, ?, ?, ?)",
-                (pid, rental_gpid, DEFAULT_PLAYER_CONTRACT_TERM, now),
+                (pid, rental_gpid, loan_term, now),
             )
         for idx, gp_id in enumerate(player_ids, start=1):
             self._conn.execute(

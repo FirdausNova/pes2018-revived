@@ -5,19 +5,22 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from ..myclub_store.constants import DEFAULT_LEVEL_NEED_EXP, DEFAULT_PLAYER_CONTRACT_TERM
+from ..myclub_store.constants import CONTRACT_MINUTES_PER_MATCH, DEFAULT_LEVEL_NEED_EXP, DEFAULT_PLAYER_CONTRACT_TERM
 from ..myclub_store.recruit_serializers import pack_market_coach, pack_rental_player_entry
 from ..myclub_store.serializers import pack_myclub_coach
 from .session import ClientSession
 
 
-def _make_loan_player_row(gp_id: int) -> dict[str, Any]:
+def _make_loan_player_row(entry: dict[str, Any]) -> dict[str, Any]:
+    matches = int(entry.get("matches") or 0)
+    term = matches * CONTRACT_MINUTES_PER_MATCH if matches > 0 else DEFAULT_PLAYER_CONTRACT_TERM
+    lvl_lim = max(30, min(50, int(entry.get("level_limit") or 42)))
     return {
-        "gameplayer_id": int(gp_id),
+        "gameplayer_id": int(entry["gameplayer_id"]),
         "level": 30,
-        "level_limit": 30,
+        "level_limit": lvl_lim,
         "exp_total": DEFAULT_LEVEL_NEED_EXP[29],
-        "contract_term": DEFAULT_PLAYER_CONTRACT_TERM,
+        "contract_term": term,
         "tiredness": 0,
         "uniform_number": 10,
         "games": 0,
@@ -96,7 +99,7 @@ class MyClubManagersHandlersMixin:
         catalog = self.db.list_myclub_loan_catalog(pid)
         packed = [
             pack_rental_player_entry(
-                _make_loan_player_row(int(e["gameplayer_id"])),
+                _make_loan_player_row(e),
                 gp=int(e["gp"]),
                 pes_point=int(e["pes_point"]),
                 open_date=open_ts,

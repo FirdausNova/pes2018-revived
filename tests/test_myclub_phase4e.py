@@ -224,7 +224,7 @@ class TestMyClubPhase4e(unittest.TestCase):
                 "team_name_short": "RFX",
                 "base_team_id": 109,
                 "coach_id": sel_cid,
-                "rental_gameplayer_id": 4522,
+                "rental_gameplayer_id": 2586,
                 "team_name_commentary_id": 12,
                 "home_town": packb({"nation_id": 100, "label": "ID", "name": "Jakarta"}),
             },

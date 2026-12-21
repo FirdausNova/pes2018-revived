@@ -205,16 +205,16 @@ MARKET_COACHES: tuple[dict[str, Any], ...] = (
 
 MARKET_COACH_BY_ID: dict[int, dict[str, Any]] = {int(c["coach_id"]): c for c in MARKET_COACHES}
 
-# Verified DP4 Loan Players (10-match rentals)
+# Authentic Konami PES 2018 Loan Players (verified in both SmokePatch X20 & DP4 Player.bin)
 LOAN_PLAYERS: tuple[dict[str, Any], ...] = (
-    {"gameplayer_id": 7511, "gp": 4500, "pes_point": 110},
-    {"gameplayer_id": 4522, "gp": 4500, "pes_point": 110},
-    {"gameplayer_id": 40352, "gp": 4200, "pes_point": 100},
-    {"gameplayer_id": 44379, "gp": 3500, "pes_point": 90},
-    {"gameplayer_id": 34098, "gp": 3500, "pes_point": 90},
-    {"gameplayer_id": 7329, "gp": 3400, "pes_point": 85},
-    {"gameplayer_id": 33185, "gp": 3200, "pes_point": 80},
-    {"gameplayer_id": 110718, "gp": 2800, "pes_point": 70},
+    {"gameplayer_id": 2586, "gp": 4200, "pes_point": 100, "matches": 5, "level_limit": 42},   # Z. IBRAHIMOVIĆ (90 CF)
+    {"gameplayer_id": 35496, "gp": 4200, "pes_point": 100, "matches": 5, "level_limit": 42},  # G. BALE (90 RWF)
+    {"gameplayer_id": 40002, "gp": 4200, "pes_point": 100, "matches": 5, "level_limit": 42},  # R. LEWANDOWSKI (90 CF)
+    {"gameplayer_id": 3997, "gp": 3800, "pes_point": 95, "matches": 6, "level_limit": 42},    # A. ROBBEN (89 RWF)
+    {"gameplayer_id": 36718, "gp": 3800, "pes_point": 95, "matches": 6, "level_limit": 43},   # A. SÁNCHEZ (89 LWF)
+    {"gameplayer_id": 36998, "gp": 3800, "pes_point": 95, "matches": 6, "level_limit": 44},   # E. HAZARD (89 LWF)
+    {"gameplayer_id": 45023, "gp": 3600, "pes_point": 90, "matches": 6, "level_limit": 45},   # P. POGBA (89 CMF)
+    {"gameplayer_id": 40323, "gp": 3200, "pes_point": 80, "matches": 7, "level_limit": 44},   # P. AUBAMEYANG (87 CF)
 )
 
 LOAN_PLAYER_BY_ID: dict[int, dict[str, Any]] = {int(p["gameplayer_id"]): p for p in LOAN_PLAYERS}
