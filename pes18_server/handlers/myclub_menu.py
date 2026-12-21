@@ -179,13 +179,17 @@ class MyClubMenuHandlersMixin:
     def _cmd_get_myclub_cloudmatch_bonus(
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_141989BA1..0x14198C30C
+        # Verified in PES2018.exe sub_141989BA1..0x14198C30C (0x1425708B0)
+        p = self._resolve_session_player(session, req)
+        pid = p.pid if p else int(req.get("pid") or 0)
+        res = self.db.claim_myclub_cloudmatch_bonus(pid) if pid > 0 else {"match_num": 0, "win_num": 0, "lose_num": 0, "draw_num": 0, "bonus_present": None}
+        pres = res.get("bonus_present")
         return {
-            "cloud_bonus": _pack_empty_present(),
-            "match_num": 0,
-            "win_num": 0,
-            "lose_num": 0,
-            "draw_num": 0,
+            "cloud_bonus": pack_myclub_present(pres) if pres else _pack_empty_present(),
+            "match_num": int(res["match_num"]),
+            "win_num": int(res["win_num"]),
+            "lose_num": int(res["lose_num"]),
+            "draw_num": int(res["draw_num"]),
             "match_list": [],
             "match_list_num": 0,
         }

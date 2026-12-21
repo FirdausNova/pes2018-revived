@@ -28,6 +28,11 @@ class AdminMyClubHttpMixin:
             ("POST", "/admin/myclub/rescan"): self._handle_admin_mc_rescan,
             ("GET", "/admin/myclub/search"): self._handle_admin_mc_search,
             ("GET", "/admin/myclub/preview"): self._handle_admin_mc_preview,
+            ("POST", "/admin/myclub/inbox/send"): self._handle_admin_mc_inbox_send,
+            ("POST", "/admin/myclub/news/create"): self._handle_admin_mc_news_create,
+            ("POST", "/admin/myclub/news/toggle"): self._handle_admin_mc_news_toggle,
+            ("POST", "/admin/myclub/news/delete"): self._handle_admin_mc_news_delete,
+            ("POST", "/admin/myclub/club/update"): self._handle_admin_mc_club_update,
         }
 
     def _parse_mc_agent_form(self, params: dict[str, str]) -> dict[str, Any]:
@@ -127,3 +132,57 @@ class AdminMyClubHttpMixin:
             "sample": [get_player_summary(p.gameplayer_id) for p in top],
         }
         return 200, "application/json; charset=utf-8", json.dumps(payload).encode("utf-8")
+
+    def _handle_admin_mc_inbox_send(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        try:
+            amt = int(params.get("amount") or "0")
+        except ValueError:
+            return self._redirect("/admin?err=Invalid+Inbox+amount")
+        ok, res = self.db.send_myclub_inbox_gift(
+            params.get("pid", "all"),
+            title=str(params.get("title") or ""),
+            item_type=str(params.get("item_type") or "GP"),
+            amount=amt,
+        )
+        if ok and isinstance(res, list):
+            return self._redirect(f"/admin?msg={urllib.parse.quote_plus(f'Sent Inbox gift to {len(res)} club(s)')}")
+        return self._redirect(f"/admin?err={urllib.parse.quote_plus(str(res))}")
+
+    def _handle_admin_mc_news_create(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        ok, res = self.db.create_myclub_custom_news(params)
+        if ok:
+            return self._redirect(f"/admin?msg={urllib.parse.quote_plus(f'Published myClub news #{res}')}")
+        return self._redirect(f"/admin?err={urllib.parse.quote_plus(str(res))}")
+
+    def _handle_admin_mc_news_toggle(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        try:
+            aid = int(params.get("announce_id") or "0")
+        except ValueError:
+            aid = 0
+        ok, msg = self.db.update_myclub_custom_news(aid, {"enabled": params.get("enabled", "1")})
+        key = "msg" if ok else "err"
+        return self._redirect(f"/admin?{key}={urllib.parse.quote_plus(msg)}")
+
+    def _handle_admin_mc_news_delete(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        try:
+            aid = int(params.get("announce_id") or "0")
+        except ValueError:
+            aid = 0
+        if self.db.delete_myclub_custom_news(aid):
+            return self._redirect(f"/admin?msg={urllib.parse.quote_plus(f'Deleted myClub news #{aid}')}")
+        return self._redirect("/admin?err=myClub+news+not+found")
+
+    def _handle_admin_mc_club_update(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        try:
+            pid = int(params.get("pid") or "0")
+            raw_tid = str(params.get("base_team_id") or "").strip()
+            base_tid = int(raw_tid) if raw_tid else None
+        except ValueError:
+            return self._redirect("/admin?err=Invalid+club+ID")
+        name = str(params.get("team_name") or "").strip() or None
+        short = str(params.get("team_name_short") or "").strip() or None
+        ok, res = self.db.update_myclub_club_profile(pid, team_name=name, team_name_short=short, base_team_id=base_tid)
+        if ok and isinstance(res, dict):
+            txt = f"Updated Club #{pid}: {res['team_name']} ({res['team_name_short']}, {res['base_team_name']})"
+            return self._redirect(f"/admin?msg={urllib.parse.quote_plus(txt)}")
+        return self._redirect(f"/admin?err={urllib.parse.quote_plus(str(res))}")

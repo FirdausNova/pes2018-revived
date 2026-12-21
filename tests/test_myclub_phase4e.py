@@ -322,13 +322,27 @@ class TestMyClubPhase4e(unittest.TestCase):
         self.assertEqual(urg["is_announcement"], "YES")
         self.assertEqual(unpackb(urg["announcement_data"])["title"], "Jump Start Campaign")
 
-        # 4. Catalog & Online Info endpoints respond cleanly
+        # 4. Catalog, Online Info, Admin UI & Cloud Match Bonus (10 matches -> Inbox GP, idempotent!)
         sc_cat, _, body_cat = http._route("GET", "/api/catalog/status", b"")
         self.assertEqual(sc_cat, 200)
         self.assertTrue(_json.loads(body_cat)["ok"])
         sc_inf, _, body_inf = http._route("GET", "/api/info", b"")
         self.assertEqual(sc_inf, 200)
         self.assertGreaterEqual(_json.loads(body_inf)["count"], 1)
+        sc_adm, _, body_adm = http._route("GET", "/admin", b"")
+        self.assertEqual(sc_adm, 200)
+        self.assertIn(b"myClub Inbox Gifts", body_adm)
+
+        for i in range(10):
+            self.db.record_myclub_cloud_match(self.pid, home_score=2 if i < 6 else 1, away_score=1)
+        cm1 = self._call("CMD_GET_MYCLUB_CLOUDMATCH_BONUS")
+        self.assertEqual((cm1["match_num"], cm1["win_num"], cm1["draw_num"], cm1["lose_num"]), (10, 6, 4, 0))
+        cb = unpackb(cm1["cloud_bonus"])
+        self.assertEqual((cb["present_type"], cb["count"]), ("GP", 1000 + 6 * 300 + 4 * 150))
+        # Second call must be idempotent (0 pending matches -> NONE)
+        cm2 = self._call("CMD_GET_MYCLUB_CLOUDMATCH_BONUS")
+        self.assertEqual(cm2["match_num"], 0)
+        self.assertEqual(unpackb(cm2["cloud_bonus"])["present_type"], "NONE")
 
 
 if __name__ == "__main__":

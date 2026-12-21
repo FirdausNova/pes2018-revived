@@ -8,6 +8,7 @@ from typing import Any
 
 from .admin_cup_ui import cup_editor_payload, render_account_rows, render_cup_row
 from .admin_info_ui import render_info_editor_panel
+from .admin_myclub_ops_ui import render_myclub_ops_section
 from .admin_myclub_ui import render_myclub_admin_section
 from .competition_store import (
     MAX_DURATION_MINUTES,
@@ -309,6 +310,7 @@ def render_admin_page(
         f"{_render_dlc_panel(dlc_meta)}\n\n"
         f"{render_info_editor_panel(db, public_host)}\n\n"
         f"{mc_html}\n\n"
+        f"{render_myclub_ops_section(db)}\n\n"
         f"{_render_cup_editor_panel()}\n\n"
         f"{_render_competitions_panel(cups)}\n\n"
         f"{_render_sessions_panel(sessions)}\n\n"

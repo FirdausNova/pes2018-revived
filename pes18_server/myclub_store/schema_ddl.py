@@ -355,4 +355,16 @@ CREATE TABLE IF NOT EXISTS myclub_custom_news (
     enabled INTEGER NOT NULL DEFAULT 1,
     created_at INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS myclub_cloud_matches (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pid INTEGER NOT NULL,
+    opponent_name TEXT NOT NULL DEFAULT 'COM',
+    opponent_team_id INTEGER NOT NULL DEFAULT 101,
+    home_score INTEGER NOT NULL DEFAULT 0,
+    away_score INTEGER NOT NULL DEFAULT 0,
+    outcome TEXT NOT NULL DEFAULT 'DRAW',
+    claimed INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL DEFAULT 0
+);
 """

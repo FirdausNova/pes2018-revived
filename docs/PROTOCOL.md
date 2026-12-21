@@ -446,5 +446,5 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
     - `CMD_GET_MYCLUB_ALL_COOP_MEMBER_LIST` (`0x1425A86E8`): req `coop_player_list`; resp `coop_memberlist[{gameplayer_id, parameters}]`, `coop_memberlist_num`.
     - `CMD_SET_MYCLUB_COOP_MEMBER_LIST` (`0x14257BAE8`): req `member_list[{gameplayer_id, parameters}]`, `member_list_num`; resp `{}`.
     - `CMD_GET_MYCLUB_CONFIRM_COOP_SQUAD` (`0x1425A9850..0x1425A9CC0`): resp `my_team`, `elected_myplayerlist[{gameplayer_id, overall}]`, `elected_myplayerlist_num`, `all_elected_playerlist`.
-  - **1 Stubbed Live-Service Handler (optional future feature)**:
-    - `CMD_GET_MYCLUB_CLOUDMATCH_BONUS` (`0x1425708B0`): `cloud_bonus` (present), `match_num`, `win_num`, `lose_num`, `draw_num`, `match_list`.
+  - **0 Stubbed Single-Client Handlers Remaining**:
+    - `CMD_GET_MYCLUB_CLOUDMATCH_BONUS` (`0x1425708B0`, `0x256f340..0x256f680`): backed by `myclub_cloud_matches`; settles every 10 Cloud Squad matches into an atomic Inbox GP reward (`1,000 + 300*W + 150*D` GP) with idempotent claim tracking.

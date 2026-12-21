@@ -285,3 +285,65 @@ class MyClubWebOpsMixin:
         rows = self._conn.execute("SELECT pid FROM players ORDER BY pid ASC").fetchall()
         out = [self.get_account_overview(int(r["pid"])) for r in rows]
         return [x for x in out if x is not None]
+
+    def record_myclub_cloud_match(
+        self,
+        pid: int,
+        *,
+        opponent_name: str = "Cloud Rival FC",
+        opponent_team_id: int = 101,
+        home_score: int = 1,
+        away_score: int = 0,
+    ) -> int:
+        """Record an away/simulated Cloud Squad match result for `pid`."""
+        pid = int(pid)
+        hs, as_ = max(0, int(home_score)), max(0, int(away_score))
+        outcome = "WIN" if hs > as_ else ("LOSE" if hs < as_ else "DRAW")
+        now = int(time.time())
+        with self._conn:
+            cur = self._conn.execute(
+                """
+                INSERT INTO myclub_cloud_matches
+                    (pid, opponent_name, opponent_team_id, home_score, away_score, outcome, claimed, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+                """,
+                (pid, str(opponent_name)[:24], int(opponent_team_id), hs, as_, outcome, now),
+            )
+            return int(cur.lastrowid or 0)
+
+    def claim_myclub_cloudmatch_bonus(self, pid: int, min_matches: int = 10) -> dict[str, Any]:
+        """Atomically settle pending Cloud Squad matches and grant GP bonus to Inbox when threshold met."""
+        pid = int(pid)
+        now = int(time.time())
+        with self._conn:
+            rows = self._conn.execute(
+                "SELECT * FROM myclub_cloud_matches WHERE pid = ? AND claimed = 0 ORDER BY id ASC",
+                (pid,),
+            ).fetchall()
+            if len(rows) < max(1, int(min_matches)):
+                return {"match_num": 0, "win_num": 0, "lose_num": 0, "draw_num": 0, "bonus_present": None}
+            wins = sum(1 for r in rows if str(r["outcome"]).upper() == "WIN")
+            draws = sum(1 for r in rows if str(r["outcome"]).upper() == "DRAW")
+            losses = len(rows) - wins - draws
+            reward_gp = 1000 + wins * 300 + draws * 150
+            ids = [int(r["id"]) for r in rows]
+            marks = ",".join("?" for _ in ids)
+            self._conn.execute(f"UPDATE myclub_cloud_matches SET claimed = 1 WHERE id IN ({marks})", ids)
+            cur = self._conn.execute(
+                "INSERT INTO myclub_inbox (pid, title, item_type, amount, claimed, created_at) VALUES (?, ?, 'GP', ?, 0, ?)",
+                (pid, f"Cloud Match Bonus ({wins}W-{draws}D-{losses}L)", reward_gp, now),
+            )
+            pres = {
+                "present_id": int(cur.lastrowid or 0),
+                "title": f"Cloud Match Bonus ({wins}W-{draws}D-{losses}L)",
+                "item_type": "GP",
+                "amount": reward_gp,
+                "created_at": now,
+            }
+            return {
+                "match_num": len(rows),
+                "win_num": wins,
+                "lose_num": losses,
+                "draw_num": draws,
+                "bonus_present": pres,
+            }
