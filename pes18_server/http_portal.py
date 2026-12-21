@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import time
 from typing import Any
 
-from .config import ServerConfig
+from .config import RESULT_OK, ServerConfig
 from .dlc_store import DlcStore
 from .info_store import default_eula_text
 from .portal_ui import render_portal_page
@@ -82,3 +84,62 @@ class PortalHttpHandlersMixin:
                     await writer.drain()
         log.info("HTTP %s /dlc/%s -> 200 streamed (%d bytes)", method, filename, size)
         return True
+
+    def _handle_myclub_ranking(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        # Verified in PES2018.exe 0x1425A1480..0x1425A2068 (MYCLUB_RANKING / MYCLUB_RANKING_BYID)
+        rqid = int(params.get("rqid", "0") or "0")
+        urltype = str(params.get("urltype", "") or "").upper()
+        msgid = str(params.get("msgid", "") or "") or (
+            "CMD_GET_MYCLUB_RANKING_BYID_CLIENT" if "BYID" in urltype else "CMD_GET_MYCLUB_RANKING"
+        )
+        is_byid = "BYID" in msgid.upper() or "BYID" in urltype
+        is_coach = str(params.get("is_coach", "NO") or "NO").strip().upper() in ("YES", "1", "TRUE")
+        start_index = max(0, int(params.get("start_index", "0") or "0"))
+        sort = str(params.get("sort", "RATING") or "RATING")
+        order = str(params.get("order", "DESC") or "DESC")
+        target_pid = int(params.get("np_account_id", "0") or params.get("pid", "0") or "0") if is_byid else None
+        db = getattr(self, "db", None)
+        total, rows = (
+            db.get_myclub_ranking(
+                is_coach=is_coach, start_index=start_index, limit=20, sort=sort, order=order, target_pid=target_pid
+            )
+            if db is not None
+            else (0, [])
+        )
+        rank_list = [
+            {
+                "user": {
+                    "pid": int(r["pid"]),
+                    "name": str(r["name"]),
+                    "xuid": 0,
+                    "xuid_one": "",
+                    "psn_user_id": {"account_id": int(r["pid"]), "online_id": "", "is_valid_cache": "YES"},
+                    "npid": {"handler": {"data": "", "term": 0, "dummy": []}, "opt": [], "reserved": []},
+                    "division": f"D{min(12, max(1, int(r['division'])))}",
+                    "favoriteTeam": str(r["favorite_team"] or ""),
+                    "favoritePlayer": str(r["favorite_player"] or ""),
+                    "intro": str(r["intro"]),
+                    "manner": str(r["manner"] or "AAA"),
+                    "match_record": {
+                        "win_count": int(r["win_num"]),
+                        "draw_count": int(r["draw_num"]),
+                        "lose_count": int(r["lose_num"]),
+                        "win_s_max": int(r["cont_win_max"]),
+                        "rating": int(r["rating"]),
+                    },
+                },
+                "rank": int(r["rank"]),
+                "team_id": int(r["base_team_id"]),
+                "team_name": str(r["team_name"]),
+            }
+            for r in rows
+        ]
+        resp = {
+            "msgid": msgid,
+            "rqid": rqid,
+            "result": RESULT_OK,
+            "date": int(time.time()),
+            "total_rank_num": total,
+            "rank_list": rank_list,
+        }
+        return 200, "application/json", json.dumps(resp).encode("utf-8")

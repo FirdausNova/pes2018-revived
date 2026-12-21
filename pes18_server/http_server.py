@@ -52,6 +52,9 @@ class Pes18HttpServer(AdminHttpHandlersMixin, AdminMyClubHttpMixin, PortalHttpHa
             "CMD_GET_DIVISION_RANKING_BYID_CLIENT": self._handle_ranking,
             "CMD_GET_RANKING": self._handle_ranking,
             "CMD_GET_RANKING_BYID_CLIENT": self._handle_ranking,
+            "CMD_GET_MYCLUB_RANKING": self._handle_myclub_ranking,
+            "CMD_GET_MYCLUB_RANKING_BYID": self._handle_myclub_ranking,
+            "CMD_GET_MYCLUB_RANKING_BYID_CLIENT": self._handle_myclub_ranking,
         }
         self._exact_routes = {
             ("GET", "/"): self._handle_portal_page,
@@ -71,6 +74,8 @@ class Pes18HttpServer(AdminHttpHandlersMixin, AdminMyClubHttpMixin, PortalHttpHa
             ("/flow", self._handle_flow),
             ("/division_rank_byid", self._handle_ranking),
             ("/division_rank", self._handle_ranking),
+            ("/myclub_rank_byid", self._handle_myclub_ranking),
+            ("/myclub_rank", self._handle_myclub_ranking),
             ("/rank_byid", self._handle_ranking),
             ("/rank", self._handle_ranking),
             ("get_trial_url_list.php", self._handle_trial_url_list),

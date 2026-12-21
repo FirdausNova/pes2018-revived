@@ -51,6 +51,7 @@ from .myclub_actions import MyClubActionsHandlersMixin
 from .myclub_agents import MyClubAgentsHandlersMixin
 from .myclub_auctions import MyClubAuctionsHandlersMixin
 from .myclub_compev import MyClubCompevHandlersMixin
+from .myclub_divisions import MyClubDivisionsHandlersMixin
 from .myclub_inbox import MyClubInboxHandlersMixin
 from .myclub_managers import MyClubManagersHandlersMixin
 from .myclub_menu import MyClubMenuHandlersMixin
@@ -99,6 +100,7 @@ class CommandDispatcher(
     MyClubAuctionsHandlersMixin,
     MyClubVscomHandlersMixin,
     MyClubCompevHandlersMixin,
+    MyClubDivisionsHandlersMixin,
     ResultsHandlersMixin,
 ):
     def __init__(self, cfg: ServerConfig, db: Database, dlc_store: Any | None = None) -> None:
@@ -320,6 +322,7 @@ class CommandDispatcher(
             **self._myclub_auctions_routes(),
             **self._myclub_vscom_routes(),
             **self._myclub_compev_routes(),
+            **self._myclub_divisions_routes(),
         }
 
     def dispatch(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:

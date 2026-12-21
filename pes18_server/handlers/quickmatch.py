@@ -88,6 +88,7 @@ class QuickMatchHandlersMixin:
         side: str,
         has_guestplayer: str = "NO",
         compe_id: int = 0,
+        matching_type: str = "",
     ) -> bytes:
         p = self.db.get_player_by_pid(pid)
         ntl = self.db.player_ntl_endpoints.get(pid, {})
@@ -96,6 +97,13 @@ class QuickMatchHandlersMixin:
         team_name = str(comp_entry["team_name"]) if comp_entry else ""
         empty_addr = packb({"address_family": 0, "sa_data": ""})
         division = f"D{p.division}" if (p and 1 <= p.division <= 12) else "NONE"
+        rating_val = int(p.rating) if p else 400
+        ml_team_name, ml_base_tid = "", 0
+        if matching_type.startswith("MYCLUB_") and pid > 0:
+            prof = self.db.ensure_myclub_profile(pid)
+            mc_st = self.db.get_or_create_myclub_division(pid, is_coach=(matching_type == "MYCLUB_RANK_SIM"))
+            ml_team_name, ml_base_tid = str(prof["team_name"]), int(prof["base_team_id"])
+            division, rating_val = f"D{int(mc_st['division'])}", int(mc_st["rating"])
         entry: dict[str, Any] = {
             "matching_order": int(matching_order),
             "is_owner": "YES" if is_owner else "NO",
@@ -116,9 +124,9 @@ class QuickMatchHandlersMixin:
                     "reserved": [],
                 }
             ),
-            "rating": int(p.rating) if p else 400,
-            "ml_team_name": "",
-            "ml_base_team_id": 0,
+            "rating": rating_val,
+            "ml_team_name": ml_team_name,
+            "ml_base_team_id": ml_base_tid,
             "manner": p.manner if p else "AAA",
             "region": "US",
             "team_power_lv": "TEAM_POWER_NONE",
@@ -262,6 +270,7 @@ class QuickMatchHandlersMixin:
                 side="HOME",
                 has_guestplayer=peer_entry.has_guestplayer,
                 compe_id=compe_id,
+                matching_type=matching_type,
             ),
             self._pack_matching_member(
                 away_pid,
@@ -270,6 +279,7 @@ class QuickMatchHandlersMixin:
                 side="AWAY",
                 has_guestplayer=has_guest,
                 compe_id=compe_id,
+                matching_type=matching_type,
             ),
         ]
         finish_payload = self._build_watch_matching_payload("FINISH", members_packed)
@@ -320,6 +330,7 @@ class QuickMatchHandlersMixin:
                 is_owner=True,
                 side="HOME",
                 has_guestplayer=has_guest,
+                matching_type=matching_type,
             )
         ]
         self._push_to_pid(pid, "CMD_WATCH_MATCHING", self._build_watch_matching_payload("SEARCHING", self_member))
@@ -339,6 +350,8 @@ class QuickMatchHandlersMixin:
         pid = int(req.get("pid") or session.current_pid or 0)
         session.in_coop_mode = False
         matching_type = str(req.get("matching_type") or "OC_QUICK")
+        if matching_type == "MYCLUB_RANK" and str(req.get("is_coach_mode") or "NO").strip().upper() == "YES":
+            matching_type = "MYCLUB_RANK_SIM"
         has_guest = str(req.get("has_guestplayer") or "NO")
 
         # Clean any stale quick-match room or queue membership for this player

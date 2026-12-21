@@ -285,4 +285,44 @@ CREATE TABLE IF NOT EXISTS myclub_compev_entries (
     updated_at INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (pid, compe_id)
 );
+
+CREATE TABLE IF NOT EXISTS myclub_division_seasons (
+    pid INTEGER NOT NULL,
+    is_coach INTEGER NOT NULL DEFAULT 0,
+    season_no INTEGER NOT NULL DEFAULT 1,
+    division INTEGER NOT NULL DEFAULT 12,
+    season_points INTEGER NOT NULL DEFAULT 0,
+    matches_played INTEGER NOT NULL DEFAULT 0,
+    win_num INTEGER NOT NULL DEFAULT 0,
+    draw_num INTEGER NOT NULL DEFAULT 0,
+    lose_num INTEGER NOT NULL DEFAULT 0,
+    cont_win INTEGER NOT NULL DEFAULT 0,
+    cont_win_max INTEGER NOT NULL DEFAULT 0,
+    rating INTEGER NOT NULL DEFAULT 400,
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (pid, is_coach)
+);
+
+CREATE TABLE IF NOT EXISTS myclub_division_matches (
+    match_row_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pid INTEGER NOT NULL,
+    is_coach INTEGER NOT NULL DEFAULT 0,
+    season_no INTEGER NOT NULL,
+    enemy_name TEXT NOT NULL DEFAULT '',
+    enemy_team_id INTEGER NOT NULL DEFAULT 0,
+    enemy_side TEXT NOT NULL DEFAULT 'AWAY',
+    home_score INTEGER NOT NULL DEFAULT 0,
+    away_score INTEGER NOT NULL DEFAULT 0,
+    win_lose TEXT NOT NULL DEFAULT 'DRAW',
+    division_point INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS myclub_match_ratings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pid INTEGER NOT NULL,
+    gameplayer_id INTEGER NOT NULL,
+    rating INTEGER NOT NULL DEFAULT 60,
+    created_at INTEGER NOT NULL DEFAULT 0
+);
 """

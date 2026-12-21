@@ -42,11 +42,12 @@ class ResultsHandlersMixin:
             match_id = str(100000 + rm.room_id * 100 + rm.game_no)
             matching_type = str(getattr(rm, "matching_type", "") or "")
             is_division_match = bool(rm.is_quick_match and matching_type == "OC_RANK")
+            is_myclub_div = bool(rm.is_quick_match and matching_type in ("MYCLUB_RANK", "MYCLUB_RANK_SIM"))
             is_compe_match = bool(rm.is_quick_match and matching_type in ("COMPE", "MYCLUB_COMPE"))
             is_pesleague_match = bool(rm.is_quick_match and matching_type == "PES_LEAGUE")
             match_category = (
                 "RANK_MATCH"
-                if (is_division_match or is_compe_match or is_pesleague_match)
+                if (is_division_match or is_myclub_div or is_compe_match or is_pesleague_match)
                 else ("QUICK_MATCH" if rm.is_quick_match else "FREE_MATCH_1VS1")
             )
             home_team_id = int(rm.teams.get(home_pid, 0))
@@ -66,33 +67,12 @@ class ResultsHandlersMixin:
                 gameend_reason="NORMAL_END",
                 match_category=match_category,
             )
-            if is_compe_match:
-                self._record_compe_outcome(
-                    home_pid=home_pid,
-                    away_pid=away_pid,
-                    home_goals=home_goals,
-                    away_goals=away_goals,
-                    pk_home=pk_home,
-                    pk_away=pk_away,
-                    winner_side=winner_side,
-                    home_team_id=home_team_id,
-                    away_team_id=away_team_id,
-                )
-            if is_pesleague_match:
-                self._record_pesleague_outcome(
-                    home_pid=home_pid, away_pid=away_pid, home_goals=home_goals, away_goals=away_goals
-                )
-            if is_division_match:
-                self._record_division_outcome(
-                    home_pid=home_pid,
-                    away_pid=away_pid,
-                    home_goals=home_goals,
-                    away_goals=away_goals,
-                    winner_side=winner_side,
-                    home_team_id=home_team_id,
-                    away_team_id=away_team_id,
-                    elo_stats=elo_stats,
-                )
+            self._dispatch_mode_outcomes(
+                matching_type=matching_type, is_quick=bool(rm.is_quick_match),
+                home_pid=home_pid, away_pid=away_pid, home_goals=home_goals, away_goals=away_goals,
+                pk_home=pk_home, pk_away=pk_away, winner_side=winner_side,
+                home_team_id=home_team_id, away_team_id=away_team_id, elo_stats=elo_stats,
+            )
         player_list = self._pack_verdict_players(rm, elo_stats)
         return {
             "player_count": len(player_list),
@@ -100,6 +80,38 @@ class ResultsHandlersMixin:
             "winner_side": winner_side,
             "gameend_reason": "NORMAL_END",
         }
+
+    def _dispatch_mode_outcomes(
+        self,
+        *,
+        matching_type: str, is_quick: bool, home_pid: int, away_pid: int,
+        home_goals: int, away_goals: int, pk_home: int, pk_away: int, winner_side: str,
+        home_team_id: int, away_team_id: int, elo_stats: dict[int, dict[str, Any]],
+    ) -> None:
+        if not is_quick:
+            return
+        if matching_type in ("COMPE", "MYCLUB_COMPE"):
+            self._record_compe_outcome(
+                home_pid=home_pid, away_pid=away_pid, home_goals=home_goals, away_goals=away_goals,
+                pk_home=pk_home, pk_away=pk_away, winner_side=winner_side,
+                home_team_id=home_team_id, away_team_id=away_team_id,
+            )
+        elif matching_type == "PES_LEAGUE":
+            self._record_pesleague_outcome(
+                home_pid=home_pid, away_pid=away_pid, home_goals=home_goals, away_goals=away_goals
+            )
+        elif matching_type in ("MYCLUB_RANK", "MYCLUB_RANK_SIM"):
+            self._record_myclub_division_outcome(
+                home_pid=home_pid, away_pid=away_pid, is_coach=(matching_type == "MYCLUB_RANK_SIM"),
+                home_goals=home_goals, away_goals=away_goals, winner_side=winner_side,
+                home_team_id=home_team_id, away_team_id=away_team_id,
+            )
+        elif matching_type == "OC_RANK":
+            self._record_division_outcome(
+                home_pid=home_pid, away_pid=away_pid, home_goals=home_goals, away_goals=away_goals,
+                winner_side=winner_side, home_team_id=home_team_id, away_team_id=away_team_id,
+                elo_stats=elo_stats,
+            )
 
     def _record_compe_outcome(
         self,
@@ -170,24 +182,12 @@ class ResultsHandlersMixin:
         home_name = str(elo_stats.get(home_pid, {}).get("name") or f"Player{home_pid}")
         away_name = str(elo_stats.get(away_pid, {}).get("name") or f"Player{away_pid}")
         self.db.record_division_match(
-            pid=home_pid,
-            enemy_name=away_name,
-            enemy_team_id=away_team_id,
-            enemy_side="AWAY",
-            home_score=home_goals,
-            away_score=away_goals,
-            win_lose=home_wl,
-            division_point=home_div_pts,
+            pid=home_pid, enemy_name=away_name, enemy_team_id=away_team_id, enemy_side="AWAY",
+            home_score=home_goals, away_score=away_goals, win_lose=home_wl, division_point=home_div_pts,
         )
         self.db.record_division_match(
-            pid=away_pid,
-            enemy_name=home_name,
-            enemy_team_id=home_team_id,
-            enemy_side="HOME",
-            home_score=home_goals,
-            away_score=away_goals,
-            win_lose=away_wl,
-            division_point=away_div_pts,
+            pid=away_pid, enemy_name=home_name, enemy_team_id=home_team_id, enemy_side="HOME",
+            home_score=home_goals, away_score=away_goals, win_lose=away_wl, division_point=away_div_pts,
         )
 
     def _pack_verdict_players(self, rm: Any, elo_stats: dict[int, dict[str, Any]]) -> list[bytes]:

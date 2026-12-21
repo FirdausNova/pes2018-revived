@@ -69,6 +69,8 @@ class MyClubSchemaMixin:
                     self._migrate_myclub_v8(now)
                 if current < 9:
                     self._migrate_myclub_v9(now)
+                if current < 10:
+                    self._migrate_myclub_v10(now)
 
     def _migrate_myclub_v3(self, now: int) -> None:
         """v3: add coach adaptability_rate, multi-coach squad slots, items, staff & extras."""
@@ -189,5 +191,12 @@ class MyClubSchemaMixin:
         self._seed_compev_catalog_in_tx(now)
         self._conn.execute(
             "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (9, ?)",
+            (now,),
+        )
+
+    def _migrate_myclub_v10(self, now: int) -> None:
+        """v10: record Phase 4d myClub Divisions (1v1 & SIM) & match ratings tables."""
+        self._conn.execute(
+            "INSERT OR REPLACE INTO myclub_schema_version (version, applied_at) VALUES (10, ?)",
             (now,),
         )

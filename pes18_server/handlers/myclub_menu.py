@@ -6,6 +6,7 @@ from typing import Any
 
 from ..msgpack_codec import packb
 from ..myclub_store.serializers import pack_myclub_item, raw_gameplan_byte_size
+from .myclub_divisions import pack_myclub_division_state
 from .session import ClientSession
 
 
@@ -130,17 +131,34 @@ class MyClubMenuHandlersMixin:
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
         # Verified in PES2018.exe sub_141A7E1FB..0x141A7F089:
-        # division_info is a 2-element array [Divisions, Divisions SIM] of packb structs
+        # division_info is a 2-element array [Divisions (Online 1v1), Divisions (SIM)]
         p = self._resolve_session_player(session, req)
-        rating = p.rating if p else 400
-        entry = _pack_myclub_division_entry(rating)
-        return {"division_info": [entry, entry]}
+        pid = p.pid if p else int(req.get("pid") or 0)
+        if pid <= 0:
+            entry = _pack_myclub_division_entry(400)
+            return {"division_info": [entry, entry]}
+        online_st = self.db.get_or_create_myclub_division(pid, is_coach=False)
+        online_m = self.db.get_myclub_division_matches(pid, False, int(online_st["season_no"]))
+        sim_st = self.db.get_or_create_myclub_division(pid, is_coach=True)
+        sim_m = self.db.get_myclub_division_matches(pid, True, int(sim_st["season_no"]))
+        return {
+            "division_info": [
+                pack_myclub_division_state(online_st, online_m),
+                pack_myclub_division_state(sim_st, sim_m),
+            ]
+        }
 
     def _cmd_finish_myclub_season(
         self, session: ClientSession, req: dict[str, Any]
     ) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_141A797F1
-        return {"player_extend_ticket_num": 0}
+        # Verified in PES2018.exe 0x14259F0A8 (req is_coach; resp player_extend_ticket_num)
+        p = self._resolve_session_player(session, req)
+        pid = p.pid if p else int(req.get("pid") or 0)
+        is_coach = str(req.get("is_coach") or "NO").strip().upper() in ("YES", "1", "TRUE")
+        if pid <= 0:
+            return {"player_extend_ticket_num": 0}
+        res = self.db.finish_myclub_division_season(pid, is_coach=is_coach)
+        return {"player_extend_ticket_num": int(res["player_extend_ticket_num"])}
 
     def _cmd_get_myclub_login_bonus(
         self, session: ClientSession, req: dict[str, Any]

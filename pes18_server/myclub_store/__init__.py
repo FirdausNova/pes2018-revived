@@ -8,6 +8,7 @@ from .auction_lists import MyClubAuctionListsMixin
 from .auctions import MyClubAuctionsMixin
 from .compev import MyClubCompevMixin
 from .custom_agents import MyClubCustomAgentsMixin
+from .divisions import MYCLUB_DIVISION_RULES, MYCLUB_SEASON_MATCH_LIMIT, MyClubDivisionsMixin
 from .constants import (
     CONTRACT_MINUTES_PER_MATCH,
     DEFAULT_COACH_ADAPTABILITY_RATE,
@@ -59,7 +60,9 @@ __all__ = [
     "DEFAULT_PLAYER_SELL_GP",
     "EXTEND_SLOT_COINS",
     "EXTEND_SLOT_GP",
+    "MYCLUB_DIVISION_RULES",
     "MYCLUB_SCHEMA_VERSION",
+    "MYCLUB_SEASON_MATCH_LIMIT",
     "MyClubStoreMixin",
     "PLAYER_LEVEL_MAX",
     "PRESENT_RESULT_FAIL_DUPLICATE",
@@ -86,5 +89,6 @@ class MyClubStoreMixin(
     MyClubVscomMixin,
     MyClubProgressionMixin,
     MyClubCompevMixin,
+    MyClubDivisionsMixin,
 ):
     """Combined myClub persistence mixin composed into Database."""
