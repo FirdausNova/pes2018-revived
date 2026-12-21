@@ -1,9 +1,9 @@
-"""Optional local PES 2018 CPK scanner (SmokePatch X20 / DP4) for myClub recruitment pools.
+"""Optional local PES 2018 CPK scanner (vanilla DP4 or any custom patch) for myClub pools.
 
-Reads Player.bin, PlayerAssignment.bin, CompetitionEntry.bin, and Coach.bin from a local
-PES 2018 installation at runtime (no game files are bundled in the repository).
-Uses the exact PES2018.exe bitfield unpacker (sub_141273490) and OVR engine (sub_141B1AC30)
-so roulette ball colors and player card default_overall match PES2018.exe to the exact integer.
+Discovers the highest-priority database CPK via download/DpFileList.bin using the exact
+PES2018.exe overlay order (no game files are bundled in the repository, and no third-party
+patch filename is hardcoded). Uses the verified PES2018.exe bitfield unpacker (sub_141273490)
+and OVR engine (sub_141B1AC30) so ball colors and player ratings match PES2018.exe exactly.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import zlib
 from pathlib import Path
 from typing import Any
 
-from ..cpk import read_cpk
+from ..cpk import parse_dpfilelist, read_cpk
 
 log = logging.getLogger("pes18.myclub.cpk")
 
@@ -185,8 +185,38 @@ def _read_cpk_bin(cpk_path: Path, rel_lower: str) -> bytes | None:
     return raw
 
 
+def _cpk_has_file(cpk_path: Path, rel_lower: str) -> bool:
+    try:
+        return any(e.full_path.lower() == rel_lower for e in read_cpk(cpk_path))
+    except Exception:
+        return False
+
+
+def _resolve_db_cpk_from_root(root: Path) -> Path | None:
+    """Resolve the highest-priority CPK containing Player.bin using PES2018.exe DpFileList order."""
+    dl_dir = root / "download"
+    dp_file = dl_dir / "DpFileList.bin"
+    if dp_file.is_file():
+        try:
+            entries = parse_dpfilelist(dp_file.read_bytes())
+        except Exception:
+            entries = []
+        # PES2018.exe overlays CPKs bottom-to-top: the last enabled entry has highest priority.
+        for name, _dp_ver, _exe_ver, enabled in reversed(entries):
+            if not name or enabled == 0:
+                continue
+            cand = dl_dir / name
+            if cand.is_file() and _cpk_has_file(cand, "common/etc/pesdb/player.bin"):
+                return cand
+    for rel in (Path("download") / "dt80_400E_x64.cpk", Path("Data") / "dt10_x64.cpk"):
+        cand = root / rel
+        if cand.is_file() and _cpk_has_file(cand, "common/etc/pesdb/player.bin"):
+            return cand
+    return None
+
+
 def resolve_local_cpk_path(pes_game_dir: str | None = None) -> Path | None:
-    """Locate the highest-priority local Player.bin CPK (SmokePatch X20 > DP4 > base dt10)."""
+    """Locate the highest-priority local Player.bin CPK via DpFileList.bin (any patch or vanilla DP4)."""
     candidates: list[Path] = []
     if pes_game_dir:
         candidates.append(Path(pes_game_dir))
@@ -201,14 +231,9 @@ def resolve_local_cpk_path(pes_game_dir: str | None = None) -> Path | None:
         if default_dir not in candidates:
             candidates.append(default_dir)
     for root in candidates:
-        for rel in (
-            Path("download") / "smkdb_sy.cpk",
-            Path("download") / "dt80_400E_x64.cpk",
-            Path("Data") / "dt10_x64.cpk",
-        ):
-            p = root / rel
-            if p.is_file():
-                return p
+        found = _resolve_db_cpk_from_root(root)
+        if found is not None:
+            return found
     return None
 
 
