@@ -103,11 +103,18 @@ def _render_agent_row(ag: dict[str, Any]) -> str:
 
 def _render_topup_bar(db: Database) -> str:
     rows = db._conn.execute(
-        "SELECT pid, team_name, gp, pes_point FROM myclub_profiles ORDER BY pid ASC"
+        """
+        SELECT m.pid, p.name AS player_name, a.username, m.team_name, m.gp, m.pes_point
+        FROM myclub_profiles m
+        LEFT JOIN players p ON p.pid = m.pid
+        LEFT JOIN accounts a ON a.id = p.account_id
+        ORDER BY m.pid ASC
+        """
     ).fetchall()
     opts = "".join(
-        f"<option value='{int(r['pid'])}'>#{int(r['pid'])} {html.escape(str(r['team_name']))} "
-        f"({int(r['gp']):,} GP / {int(r['pes_point']):,} Coins)</option>"
+        f"<option value='{int(r['pid'])}'>{html.escape(str(r['player_name'] or 'Player'))} "
+        f"(@{html.escape(str(r['username'] or '?'))} · PID #{int(r['pid'])}) — "
+        f"{html.escape(str(r['team_name']))} ({int(r['gp']):,} GP / {int(r['pes_point']):,}c)</option>"
         for r in rows
     )
     if not opts:

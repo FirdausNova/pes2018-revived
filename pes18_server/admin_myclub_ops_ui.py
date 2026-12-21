@@ -40,11 +40,20 @@ def _render_news_rows(items: list[dict[str, Any]]) -> str:
 def render_myclub_ops_section(db: Database) -> str:
     """Render /admin card for Custom myClub Inbox, myClub Ticker/Popup News & Club Switcher."""
     profiles = db._conn.execute(
-        "SELECT pid, team_name, team_name_short, base_team_id, gp, pes_point FROM myclub_profiles ORDER BY pid ASC"
+        """
+        SELECT m.pid, p.name AS player_name, a.username, m.team_name, m.team_name_short,
+               m.base_team_id, m.gp, m.pes_point
+        FROM myclub_profiles m
+        LEFT JOIN players p ON p.pid = m.pid
+        LEFT JOIN accounts a ON a.id = p.account_id
+        ORDER BY m.pid ASC
+        """
     ).fetchall()
     pid_opts_single = "".join(
-        f"<option value='{int(r['pid'])}'>#{int(r['pid'])} {html.escape(str(r['team_name']))} "
-        f"({html.escape(get_team_name(int(r['base_team_id'])))}, {int(r['gp']):,} GP / {int(r['pes_point']):,}c)</option>"
+        f"<option value='{int(r['pid'])}'>{html.escape(str(r['player_name'] or 'Player'))} "
+        f"(@{html.escape(str(r['username'] or '?'))} · PID #{int(r['pid'])}) — "
+        f"Club: {html.escape(str(r['team_name']))} [{html.escape(get_team_name(int(r['base_team_id'])))}] "
+        f"({int(r['gp']):,} GP / {int(r['pes_point']):,}c)</option>"
         for r in profiles
     )
     pid_opts_inbox = "<option value='all'>ALL myClub Clubs (Broadcast)</option>" + pid_opts_single
