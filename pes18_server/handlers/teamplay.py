@@ -178,3 +178,64 @@ class TeamPlayHandlersMixin:
             target_pid,
         )
         return {}
+
+    def _handle_teamplay_abnormalend(self, rm: Any, pid: int, reason: str) -> None:
+        if not getattr(rm, "is_multi_lobby", False) or pid <= 0:
+            return
+        side = rm.side_for_player(pid)
+        team_id = int(rm.teams.get(pid, 0))
+        p = self.db.get_player_by_pid(pid)
+        name = p.name if p else f"Player{pid}"
+        rating = int(p.rating) if p else 400
+        cont_win = int(p.cont_win_num) if p else 0
+        pes_pname = packb(
+            {
+                "name": name,
+                "xuid_one": "",
+                "psn_user_id": packb({"account_id": pid, "online_id": "", "is_valid_cache": "YES"}),
+            }
+        )
+        player_entry = packb(
+            {
+                "pid": pid,
+                "pes_pname": pes_pname,
+                "rating_type": "RANKMATCH",
+                "rating": rating,
+                "oldrating": rating,
+                "rating_boost_type": "NONE",
+                "rating_boost_rate": 0,
+                "rating_compe": 0,
+                "team_id": team_id,
+                "side": side,
+                "contWin_num": cont_win,
+            }
+        )
+        verdict = {
+            "player_count": 1,
+            "player_list": [player_entry],
+            "winner_side": "WINNER_NONE",
+            "gameend_reason": reason or "DISCONN",
+        }
+        rm.abnormal_verdicts[pid] = verdict
+        rm.entries.pop(pid, None)
+        rm.phases.pop(pid, None)
+        rm.left_game.add(pid)
+        self._push_to_pid(pid, "CMD_WATCH_GAMEADDPOINT", verdict)
+        eg = [packb({"pid": m, "entryNum": e_no, "gameNum": rm.game_no}) for m, e_no in rm.entries.items()][:22]
+        for m in rm.members:
+            self._push_to_pid(m, "CMD_WATCH_ENTRY_GAME", {"entry_count": len(eg), "entrygame": eg})
+        if rm.state != "WAITING" and not rm.entries:
+            rm.state = "WAITING"
+            rm.member_sides.clear()
+            rm.side_leaders.clear()
+            rm.reset_match_state()
+            rm.game_no += 1
+            for m in rm.members:
+                self._push_to_pid(
+                    m,
+                    "CMD_WATCH_ROOMSTATE",
+                    {"event": "StateChanged", "state": "WAITING", "owner_pid": rm.owner_pid, "password": ""},
+                )
+            rooms = self.db.get_rooms_in_lobby(rm.lobby_id)
+            idx = next((i for i, r in enumerate(rooms, 1) if r.room_id == rm.room_id), 1)
+            self._broadcast_roomlist_update(rm.lobby_id, "UPDATE", [self._pack_room_entry(rm, idx)])

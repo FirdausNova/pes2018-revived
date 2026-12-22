@@ -109,6 +109,7 @@ class RoomRecord:
     shootout_gtimer: int | None = None
     verdict_pushed: bool = False
     verdict_body: dict[str, Any] | None = None
+    abnormal_verdicts: dict[int, dict[str, Any]] = field(default_factory=dict)
     is_quick_match: bool = False
     matching_type: str = ""
 
@@ -134,6 +135,7 @@ class RoomRecord:
         self.shootout_gtimer = None
         self.verdict_pushed = False
         self.verdict_body = None
+        self.abnormal_verdicts.clear()
 
 
 @dataclass

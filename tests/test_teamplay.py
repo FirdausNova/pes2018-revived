@@ -225,6 +225,46 @@ class TestTeamPlayLobby(ServerTestCase):
             self.dispatcher.cleanup_session(s1)
             self.dispatcher.cleanup_session(s2)
 
+    async def test_teamplay_midmatch_no_operation_abnormalend_does_not_deadlock(self) -> None:
+        s1, p1 = self._login_player("10.0.9.41:51041", "tp_afk1", "TpAfk1")
+        s2, p2 = self._login_player("10.0.9.42:51042", "tp_afk2", "TpAfk2")
+        try:
+            for s in (s1, s2):
+                self.dispatcher.dispatch(s, {"msgid": "CMD_JOIN_LOBBY", "rqid": 4, "lobby_id": 3})
+            rid = self.dispatcher.dispatch(
+                s1,
+                {"msgid": "CMD_CREATEJOIN_ROOM", "rqid": 5, "name": "AFK Room", "vs_com": "PL_VS_COM", "max_players": 11},
+            )["room_id"]
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_JOIN_ROOM_NTL", "rqid": 5, "room_id": rid})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_ENTRY_GAME", "rqid": 6, "entry": "TRUE", "side": "HOME"})
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_ENTRY_GAME", "rqid": 6, "entry": "TRUE", "side": "HOME"})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_SET_GAMEMEMBER", "rqid": 7})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_ADD_SCORE", "rqid": 8, "goal_side": "HOME", "gtimer": 2373})
+
+            # P2 gets AFK-kicked (NO_OPERATION) mid-match -> P2 receives abnormal verdict immediately & on CMD_REQ_GAMEADDPOINT
+            s2.pending_pushes.clear()
+            self.dispatcher.dispatch(
+                s2,
+                {"msgid": "CMD_SEND_ABNORMALEND", "rqid": 9, "reason": "NO_OPERATION", "error_code": "VIXT1590_0x1a000000"},
+            )
+            abn = [m for m in s2.pending_pushes if m["msgid"] == "CMD_WATCH_GAMEADDPOINT"]
+            self.assertEqual(len(abn), 1)
+            self.assertEqual(abn[0]["gameend_reason"], "NO_OPERATION")
+
+            s2.pending_pushes.clear()
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_REQ_GAMEADDPOINT", "rqid": 10})
+            self.assertEqual(s2.pending_pushes[-1]["msgid"], "CMD_WATCH_GAMEADDPOINT")
+            self.assertEqual(s2.pending_pushes[-1]["gameend_reason"], "NO_OPERATION")
+
+            # P1 finishes the match alone without deadlocking on dropped P2
+            s1.pending_pushes.clear()
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_CHANGE_GAMEPHASE", "rqid": 9, "phase": "END", "gtimer": 90})
+            self.assertEqual(s1.pending_pushes[-1]["msgid"], "CMD_WATCH_GAMEADDPOINT")
+            self.assertEqual(s1.pending_pushes[-1]["winner_side"], "WINNER_HOME")
+        finally:
+            self.dispatcher.cleanup_session(s1)
+            self.dispatcher.cleanup_session(s2)
+
 
 if __name__ == "__main__":
     unittest.main()

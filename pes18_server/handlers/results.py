@@ -272,21 +272,28 @@ class ResultsHandlersMixin:
     def _cmd_req_gameaddpoint(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         pid = session.current_pid or 0
         rm = (self.db.get_room_for_player(pid) or self.db.get_coop_room_for_player(pid)) if pid else None
-        if rm is not None and rm.verdict_body is not None:
-            self._push_to_pid(pid, "CMD_WATCH_GAMEADDPOINT", rm.verdict_body)
+        verdict = (
+            rm.verdict_body
+            if (rm is not None and rm.verdict_body is not None)
+            else (getattr(rm, "abnormal_verdicts", {}).get(pid) if rm is not None else None)
+        )
+        if verdict is not None:
+            self._push_to_pid(pid, "CMD_WATCH_GAMEADDPOINT", verdict)
             log.info("[%s] CMD_REQ_GAMEADDPOINT pid=%d -> re-pushed verdict", session.peer, pid)
         else:
             log.info("[%s] CMD_REQ_GAMEADDPOINT pid=%d (no finished-match verdict)", session.peer, pid)
         return {}
 
     def _cmd_send_abnormalend(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        pid = session.current_pid or 0
+        reason = str(req.get("reason") or "")
         log.info(
             "[%s] CMD_SEND_ABNORMALEND pid=%s reason=%r error_code=%r",
-            session.peer,
-            session.current_pid,
-            req.get("reason"),
-            req.get("error_code"),
+            session.peer, pid, reason, req.get("error_code"),
         )
+        rm = self.db.get_room_for_player(pid) if pid else None
+        if rm is not None and getattr(rm, "is_multi_lobby", False):
+            self._handle_teamplay_abnormalend(rm, pid, reason)
         return {}
 
     def _cmd_send_stats_data(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
