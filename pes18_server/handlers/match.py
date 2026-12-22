@@ -55,6 +55,9 @@ class MatchHandlersMixin:
         pid = session.current_pid or 0
         rm = self.db.get_room_for_player(pid)
         if rm is None:
+            coop_rm = self.db.get_coop_room_for_player(pid)
+            if coop_rm is not None:
+                self.db.quickmatch_relay_checks.pop(-coop_rm.room_id, None)
             return {}
         if rm.is_quick_match:
             log.info("[%s] CMD_SET_GAMEMEMBER quickmatch room_id=%d members=%s", session.peer, rm.room_id, rm.members)
@@ -105,6 +108,9 @@ class MatchHandlersMixin:
         pid = session.current_pid or 0
         rm = self.db.get_room_for_player(pid)
         if rm is None:
+            coop_rm = self.db.get_coop_room_for_player(pid)
+            if coop_rm is not None:
+                self.db.quickmatch_relay_checks.pop(-coop_rm.room_id, None)
             return {}
         if rm.is_quick_match:
             self.db.leave_room(pid)
@@ -169,7 +175,11 @@ class MatchHandlersMixin:
     def _cmd_get_matchid(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         pid = session.current_pid or 0
         rm = self.db.get_room_for_player(pid)
-        match_id = str((100000 + rm.room_id * 100 + rm.game_no) if rm is not None else 100001)
+        if rm is not None:
+            match_id = str(100000 + rm.room_id * 100 + rm.game_no)
+        else:
+            coop_rm = self.db.get_coop_room_for_player(pid)
+            match_id = str((200000 + coop_rm.room_id * 100 + coop_rm.game_no) if coop_rm is not None else 100001)
         log.info("[%s] CMD_GET_MATCHID pid=%d -> match_id=%r", session.peer, pid, match_id)
         return {"match_id": match_id}
 
@@ -217,7 +227,13 @@ class MatchHandlersMixin:
                 and len(rm.members) >= 2
                 and all(rm.phases.get(m) == "END" for m in rm.members)
             ):
-                verdict = self._build_verdict(rm)
+                mtype = str(getattr(rm, "matching_type", "") or "")
+                is_coop_vscom = mtype in ("ONLINE_VSCOM_COOP", "COOP_CASUAL")
+                verdict = (
+                    self._build_coop_vscom_verdict(rm, is_coop_room=False)
+                    if is_coop_vscom
+                    else self._build_verdict(rm)
+                )
                 rm.verdict_body = verdict
                 rm.verdict_pushed = True
                 for m in rm.members:
@@ -227,6 +243,30 @@ class MatchHandlersMixin:
                     session.peer,
                     rm.room_id,
                     rm.members,
+                    verdict["winner_side"],
+                )
+            return {}
+        coop_rm = self.db.get_coop_room_for_player(pid) if pid else None
+        if coop_rm is not None:
+            coop_rm.phases[pid] = phase
+            if phase == "PK" and coop_rm.shootout_gtimer is None:
+                coop_rm.shootout_gtimer = int(gtimer) if isinstance(gtimer, int) else 0
+            if (
+                phase == "END"
+                and not coop_rm.verdict_pushed
+                and coop_rm.members
+                and all(coop_rm.phases.get(m) == "END" for m in coop_rm.members)
+            ):
+                verdict = self._build_coop_vscom_verdict(coop_rm, is_coop_room=True)
+                coop_rm.verdict_body = verdict
+                coop_rm.verdict_pushed = True
+                for m in coop_rm.members:
+                    self._push_to_pid(m, "CMD_WATCH_GAMEADDPOINT", verdict)
+                log.info(
+                    "[%s] Pushed CO-OP CMD_WATCH_GAMEADDPOINT coop_room_id=%d members=%s winner=%s",
+                    session.peer,
+                    coop_rm.room_id,
+                    coop_rm.members,
                     verdict["winner_side"],
                 )
         return {}

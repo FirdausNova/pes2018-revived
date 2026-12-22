@@ -236,7 +236,7 @@ class ResultsHandlersMixin:
         pid = session.current_pid or 0
         side = str(req.get("goal_side") or "").upper()
         gtimer = int(req.get("gtimer") or 0)
-        rm = self.db.get_room_for_player(pid) if pid else None
+        rm = (self.db.get_room_for_player(pid) or self.db.get_coop_room_for_player(pid)) if pid else None
         score_str = ""
         if rm is not None and side in ("HOME", "AWAY"):
             is_pk = rm.shootout_gtimer is not None and gtimer >= rm.shootout_gtimer
@@ -270,7 +270,7 @@ class ResultsHandlersMixin:
 
     def _cmd_req_gameaddpoint(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         pid = session.current_pid or 0
-        rm = self.db.get_room_for_player(pid) if pid else None
+        rm = (self.db.get_room_for_player(pid) or self.db.get_coop_room_for_player(pid)) if pid else None
         if rm is not None and rm.verdict_body is not None:
             self._push_to_pid(pid, "CMD_WATCH_GAMEADDPOINT", rm.verdict_body)
             log.info("[%s] CMD_REQ_GAMEADDPOINT pid=%d -> re-pushed verdict", session.peer, pid)

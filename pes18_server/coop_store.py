@@ -7,6 +7,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from .coop_social_store import CoopSocialStoreMixin
+
 
 @dataclass
 class CoopRoomRecord:
@@ -42,9 +44,17 @@ class CoopRoomRecord:
     ready: set[int] = field(default_factory=set)
     listening: set[int] = field(default_factory=set)
     guests: dict[int, list[dict[str, Any]]] = field(default_factory=dict)
+    game_no: int = 0
+    is_myclub_mode: bool = False
+    goals: set[tuple[int, str]] = field(default_factory=set)
+    pk_goals: set[tuple[int, str]] = field(default_factory=set)
+    phases: dict[int, str] = field(default_factory=dict)
+    shootout_gtimer: int | None = None
+    verdict_pushed: bool = False
+    verdict_body: dict[str, Any] | None = None
 
 
-class CoopStoreMixin:
+class CoopStoreMixin(CoopSocialStoreMixin):
     """SQLite persistence for Co-op profiles & clans, plus transient Co-op rooms & queues.
 
     Expects on `self` (provided by Database):
@@ -84,9 +94,22 @@ class CoopStoreMixin:
                 joined_at INTEGER NOT NULL,
                 PRIMARY KEY (clan_id, pid)
             );
+
+            CREATE TABLE IF NOT EXISTS clan_invites (
+                invite_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                clan_id INTEGER NOT NULL,
+                owner_pid INTEGER NOT NULL,
+                target_pid INTEGER NOT NULL,
+                kind TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'PENDING',
+                is_new TEXT NOT NULL DEFAULT 'YES',
+                created_at INTEGER NOT NULL,
+                UNIQUE(clan_id, target_pid, kind)
+            );
             """
         )
         self._conn.commit()
+        self._init_coop_social_schema()
         self._init_coop_store()
 
     def _init_coop_store(self) -> None:
@@ -94,6 +117,8 @@ class CoopStoreMixin:
         self.coop_qm_options: dict[int, dict[str, str]] = {}
         self.coop_group_queues: dict[str, list[dict[str, Any]]] = {}
         self.coop_match_queues: dict[str, list[dict[str, Any]]] = {}
+        self.myclub_coop_members: dict[int, list[dict[str, Any]]] = {}
+        self.myclub_coop_elected: dict[int, list[dict[str, Any]]] = {}
         self._next_coop_room_id = 1
         self._next_coop_group_id = 1
 
@@ -212,9 +237,99 @@ class CoopStoreMixin:
             else:
                 owned = self.get_clan_by_owner(pid)
                 if owned:
+                    self._conn.execute("DELETE FROM clan_invites WHERE clan_id = ?", (owned["clan_id"],))
                     self._conn.execute("DELETE FROM clan_members WHERE clan_id = ?", (owned["clan_id"],))
                     self._conn.execute("DELETE FROM clans WHERE clan_id = ?", (owned["clan_id"],))
                 self._conn.execute("DELETE FROM clan_members WHERE pid = ?", (int(pid),))
+
+    def add_clan_invite(self, owner_pid: int, target_pid: int, kind: str) -> tuple[bool, str]:
+        """Create a clan invite (kind='INVITE') or entry request (kind='ENTRY')."""
+        clan = self.get_clan_by_owner(owner_pid)
+        if not clan:
+            return False, "ERR_NOTFOUND"
+        if int(target_pid) <= 0 or int(target_pid) == int(owner_pid):
+            return False, "ERR_INVALID_PARAM"
+        if int(target_pid) in clan["member_pids"]:
+            return False, "ERR_ALREADY_CLAN_MEMBER"
+        now = int(time.time())
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO clan_invites (clan_id, owner_pid, target_pid, kind, status, is_new, created_at)
+                VALUES (?, ?, ?, ?, 'PENDING', 'YES', ?)
+                ON CONFLICT(clan_id, target_pid, kind) DO UPDATE SET status='PENDING', is_new='YES', created_at=excluded.created_at
+                """,
+                (clan["clan_id"], int(owner_pid), int(target_pid), str(kind), now),
+            )
+        return True, "NOERR"
+
+    def accept_clan_invite(self, owner_pid: int, member_pid: int, kind: str) -> tuple[bool, str]:
+        clan = self.get_clan_by_owner(owner_pid)
+        if not clan:
+            return False, "ERR_NOTFOUND"
+        row = self._conn.execute(
+            "SELECT invite_id FROM clan_invites WHERE clan_id = ? AND target_pid = ? AND kind = ? AND status = 'PENDING'",
+            (clan["clan_id"], int(member_pid), str(kind)),
+        ).fetchone()
+        if not row:
+            return False, "ERR_NOTFOUND"
+        now = int(time.time())
+        with self._conn:
+            self._conn.execute(
+                "INSERT OR IGNORE INTO clan_members (clan_id, pid, joined_at) VALUES (?, ?, ?)",
+                (clan["clan_id"], int(member_pid), now),
+            )
+            self._conn.execute(
+                "UPDATE clan_invites SET status = 'ACCEPT', is_new = 'YES', created_at = ? WHERE invite_id = ?",
+                (now, int(row["invite_id"])),
+            )
+            self._conn.execute(
+                "DELETE FROM clan_invites WHERE clan_id = ? AND target_pid = ? AND invite_id != ?",
+                (clan["clan_id"], int(member_pid), int(row["invite_id"])),
+            )
+        return True, "NOERR"
+
+    def expel_clan_member(self, owner_pid: int, target_pid: int) -> None:
+        clan = self.get_clan_by_owner(owner_pid)
+        if not clan or int(target_pid) == int(owner_pid):
+            return
+        with self._conn:
+            self._conn.execute("DELETE FROM clan_members WHERE clan_id = ? AND pid = ?", (clan["clan_id"], int(target_pid)))
+
+    def get_clan_requests_for_pid(self, pid: int) -> list[dict[str, Any]]:
+        """Incoming invites (owner->pid) + incoming entry requests to pid's owned clan."""
+        rows = self._conn.execute(
+            """
+            SELECT i.*, c.clan_name FROM clan_invites i
+              JOIN clans c ON c.clan_id = i.clan_id
+             WHERE i.status = 'PENDING'
+               AND ((i.kind = 'INVITE' AND i.target_pid = ?) OR (i.kind = 'ENTRY' AND i.owner_pid = ?))
+             ORDER BY i.created_at DESC
+            """,
+            (int(pid), int(pid)),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def get_clan_pending_for_pid(self, pid: int) -> list[dict[str, Any]]:
+        """Outgoing invites from pid's clan + outgoing entry requests sent by pid (incl. unconfirmed ACCEPT/REJECT)."""
+        rows = self._conn.execute(
+            """
+            SELECT i.*, c.clan_name FROM clan_invites i
+              JOIN clans c ON c.clan_id = i.clan_id
+             WHERE i.status IN ('PENDING', 'ACCEPT', 'REJECT')
+               AND ((i.kind = 'INVITE' AND i.owner_pid = ?) OR (i.kind = 'ENTRY' AND i.target_pid = ?))
+             ORDER BY i.created_at DESC
+            """,
+            (int(pid), int(pid)),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def mark_clan_requests_seen(self, pid: int) -> None:
+        with self._conn:
+            self._conn.execute(
+                "UPDATE clan_invites SET is_new = 'NO' WHERE owner_pid = ? OR target_pid = ?",
+                (int(pid), int(pid)),
+            )
 
     # --- In-Memory Co-op Rooms & Cleanup ---
 
@@ -280,3 +395,5 @@ class CoopStoreMixin:
         self.coop_qm_options.clear()
         self.coop_group_queues.clear()
         self.coop_match_queues.clear()
+        self.myclub_coop_members.clear()
+        self.myclub_coop_elected.clear()

@@ -76,40 +76,50 @@ class QuickMatchRelayHandlersMixin:
         pid = int(req.get("pid") or session.current_pid or 0)
         error_code = str(req.get("error_code") or "NOERR")
         game_sycom = str(req.get("game_sycom") or "P2P")
-        rm = self.db.get_room_for_player(pid)
+        vrm = self.db.get_room_for_player(pid)
+        coop_rm = self.db.get_coop_room_for_player(pid) if vrm is None else None
+        check_key: int | None = None
+        members: list[int] = []
+        if vrm is not None:
+            check_key = vrm.room_id
+            members = list(vrm.members)
+        elif coop_rm is not None:
+            check_key = -coop_rm.room_id
+            members = list(coop_rm.members)
         log.info(
-            "[%s] CMD_SET_GAMERELAY_CHECK_RES pid=%d sycom=%s error_code=%s room_id=%s",
+            "[%s] CMD_SET_GAMERELAY_CHECK_RES pid=%d sycom=%s error_code=%s room_key=%s members=%s",
             session.peer,
             pid,
             game_sycom,
             error_code,
-            rm.room_id if rm else None,
+            check_key,
+            members,
         )
-        if rm is None:
+        if check_key is None or not members:
             self._push_to_pid(pid, "CMD_WATCH_GAMERELAY_CHECK_RES", {"error_code": error_code})
             return {}
 
-        checks = self.db.quickmatch_relay_checks.setdefault(rm.room_id, {})
+        checks = self.db.quickmatch_relay_checks.setdefault(check_key, {})
         checks[pid] = error_code
 
         if error_code != "NOERR":
-            self.db.quickmatch_relay_checks.pop(rm.room_id, None)
-            for m_pid in rm.members:
+            self.db.quickmatch_relay_checks.pop(check_key, None)
+            for m_pid in members:
                 self._push_to_pid(m_pid, "CMD_WATCH_GAMERELAY_CHECK_RES", {"error_code": error_code})
             return {}
 
-        if len(rm.members) >= 2 and all(m in checks for m in rm.members):
-            final_code = "NOERR" if all(checks[m] == "NOERR" for m in rm.members) else next(
-                checks[m] for m in rm.members if checks[m] != "NOERR"
+        if all(m in checks for m in members):
+            final_code = "NOERR" if all(checks[m] == "NOERR" for m in members) else next(
+                checks[m] for m in members if checks[m] != "NOERR"
             )
-            self.db.quickmatch_relay_checks.pop(rm.room_id, None)
-            for m_pid in rm.members:
+            self.db.quickmatch_relay_checks.pop(check_key, None)
+            for m_pid in members:
                 self._push_to_pid(m_pid, "CMD_WATCH_GAMERELAY_CHECK_RES", {"error_code": final_code})
             log.info(
-                "[%s] Pushed CMD_WATCH_GAMERELAY_CHECK_RES room_id=%d members=%s error_code=%s",
+                "[%s] Pushed CMD_WATCH_GAMERELAY_CHECK_RES room_key=%d members=%s error_code=%s",
                 session.peer,
-                rm.room_id,
-                rm.members,
+                check_key,
+                members,
                 final_code,
             )
         return {}

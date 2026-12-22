@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from ..cpk import parse_dpfilelist, read_cpk
+from .player_params import encode_player_params_csv, set_player_params_map
 
 log = logging.getLogger("pes18.myclub.cpk")
 
@@ -348,6 +349,7 @@ def scan_local_cpk_players(cpk_path: Path) -> tuple[list[dict[str, Any]], list[i
             elif cid in (11, 12) and tid not in team_league:
                 team_league[tid] = "LEAGUE_OTHER_EURO"
     players: list[dict[str, Any]] = []
+    params_by_pid: dict[int, str] = {}
     seen: set[int] = set()
     legend_cnt = 0
     for i in range(len(pbin) // 192):
@@ -356,6 +358,8 @@ def scan_local_cpk_players(cpk_path: Path) -> tuple[list[dict[str, Any]], list[i
         if decoded is None:
             continue
         pid, nat, reg_pos, ovr = decoded
+        if pid not in params_by_pid:
+            params_by_pid[pid] = encode_player_params_csv(rec)
         tid = p_team.get(pid, 0)
         if pid in seen or pid in excluded_pids or tid in excluded_tids or (55249 <= pid <= 55271):
             continue
@@ -381,6 +385,7 @@ def scan_local_cpk_players(cpk_path: Path) -> tuple[list[dict[str, Any]], list[i
             cid = struct.unpack_from("<I", cbin, i * 108)[0]
             if cid > 0:
                 coach_ids.append(int(cid))
+    set_player_params_map(params_by_pid)
     log.info(
         "Loaded %d players (%d regular, %d legends), %d clubs, %d nations, %d coaches from %s",
         len(players), len(players) - legend_cnt, legend_cnt, len(teams_by_id), len(nations_by_id), len(coach_ids), cpk_path.name,

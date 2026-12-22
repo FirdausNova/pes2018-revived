@@ -6,14 +6,7 @@ Active and resolved issues tracked during reverse engineering and live testing.
 
 ## Open Issues
 
-### [OPEN-06] Online Co-op (`MODE_CS` / GameRelay) — post-`NOERR` match entry & multi-client testing
-- **Status**: Open / Deferred (Needs Multi-Tester Verification).
-- **Verified Working Live**:
-  - Full Co-op menu, profile, clan CRUD, room list/create/join, Casual Match group matching (`CMD_START_COOP_GROUP_MATCHING` + `CMD_WATCH_COOP_GROUP_MATCHING`), vs-COM opponent assignment (`CMD_START_COOP_VSCOM_OPPONENT`), and `CMD_GET_GAMERELAY` → `"SC"` (`MODE_CS`).
-  - Full UDP `Lltcp` (`pes18_server/gamerelay_server.py`) stack verified live with 2 `PES2018.exe` clients: 256-byte `MODE_CS` outer & session key handshake (`sub_140F4B3E0` / `sub_141CE0270`), `ch=0` `SYN/SYN|ACK/ACK/PING/PONG`, `ch=1` sub-channel `SYN|ACK` (`sub_141CD4F30`) with merged per-channel Middle Packet chunks (`sub_141CD4AB5`), `ch=5` CS member roster broadcast & client ACK (`sub_141C796B0` / `sub_141C85CE0`), opening `ch=14` & `ch=15`, and `CMD_SET_GAMERELAY_CHECK_RES error_code=NOERR`.
-- **Remaining Work**:
-  - Reverse-engineer why clients remain on `"Checking Connection Status."` after opening `ch=14` & `ch=15` (check whether `PES2018.exe` expects an initial `Msp` / RTT / peer-ready probe on `ch=14`/`ch=15` or server-side `CMD_WATCH_GAMERELAY_CHECK_RES` trigger for 2vCOM / 3vCOM / 3v3).
-  - End-to-end gameplay testing across 2–6 clients (paused for now due to lack of multi-client testers).
+*None currently open.* (All tracked protocol/gameplay blockers `OPEN-01` through `OPEN-07` are resolved; remaining roadmap items such as Team Play 11v11 and Clan division stats aggregation are tracked in [docs/MILESTONES.md](MILESTONES.md).)
 
 ---
 
@@ -134,3 +127,10 @@ Active and resolved issues tracked during reverse engineering and live testing.
   1. `PES2018.exe` client-side enforces a minimum of 18 owned players and non-squad membership before enabling Release / Convert to EXP Trainer; seeding only 18 starter players (all assigned to `Squad 1`) disabled both actions.
   2. Deep IDA Pro Hex-Rays audit of `CMD_CREATE_MYCLUB_STAFF` (`sub_1418E6A90` / `sub_1418E7900` / `OnResponse` `sub_140E6DB30`), `CMD_GET_MYCLUB_STAFF_LIST` (`sub_1418EF970`), and `sub_140DF1300` (`sub_140DE9B40`) proved `base_player_info.play_style` is a **string enum** (e.g. `"PLAY_STYLE_NONE"`), not an integer. Calling `int(info.get("play_style"))` raised `ValueError` and dropped the TCP session.
 - **Fix**: Expanded deterministic starter roster to 22 players (18 in `Squad 1` + 4 Reserves), stored & serialized `myclub_staff.play_style` as `TEXT` (`'PLAY_STYLE_NONE'`), computed per-level `exp_current_level` in `pack_level_info`, and added `CMD_GET_MYCLUB_MAIN_SQUAD` (`sub_1419D5450`) to eliminate the squad-switch unhandled warning. **Verified Live in `PES2018.exe` (contract renewal, Lock/Unlock, Release, Convert to Trainer, Apply Trainer + level-up, Create/Switch Squad) & Unit Tests (`tests/test_myclub_phase2.py`).**
+
+### [FIXED-29] Online Co-op `MODE_CS` / GameRelay `Lltcp` match entry & Clan/Follow protocol bugs (was `OPEN-06`)
+- **Cause**:
+  1. `Lltcp` data channels (`ch=6..15`) stayed TX-locked until the server sent an empty ACK-only chunk (`0x141CB20F4` / `0x141CCDF57`), causing a 38-second hang on `"Checking Connection Status."`.
+  2. `ch=9` game lockstep required 1-byte header framing + sender self-echo (`0x141C73AF0` / `0x141C736B0`), while `ch=11` & `ch=13` are server-sink telemetry channels whose rebroadcast stalled `GAMELOAD`.
+  3. Clan Settings/Search/Info/Requests missed the `clan_basic_settings` wrapper, `search_options` pagination, `clan_stats_online`/`myclub`, `Follow`/`Reject` handlers, and sent `type="ENTRY"` instead of `"JOIN"` (`0x140E4B3F0` / `0x142DB66F8`), blocking the Accept dialog.
+- **Fix**: Added `MODE_CS` data-channel TX-unlock ACKs, `ch=9` lockstep framing + `ch=11/13` sink isolation in `pes18_server/gamerelay_server.py`, randomized top DP4 `TEAM_A` Casual clubs in `coop_matching.py`, and implemented full binary-verified Clan & Follow/Reject persistence (`coop_social_store.py`, `handlers/coop_clans.py`, `handlers/coop_social.py`) with `ACCEPT`/`REJECT` pending notifications cleared via `CMD_CONFIRM_CLAN_REQUEST`. **Verified Live (2-player Casual Match & 2-player Clan Match in-game synced `1ST` + Clan settings, search, join request & accept) & Unit Tests (`111/111` on Py3.15 & Py3.12).**
