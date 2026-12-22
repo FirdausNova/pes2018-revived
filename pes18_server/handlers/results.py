@@ -35,8 +35,9 @@ class ResultsHandlersMixin:
             winner_side = (
                 "WINNER_HOME" if home_goals > away_goals else ("WINNER_AWAY" if away_goals > home_goals else "WINNER_NONE")
             )
-        home_pid = rm.owner_pid
-        away_pid = next((m for m in rm.members if m != rm.owner_pid), 0)
+        participants = rm.active_participants()
+        home_pid = next((m for m in participants if rm.side_for_player(m) == "HOME"), rm.owner_pid)
+        away_pid = next((m for m in participants if rm.side_for_player(m) == "AWAY" and m != home_pid), 0)
         elo_stats: dict[int, dict[str, Any]] = {}
         if home_pid and away_pid:
             match_id = str(100000 + rm.room_id * 100 + rm.game_no)
@@ -48,7 +49,7 @@ class ResultsHandlersMixin:
             match_category = (
                 "RANK_MATCH"
                 if (is_division_match or is_myclub_div or is_compe_match or is_pesleague_match)
-                else ("QUICK_MATCH" if rm.is_quick_match else "FREE_MATCH_1VS1")
+                else ("QUICK_MATCH" if rm.is_quick_match else ("TEAM_FREE_MATCH" if rm.is_multi_lobby else "FREE_MATCH_1VS1"))
             )
             home_team_id = int(rm.teams.get(home_pid, 0))
             away_team_id = int(rm.teams.get(away_pid, 0))
@@ -192,7 +193,7 @@ class ResultsHandlersMixin:
 
     def _pack_verdict_players(self, rm: Any, elo_stats: dict[int, dict[str, Any]]) -> list[bytes]:
         player_list: list[bytes] = []
-        for m_pid in rm.members:
+        for m_pid in rm.active_participants():
             st = elo_stats.get(m_pid)
             if st is not None:
                 name = str(st["name"])
@@ -205,7 +206,7 @@ class ResultsHandlersMixin:
                 old_rating = int(p.rating) if p else 400
                 new_rating = old_rating
                 cont_win = int(p.cont_win_num) if p else 0
-            side = "HOME" if m_pid == rm.owner_pid else "AWAY"
+            side = rm.side_for_player(m_pid)
             pes_pname = packb(
                 {
                     "name": name,

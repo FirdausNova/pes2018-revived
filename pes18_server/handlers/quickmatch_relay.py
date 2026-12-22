@@ -29,8 +29,9 @@ class QuickMatchRelayHandlersMixin:
     def _cmd_get_gamerelay(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified schema in sub_14196A5B0 & sub_147B2E2C0 (game_sycom enum in sub_1402B7E50: "P2P" / "SC"):
         # - 1v1 QuickMatch / Divisions use "P2P" (direct UDP P2P between peers).
-        # - Online Co-op (OnlineModeTaskCoopSession sub_140F0B710) hardcodes MODE_CS ("SC") and refuses "P2P",
-        #   so Co-op sessions receive our UDP GameRelay endpoint (<public_host>:<gamerelay_udp_port>).
+        # - Online Co-op (OnlineModeTaskCoopSession sub_140F0B710) and Team Play Lobby
+        #   (MOMLobbyCmdGetGamerelay sub_140E939E0 -> TaskConnectMatchSession sub_140F19EE0)
+        #   both hardcode MODE_CS ("SC") and connect to our UDP GameRelay endpoint.
         pid = int(req.get("pid") or session.current_pid or 0)
         coop_rm = self.db.get_coop_room_for_player(pid) if pid > 0 else None
         vrm = self.db.get_room_for_player(pid) if pid > 0 else None
@@ -39,18 +40,32 @@ class QuickMatchRelayHandlersMixin:
             or (vrm is not None and "COOP" in str(vrm.matching_type or "").upper())
             or session.in_coop_mode
         )
-        if is_coop:
+        is_multi = (
+            (vrm is not None and bool(getattr(vrm, "is_multi_lobby", False)))
+            or self._is_multi_lobby_id(session.current_lobby_id)
+        )
+        if is_coop or is_multi:
             rid = coop_rm.room_id if coop_rm is not None else (vrm.room_id if vrm is not None else 1)
+            sg_prefix = "coop" if is_coop else "mom"
             ip_addr = self.cfg.public_host
             port = int(self.cfg.gamerelay_udp_port)
-            log.info("[%s] CMD_GET_GAMERELAY pid=%d -> SC (%s:%d grid=%d)", session.peer, pid, ip_addr, port, rid)
+            log.info(
+                "[%s] CMD_GET_GAMERELAY pid=%d -> SC (%s:%d sg=%s_%d grid=%d)",
+                session.peer,
+                pid,
+                ip_addr,
+                port,
+                sg_prefix,
+                rid,
+                rid,
+            )
             return {
                 "gamerelay": packb(
                     {
                         "gamerelay_index": 1,
                         "ip_addr": ip_addr,
                         "port": port,
-                        "sg_identifier": f"coop_{rid}",
+                        "sg_identifier": f"{sg_prefix}_{rid}",
                         "grid": int(rid),
                     }
                 ),

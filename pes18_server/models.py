@@ -89,9 +89,17 @@ class RoomRecord:
     state: str = "WAITING"
     game_no: int = 0
     is_anyplayers: str = "NO"
+    is_select_gk: str = "NO"
+    vs_com: str = "PL_VS_PL"
+    is_original_player: str = "NO"
+    is_invite_limit: str = "NO"
     auto_start_num: int = 0
     game_rating_limit: str = "NONE"
+    is_multi_lobby: bool = False
     entries: dict[int, int] = field(default_factory=dict)
+    member_sides: dict[int, str] = field(default_factory=dict)
+    side_leaders: dict[str, int] = field(default_factory=dict)
+    kicked_pids: set[int] = field(default_factory=set)
     listening: set[int] = field(default_factory=set)
     left_game: set[int] = field(default_factory=set)
     phases: dict[int, str] = field(default_factory=dict)
@@ -103,6 +111,19 @@ class RoomRecord:
     verdict_body: dict[str, Any] | None = None
     is_quick_match: bool = False
     matching_type: str = ""
+
+    def side_for_player(self, pid: int) -> str:
+        side = self.member_sides.get(pid)
+        if side in ("HOME", "AWAY"):
+            return side
+        return "HOME" if pid == self.owner_pid else "AWAY"
+
+    def active_participants(self) -> list[int]:
+        if self.is_multi_lobby and self.entries:
+            active = [m for m in self.members if m in self.entries]
+            if active:
+                return active
+        return list(self.members)
 
     def reset_match_state(self) -> None:
         self.left_game.clear()

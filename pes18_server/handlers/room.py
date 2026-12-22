@@ -47,16 +47,27 @@ class RoomHandlersMixin:
             if players:
                 session.current_pid = players[0].pid
         pid = session.current_pid or 0
+        is_multi = self._is_multi_lobby_id(lobby_id)
+        default_max = 22 if is_multi else 2
         room = self.db.create_room(
             lobby_id=lobby_id,
             owner_pid=pid,
             name=str(req.get("name", "Match Room")),
             match_type=str(req.get("match_type", "PL_VS_PL")),
-            max_players=int(req.get("max_players", 2)),
+            max_players=int(req.get("max_players") or default_max),
             password=str(req.get("password", "")),
         )
+        room.is_multi_lobby = is_multi
         if "is_anyplayers" in req:
             room.is_anyplayers = str(req["is_anyplayers"])
+        if "is_select_gk" in req:
+            room.is_select_gk = str(req["is_select_gk"])
+        if "vs_com" in req and str(req["vs_com"]):
+            room.vs_com = str(req["vs_com"])
+        if "use_original_player" in req:
+            room.is_original_player = str(req["use_original_player"])
+        if "is_invite_limit" in req:
+            room.is_invite_limit = str(req["is_invite_limit"])
         if "auto_start_num" in req:
             room.auto_start_num = int(req["auto_start_num"])
         if "game_rating_limit" in req:
@@ -254,8 +265,8 @@ class RoomHandlersMixin:
             if rm is None:
                 targets = {pid}
             elif channel == "TEAM":
-                sender_is_owner = pid == rm.owner_pid
-                targets = {m for m in rm.members if (m == rm.owner_pid) == sender_is_owner}
+                sender_side = rm.side_for_player(pid)
+                targets = {m for m in rm.members if rm.side_for_player(m) == sender_side}
                 targets.add(pid)
             else:
                 targets = set(rm.members) | {pid}
