@@ -256,6 +256,60 @@ class TestWebApiAuthAndMe(ServerTestCase):
         self.assertEqual(json.loads(body)["error"]["code"], "RATE_LIMITED")
         self.assertIn("retry-after", hdrs)
 
+    async def test_denied_auth_code_requests_do_not_consume_steam_quota(self) -> None:
+        port = self.http.bound_port
+        acc_id = self.db.get_or_create_account("110000100000666", steam_id="76561197960267366")
+        self.db.create_player(acc_id, "QuotaGuard")
+        payload = json.dumps({"steam_id": "76561197960267366"}).encode()
+
+        self.cfg.web_auth_code_policy = "localhost_only"
+        self.http._web_rate_limiter = WebRateLimiter({"auth_code_ip": (20, 60.0), "auth_code_steam": (2, 60.0)})
+
+        # Denied requests via untrusted proxy header, remote proxied IP, and missing active_session_ip
+        for _ in range(3):
+            st, _, _ = await _http_req(
+                port, "POST", "/api/web/v1/auth/code", payload, headers={"X-Forwarded-For": "127.0.0.1"}
+            )
+            self.assertEqual(st, 403)
+
+        self.cfg.trusted_proxies = ["127.0.0.1"]
+        for _ in range(3):
+            st, _, _ = await _http_req(
+                port, "POST", "/api/web/v1/auth/code", payload, headers={"X-Forwarded-For": "203.0.113.77"}
+            )
+            self.assertEqual(st, 403)
+        self.cfg.trusted_proxies = []
+
+        self.cfg.web_auth_code_policy = "active_session_ip"
+        for _ in range(3):
+            st, _, _ = await _http_req(port, "POST", "/api/web/v1/auth/code", payload)
+            self.assertEqual(st, 403)
+
+        # Legitimate caller still has the full 2-request SteamID quota intact
+        self.cfg.web_auth_code_policy = "localhost_only"
+        self.assertEqual((await _http_req(port, "POST", "/api/web/v1/auth/code", payload))[0], 200)
+        self.assertEqual((await _http_req(port, "POST", "/api/web/v1/auth/code", payload))[0], 200)
+        st, hdrs, body = await _http_req(port, "POST", "/api/web/v1/auth/code", payload)
+        self.assertEqual(st, 429)
+        self.assertEqual(json.loads(body)["error"]["code"], "RATE_LIMITED")
+        self.assertIn("retry-after", hdrs)
+
+        # Per-IP limit still runs first even on denied requests
+        self.http._web_rate_limiter = WebRateLimiter({"auth_code_ip": (2, 60.0), "auth_code_steam": (10, 60.0)})
+        self.assertEqual(
+            (await _http_req(port, "POST", "/api/web/v1/auth/code", payload, headers={"X-Forwarded-For": "127.0.0.1"}))[0],
+            403,
+        )
+        self.assertEqual(
+            (await _http_req(port, "POST", "/api/web/v1/auth/code", payload, headers={"X-Forwarded-For": "127.0.0.1"}))[0],
+            403,
+        )
+        st, _, body = await _http_req(
+            port, "POST", "/api/web/v1/auth/code", payload, headers={"X-Forwarded-For": "127.0.0.1"}
+        )
+        self.assertEqual(st, 429)
+        self.assertEqual(json.loads(body)["error"]["code"], "RATE_LIMITED")
+
 
 if __name__ == "__main__":
     unittest.main()

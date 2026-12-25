@@ -266,9 +266,6 @@ class WebApiHttpMixin:
         steam_id = parse_decimal_steam_id64(str(data.get("steam_id") or ""))
         if not steam_id:
             return 400, _err("INVALID_STEAM_ID", "steam_id must be a valid 17-digit SteamID64."), {}
-        rl_sid = self._rate_limit("auth_code_steam", steam_id)
-        if rl_sid:
-            return rl_sid
 
         denied = (403, _err("CODE_REQUEST_DENIED", "Login code request denied."), {})
         if untrusted_fwd or (policy == "localhost_only" and not is_loopback_ip(ip)):
@@ -279,6 +276,9 @@ class WebApiHttpMixin:
             return denied
         if policy == "active_session_ip" and not self._has_active_or_recent_tcp_ip(acc.id, ip):
             return denied
+        rl_sid = self._rate_limit("auth_code_steam", steam_id)
+        if rl_sid:
+            return rl_sid
         code, expires_at = self.db.create_web_login_code(acc.id, players[0].pid)
         return 200, {"ok": True, "code": code, "expires_in": WEB_LOGIN_CODE_TTL, "expires_at": iso_utc(expires_at)}, {}
 
