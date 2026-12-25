@@ -16,7 +16,7 @@ tcp_server.py ──► mio.py + crypto.py         http_server.py ──► admi
 msgpack_codec.py  (bytes ⇄ dict)
    │
    ▼
-handlers/__init__.py  CommandDispatcher.dispatch()   (msgid → handler via _routes, 327 routes)
+handlers/__init__.py  CommandDispatcher.dispatch()   (msgid → handler via _routes, 344 routes)
    │
    ▼
 handlers/<domain>.py  _cmd_*()  ──►  database.py / *_store.py (SQLite & in-memory stores)
@@ -77,7 +77,7 @@ Key ideas:
 
 | File | Mixin | Owns |
 |---|---|---|
-| `__init__.py` | `CommandDispatcher` | Composes all mixins, owns the `_routes` table (327 routes), `dispatch()`, `cleanup_session()` |
+| `__init__.py` | `CommandDispatcher` | Composes all mixins, owns the `_routes` table (344 routes), `dispatch()`, `cleanup_session()` |
 | `session.py` | — | `ClientSession` dataclass (per-connection state, bounded push queue) |
 | `gate.py` | `GateHandlersMixin` | Server list/version/time/env, URL list (`BANNER`, `LOGO`, `ADFILE`, rankings, etc.), challenge code, login + FIFO `ACCOUNT -> MENU` handoff, maintenance, news, DLC, store, heartbeat, log, disconnect, `_cmd_noop_ok` |
 | `player.py` | `PlayerHandlersMixin` | Player list/create/select, profile, avatar, language, GP achievements, match reject list, SQLite game plan save/load (`CMD_SET_GAMEPLAN` / `CMD_GET_GAMEPLAN`) |
@@ -85,6 +85,7 @@ Key ideas:
 | `room_push.py` | `RoomPushMixin` | Room/player WatchList serializers (`_pack_room_*`) and bounded per-session push/broadcast helpers (`_push_to_pid`, `_broadcast_*`) |
 | `room.py` | `RoomHandlersMixin` | Room create/join/leave, WatchList queries, room options (`CMD_SET_ROOM_OPTION`), text chat relay |
 | `match.py` | `MatchHandlersMixin` | Entry game, game members/team/phase, P2P notices, NTL endpoint exchange, `CMD_GET_GAME_TEAM_LIST`, player parameters |
+| `teamplay.py` | `TeamPlayHandlersMixin` | Team Play Lobby (11v11 / `MULTI` / `MOMLobby`): `CMD_GET_ENTRY_GAME`, `CMD_SET_GAMEMEMBERENV`, `CMD_GET_ROOM_BESTPLAYER`, `CMD_SET/GET_POSITION_RATING`, `CMD_SEND_KICK_REQUEST`, mid-match `ABNORMALEND` recovery |
 | `quickmatch.py` | `QuickMatchHandlersMixin` | Quick Match / `OC_RANK` / `COMPE` / `PES_LEAGUE` options and matching queues (`CMD_START_MATCHING`, `CMD_CANCEL_MATCHING`) |
 | `quickmatch_relay.py` | `QuickMatchRelayHandlersMixin` | GameRelay (`P2P` vs `SC`) endpoint negotiation (`CMD_GET_GAMERELAY`, `CMD_SET_GAMERELAY_CHECK_RES`, `CMD_SEND_MATCHING_RESULT`) |
 | `divisions.py` | `DivisionsHandlersMixin` | Online Divisions season info, point tables, season finish (`CMD_GET_DIVISION_*`, `CMD_FINISH_SEASON`) |
@@ -94,7 +95,8 @@ Key ideas:
 | `pesleague.py` | `PesLeagueHandlersMixin` | PES LEAGUE mode entry/exit, main menu info, competition catalog/details, overview, participation right, team list, join/leave |
 | `pesleague_stats.py` | `PesLeagueStatsHandlersMixin` | PES LEAGUE 1v1 menu state, rankings (`RANKING` / `RANKING_BYID`), results, rewards, ad file, queue-key resolution & verdict recording |
 | `coop_rooms.py` | `CoopRoomsHandlersMixin` | Online Co-op room lifecycle, settings, and member WatchList pushes |
-| `coop_clans.py` | `CoopClansHandlersMixin` | Online Co-op main menu, profile, clan CRUD, match data, and Co-op level progression |
+| `coop_clans.py` | `CoopClansHandlersMixin` | Online Co-op main menu, profile, clan CRUD, settings/search/requests, match data, and Co-op level progression |
+| `coop_social.py` | `CoopSocialHandlersMixin` | Online Co-op Follow/Lock & Reject lists (`CMD_FOLLOW_USER`, `CMD_GET_FOLLOW_LIST`, `CMD_LOCK_FOLLOW_USER`, `CMD_SET/GET_COOP_REJECT*`) |
 | `coop_matching.py` | `CoopMatchingHandlersMixin` | Online Co-op Casual Match group matching (`CMD_START_COOP_GROUP_MATCHING`) and VS COM opponent assignment |
 | `myclub.py` | `MyClubHandlersMixin` | myClub Phase 1 entry handlers (`SERVER_ENV`, `USER_INFO`, `GAMEPLAYERLIST`, `COACHLIST`, `SQUADLIST`, catalogs, VS COM result sync) |
 | `myclub_menu.py` | `MyClubMenuHandlersMixin` | myClub Main Menu, Divisions (`D12`, 10-match season), Squad Gameplan, Login/Cloud bonuses, and Event Feed |
@@ -122,6 +124,9 @@ Key ideas:
 | `pes18_server/competition_store/` | `CompetitionStoreMixin` package (`constants.py`, `schema.py`, `catalog.py`, `assets.py`, `standings.py`, `playoff.py`). `competitions`, `comp_entries`, `comp_matches`, `comp_assets`, `comp_playoffs` tables; rolling `< 99:59` windows; Top-16 knockout bracket engine with BYE cascade; custom cup CRUD; extensionless asset filename migration; `NO_LICENSE` override for custom logos |
 | `pes18_server/pesleague_store/` | `PesLeagueStoreMixin` package (`schema.py`, `catalog.py`, `standings.py`). `pesleague_competitions`, `pesleague_entries`, `pesleague_profiles` tables; seeded 1v1 events; dynamic default PNG banner generation; points/W-D-L/goal-diff rankings |
 | `pes18_server/coop_store.py` | `CoopStoreMixin`. SQLite `coop_profiles` / `coop_clans` + in-memory Co-op rooms & Casual Match groups |
+| `pes18_server/coop_social_store.py` | `CoopSocialStoreMixin`. SQLite Clan join/invite requests, follow/lock lists, and Co-op reject lists |
+| `pes18_server/coop_stats_store.py` | `CoopStatsStoreMixin`. SQLite Clan division/rating stats (`ONLINE`/`MYCLUB`), HTTP `CLAN_RANKING`, and idempotent Co-op Level XP |
+| `pes18_server/teamplay_store.py` | `TeamPlayStoreMixin`. SQLite `player_position_ratings` (13 position slots + 6 role best-player buckets for Team Play Lobby 11v11) |
 | `pes18_server/info_store.py` | `InfoStoreMixin`. SQLite `online_announcements` & `eula_documents` for custom in-game News and Privacy Policy / EULA text |
 | `pes18_server/myclub_store/` | `MyClubStoreMixin` package (`constants.py`, `schema.py`, `schema_ddl.py`, `economy.py`, `squad.py`, `actions.py`, `training.py`, `agents.py`, `auctions.py`, `auction_lists.py`, `custom_agents.py`, `vscom.py`, `progression.py`, `compev.py`, `compev_banners.py`, `divisions.py`, `achievements.py`, `recruit_pool.py`, `recruit_serializers.py`, `cpk_scanner.py`, `recruit_catalog.py`, `serializers.py`). Versioned SQLite schema (`myclub_schema_version` v11), transactional GP/Coins ledger & inbox, deterministic 22-player starter roster, contracts, releases, EXP trainers, Agents/Scouts/Managers/Loans/Auctions, custom Special Agents, VS COM state/ladder/bonuses, atomic post-match progression + `myclub_match_dedup` idempotency, VS COM Challenge Cup (`COMPEV`) catalog/entries/rewards + PNG banners, myClub Divisions (Online 1v1 & SIM) seasons/matches/ratings/rankings, live Achievements/Records & coach/training/wishlist polish, and optional runtime SmokePatch/DP4 CPK scanner |
 | `pes18_server/room_store.py` | `RoomStoreMixin`. **In-memory** lobby membership, active rooms, NTL endpoints |
@@ -135,7 +140,8 @@ Key ideas:
 | Online Division seasons & points | SQLite (`division_store.py`) | Yes |
 | Competition catalog, entries, match results, playoff brackets & custom PNG banners/logos | SQLite (`competition_store/`) | Yes |
 | PES LEAGUE competitions, entries, points, W/D/L & profiles | SQLite (`pesleague_store/`) | Yes |
-| Co-op player profiles & clans | SQLite (`coop_store.py`) | Yes |
+| Co-op player profiles, clans, social & stats | SQLite (`coop_store.py`, `coop_social_store.py`, `coop_stats_store.py`) | Yes |
+| Team Play Lobby 11v11 per-position ratings | SQLite (`teamplay_store.py`) | Yes |
 | Custom Online Information news & Privacy Policy / EULA text | SQLite (`info_store.py`) | Yes |
 | myClub profiles, GP/Coins ledger, owned player/coach IDs, squads & inbox | SQLite (`myclub_store/`) | Yes |
 | Lobby membership, rooms, NTL endpoints, matchmaking queues, competition countdown windows, GameRelay peers | Memory (`room_store.py`, `competition_store/`, `coop_store.py`, `gamerelay_server.py`) | No |
