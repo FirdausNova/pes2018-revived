@@ -56,6 +56,7 @@ class ApiHttpHandlersMixin:
             ("GET", "/api/accounts"): self._api_list_accounts,
             ("GET", "/api/account"): self._api_get_account,
             ("POST", "/api/account/profile"): self._api_update_account_profile,
+            ("POST", "/api/account/steam_link"): self._api_set_account_steam_link,
             ("POST", "/api/myclub/club"): self._api_update_myclub_club,
             ("POST", "/api/myclub/currency"): self._api_update_myclub_currency,
             ("POST", "/api/myclub/reset"): self._api_reset_myclub_team,
@@ -105,6 +106,22 @@ class ApiHttpHandlersMixin:
         if not ok:
             return _json_resp(400, {"ok": False, "error": str(res)})
         return _json_resp(200, {"ok": True, "profile": res})
+
+    def _api_set_account_steam_link(self, params: dict[str, Any]) -> tuple[int, str, bytes]:
+        try:
+            acc_id = int(params.get("account_id") or 0)
+        except (TypeError, ValueError):
+            return _json_resp(400, {"ok": False, "error": "Invalid account_id"})
+        steam_id = str(params.get("steam_id") or "").strip()
+        force = str(params.get("force_relink") or "").strip().lower() in ("1", "true", "yes", "on")
+        ok, msg, status = self.db.admin_set_account_steam_id(acc_id, steam_id, force_relink=force)
+        if not ok:
+            return _json_resp(status, {"ok": False, "error": msg})
+        acc = self.db.get_account_by_id(acc_id)
+        return _json_resp(
+            200,
+            {"ok": True, "account_id": acc_id, "steam_id": acc.steam_id if acc else "", "message": msg},
+        )
 
     def _api_update_myclub_club(self, params: dict[str, Any]) -> tuple[int, str, bytes]:
         try:

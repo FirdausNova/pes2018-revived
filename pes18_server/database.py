@@ -15,7 +15,9 @@ from .models import AccountRecord, MatchRecord, PlayerRecord, RoomRecord
 from .myclub_store import MyClubStoreMixin
 from .pesleague_store import PesLeagueStoreMixin
 from .room_store import RoomStoreMixin
+from .steam_id import SteamLinkStoreMixin
 from .teamplay_store import TeamPlayStoreMixin
+from .web_auth_store import WebAuthStoreMixin
 
 __all__ = ["AccountRecord", "MatchRecord", "PlayerRecord", "RoomRecord", "Database"]
 
@@ -112,6 +114,7 @@ _PLAYER_MIGRATION_COLS = {
 
 class Database(
     AccountStoreMixin,
+    SteamLinkStoreMixin,
     RoomStoreMixin,
     MatchStoreMixin,
     DivisionStoreMixin,
@@ -121,6 +124,7 @@ class Database(
     InfoStoreMixin,
     MyClubStoreMixin,
     TeamPlayStoreMixin,
+    WebAuthStoreMixin,
 ):
     """SQLite persistence for accounts, players, and mode domain stores."""
 
@@ -137,6 +141,7 @@ class Database(
         self._init_info_schema()
         self._init_myclub_schema()
         self._init_teamplay_schema()
+        self._init_web_auth_schema()
         self._init_room_store()
 
     def _ensure_columns(self, table: str, columns: dict[str, str]) -> None:

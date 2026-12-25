@@ -26,6 +26,7 @@ from .http_liveform import LiveFormHttpMixin
 from .http_portal import PortalHttpHandlersMixin
 from .http_security import SecurityHttpMixin, SlidingWindowRateLimiter
 from .http_store import StoreHttpHandlersMixin
+from .http_web_api import WebApiHttpMixin
 from .liveform_store import LiveFormStore
 from .myclub_store.compev_banners import get_compev_default_asset
 
@@ -44,6 +45,7 @@ class Pes18HttpServer(
     PortalHttpHandlersMixin,
     SecurityHttpMixin,
     StoreHttpHandlersMixin,
+    WebApiHttpMixin,
 ):
     def __init__(self, cfg: ServerConfig, db: Database, tcp_server: Any | None = None, dlc_store: DlcStore | None = None) -> None:
         self.cfg = cfg
@@ -148,13 +150,14 @@ class Pes18HttpServer(
                     headers[k.strip().lower()] = v.strip()
 
             content_len = int(headers.get("content-length", "0") or "0")
+            peer = writer.get_extra_info("peername")
+            peer_ip = str(peer[0]) if peer else ""
+            if await self._try_handle_web_api(method, target, peer_ip, headers, reader, content_len, writer):
+                return
             max_body = MAX_LIVEUPDATE_BYTES if target.startswith("/admin/dlc/upload") else MAX_HTTP_BODY
             if content_len < 0 or content_len > max_body:
                 await self._send_response(writer, 413, "text/plain", b"Payload too large")
                 return
-
-            peer = writer.get_extra_info("peername")
-            peer_ip = str(peer[0]) if peer else ""
             parsed_path = urllib.parse.urlsplit(target).path
             blocked = self._check_http_security(peer_ip, parsed_path, headers)
             if blocked is not None:
@@ -229,11 +232,9 @@ class Pes18HttpServer(
         return 200, "text/plain; charset=utf-8", gate_text.encode("utf-8")
 
     def _handle_auth_steam(self, params: dict[str, str]) -> tuple[int, str, bytes]:
-        # sub_141B115E0 req form-urlencoded; sub_1418D08F0 HTTP resp is JSON
+        # sub_141B115E0 req form-urlencoded; sub_1418D08F0 HTTP resp is JSON.
+        # Do NOT create orphan steam_<id> rows (existing rows remain untouched).
         rqid = int(params.get("rqid", "0") or "0")
-        steamid = str(params.get("steamid", ""))
-        if steamid:
-            self.db.get_or_create_account(f"steam_{steamid}", steam_id=steamid)
         resp = {"msgid": "CMD_AUTH_STEAM", "rqid": rqid, "result": RESULT_OK}
         return 200, "application/json", json.dumps(resp).encode("utf-8")
 

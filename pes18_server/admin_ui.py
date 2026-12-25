@@ -278,7 +278,7 @@ def _render_accounts_panel(accounts: list[dict[str, Any]]) -> str:
     acc_rows = render_account_rows(accounts)
     return (
         "<h2>Saved Accounts &amp; Players</h2>\n"
-        f"<table><tr><th>Account</th><th>Username</th><th>Player Name</th><th>GP</th><th>Avatar</th><th>Action</th></tr>{acc_rows}</table>"
+        f"<table><tr><th>Account</th><th>Username</th><th>SteamID64</th><th>Player Name</th><th>GP</th><th>Avatar</th><th>Action</th></tr>{acc_rows}</table>"
     )
 
 

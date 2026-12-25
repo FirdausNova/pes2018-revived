@@ -30,6 +30,7 @@ class AdminHttpHandlersMixin:
             ("POST", "/admin/logout"): self._handle_admin_logout,
             ("POST", "/admin/new_account"): self._handle_admin_new_account,
             ("POST", "/admin/switch"): self._handle_admin_switch,
+            ("POST", "/admin/account/steam_link"): self._handle_admin_steam_link,
             ("POST", "/admin/delete_banner"): self._handle_admin_delete_banner,
             ("POST", "/admin/cup/create"): self._handle_admin_cup_create,
             ("POST", "/admin/cup/update"): self._handle_admin_cup_update,
@@ -158,6 +159,17 @@ class AdminHttpHandlersMixin:
         kicked = self.tcp_server.kick_all_sessions() if self.tcp_server else 0
         msg = f"Switched+to+account+{acc_id}+(disconnected+{kicked})" if ok else "Account+not+found"
         return self._redirect(f"/admin?msg={msg}")
+
+    def _handle_admin_steam_link(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        try:
+            acc_id = int(params.get("account_id", "0") or "0")
+        except ValueError:
+            acc_id = 0
+        steam_id = str(params.get("steam_id", "") or "").strip()
+        force = str(params.get("force_relink", "0") or "0").strip().lower() in ("1", "true", "yes", "on")
+        ok, msg, _ = self.db.admin_set_account_steam_id(acc_id, steam_id, force_relink=force)
+        key = "msg" if ok else "err"
+        return self._redirect(f"/admin?{key}={urllib.parse.quote_plus(msg)}")
 
     def _handle_admin_upload_banner(
         self, params: dict[str, str], body: bytes

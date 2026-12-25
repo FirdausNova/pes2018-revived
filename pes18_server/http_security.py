@@ -110,7 +110,7 @@ class SecurityHttpMixin:
 
     @staticmethod
     def _is_protected_path(path: str) -> bool:
-        if path in ("/admin/login",):
+        if path in ("/admin/login",) or path == "/api/web/v1" or path.startswith("/api/web/v1/"):
             return False
         return path == "/admin" or path.startswith("/admin/") or path.startswith("/api/")
 
