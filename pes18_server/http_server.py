@@ -229,11 +229,9 @@ class Pes18HttpServer(
         return 200, "text/plain; charset=utf-8", gate_text.encode("utf-8")
 
     def _handle_auth_steam(self, params: dict[str, str]) -> tuple[int, str, bytes]:
-        # sub_141B115E0 req form-urlencoded; sub_1418D08F0 HTTP resp is JSON
+        # sub_141B115E0 req form-urlencoded; sub_1418D08F0 HTTP resp is JSON.
+        # Do NOT create orphan steam_<id> rows (existing rows remain untouched).
         rqid = int(params.get("rqid", "0") or "0")
-        steamid = str(params.get("steamid", ""))
-        if steamid:
-            self.db.get_or_create_account(f"steam_{steamid}", steam_id=steamid)
         resp = {"msgid": "CMD_AUTH_STEAM", "rqid": rqid, "result": RESULT_OK}
         return 200, "application/json", json.dumps(resp).encode("utf-8")
 

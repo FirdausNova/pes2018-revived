@@ -41,9 +41,27 @@ def render_account_rows(accounts: list[dict[str, Any]]) -> str:
     for a in accounts:
         badge = "<span class='badge green'>ACTIVE</span>" if a["is_active"] else ""
         av = f"Yes ({a['avatar_data_size']}B)" if a["avatar_data_size"] else "None"
+        sid = str(a.get("steam_id") or "")
+        sid_esc = html.escape(sid)
+        unlink_btn = (
+            f"<form method='POST' action='/admin/account/steam_link' style='display:inline;margin-left:4px'>"
+            f"<input type='hidden' name='account_id' value='{a['account_id']}'>"
+            f"<input type='hidden' name='steam_id' value=''>"
+            f"<button type='submit' class='sm danger'>Unlink</button></form>"
+            if sid
+            else ""
+        )
+        steam_cell = (
+            f"<form method='POST' action='/admin/account/steam_link' style='display:inline'>"
+            f"<input type='hidden' name='account_id' value='{a['account_id']}'>"
+            f"<input type='text' name='steam_id' value='{sid_esc}' placeholder='17-digit or 15-hex' style='width:148px;font-size:12px'> "
+            f"<label style='font-size:11px'><input type='checkbox' name='force_relink' value='1'>Force</label> "
+            f"<button type='submit' class='sm'>Link</button></form>{unlink_btn}"
+        )
         rows.append(
             f"<tr><td>{a['account_id']} {badge}</td>"
             f"<td>{html.escape(str(a['username']))}</td>"
+            f"<td>{steam_cell}</td>"
             f"<td>{html.escape(str(a['player_name'] or '(no player yet)'))}</td>"
             f"<td>{a['gp'] if a['gp'] is not None else '-'}</td>"
             f"<td>{av}</td>"
@@ -51,7 +69,7 @@ def render_account_rows(accounts: list[dict[str, Any]]) -> str:
             f"<input type='hidden' name='account_id' value='{a['account_id']}'>"
             f"<button type='submit'>Use This Account</button></form></td></tr>"
         )
-    return "".join(rows) or "<tr><td colspan='6'>No accounts yet</td></tr>"
+    return "".join(rows) or "<tr><td colspan='7'>No accounts yet</td></tr>"
 
 
 def _render_asset_cells(cid: int, c: dict[str, Any]) -> str:

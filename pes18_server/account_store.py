@@ -336,7 +336,7 @@ class AccountStoreMixin:
     def list_accounts_summary(self) -> list[dict[str, object]]:
         rows = self._conn.execute(
             """
-            SELECT a.id AS account_id, a.username, a.language, a.last_login_at,
+            SELECT a.id AS account_id, a.username, a.steam_id, a.language, a.last_login_at,
                    p.pid, p.name AS player_name, p.gp, p.rating, p.avatar_data_size,
                    CASE WHEN EXISTS (
                        SELECT 1 FROM account_bindings b WHERE b.active_account_id = a.id

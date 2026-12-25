@@ -15,6 +15,7 @@ from .models import AccountRecord, MatchRecord, PlayerRecord, RoomRecord
 from .myclub_store import MyClubStoreMixin
 from .pesleague_store import PesLeagueStoreMixin
 from .room_store import RoomStoreMixin
+from .steam_id import SteamLinkStoreMixin
 from .teamplay_store import TeamPlayStoreMixin
 
 __all__ = ["AccountRecord", "MatchRecord", "PlayerRecord", "RoomRecord", "Database"]
@@ -112,6 +113,7 @@ _PLAYER_MIGRATION_COLS = {
 
 class Database(
     AccountStoreMixin,
+    SteamLinkStoreMixin,
     RoomStoreMixin,
     MatchStoreMixin,
     DivisionStoreMixin,

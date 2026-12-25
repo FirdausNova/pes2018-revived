@@ -8,6 +8,7 @@ import time
 from typing import Any
 
 from ..msgpack_codec import packb
+from ..steam_id import LoginIpLeaseTracker
 from .session import ClientSession
 
 log = logging.getLogger("pes18.handlers")
@@ -28,6 +29,16 @@ class GateHandlersMixin:
     ACCOUNT_HANDOFF_TTL = 5.0
     MAX_IP_SLOTS = 256
 
+    def _login_ip_tracker(self) -> LoginIpLeaseTracker:
+        tracker = getattr(self, "_login_ip_leases", None)
+        if tracker is None:
+            tracker = LoginIpLeaseTracker()
+            self._login_ip_leases = tracker
+        return tracker
+
+    def has_recent_login_ip(self, account_id: int, client_ip: str, lease_sec: int) -> bool:
+        return self._login_ip_tracker().has_recent(account_id, client_ip, lease_sec)
+
     def _pin_ip_slot(self, ip_key: tuple[str, str], slot: int) -> None:
         self._ip_slots[ip_key] = slot
         self._ip_slots.move_to_end(ip_key)
@@ -47,6 +58,9 @@ class GateHandlersMixin:
 
     def clear_login_leases(self) -> None:
         self._pending_menu_leases.clear()
+        leases = getattr(self, "_login_ip_leases", None)
+        if leases is not None:
+            leases.clear()
 
     def _prune_login_leases(self, now: float) -> set[int]:
         reserved: set[int] = set()
@@ -227,6 +241,9 @@ class GateHandlersMixin:
         session.account_id = account_id
         session.username = username
         self._active_sessions[session.peer] = session
+        # Unauthenticated direct CMD_LOGIN.username SteamID64 linkage (LAN / trusted players only).
+        self.db.link_account_steam_id_if_unclaimed(account_id, base_username)
+        self._login_ip_tracker().record(account_id, client_ip, now)
         log.info(
             "[%s] Logged in svrtype=%s username=%s account_id=%d (slot=%d)",
             session.peer,

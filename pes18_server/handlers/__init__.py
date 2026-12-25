@@ -369,5 +369,5 @@ class CommandDispatcher(
         """Break bound-method reference cycles and release in-memory session caches."""
         self._active_sessions.clear()
         self._ip_slots.clear()
-        self._pending_menu_leases.clear()
+        self.clear_login_leases()
         self._routes.clear()
