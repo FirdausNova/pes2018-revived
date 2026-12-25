@@ -218,6 +218,7 @@ class TeamPlayHandlersMixin:
         }
         rm.abnormal_verdicts[pid] = verdict
         rm.entries.pop(pid, None)
+        rm.member_sides.pop(pid, None)
         rm.phases.pop(pid, None)
         rm.left_game.add(pid)
         self._push_to_pid(pid, "CMD_WATCH_GAMEADDPOINT", verdict)
@@ -239,3 +240,5 @@ class TeamPlayHandlersMixin:
             rooms = self.db.get_rooms_in_lobby(rm.lobby_id)
             idx = next((i for i, r in enumerate(rooms, 1) if r.room_id == rm.room_id), 1)
             self._broadcast_roomlist_update(rm.lobby_id, "UPDATE", [self._pack_room_entry(rm, idx)])
+        all_players = [self._pack_room_player_entry(rm, i, m) for i, m in enumerate(rm.members)]
+        self._broadcast_roomplayerlist_update(rm, "UPDATE", all_players)

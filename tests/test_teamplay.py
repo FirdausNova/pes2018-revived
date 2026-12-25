@@ -265,6 +265,58 @@ class TestTeamPlayLobby(ServerTestCase):
             self.dispatcher.cleanup_session(s1)
             self.dispatcher.cleanup_session(s2)
 
+    async def test_teamplay_all_abandon_resets_room_and_pushes_playerlist_update(self) -> None:
+        s1, p1 = self._login_player("10.0.9.51:51051", "tp_abn1", "TpAbn1")
+        s2, p2 = self._login_player("10.0.9.52:51052", "tp_abn2", "TpAbn2")
+        try:
+            for s in (s1, s2):
+                self.dispatcher.dispatch(s, {"msgid": "CMD_JOIN_LOBBY", "rqid": 4, "lobby_id": 3})
+            rid = self.dispatcher.dispatch(
+                s1,
+                {"msgid": "CMD_CREATEJOIN_ROOM", "rqid": 5, "name": "Abandon Room", "vs_com": "PL_VS_COM", "max_players": 11},
+            )["room_id"]
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_JOIN_ROOM_NTL", "rqid": 5, "room_id": rid})
+            for s in (s1, s2):
+                self.dispatcher.dispatch(s, {"msgid": "CMD_REQWATCHL_ROOMPLAYERLIST_NTL", "rqid": 6, "room_id": rid})
+                self.dispatcher.dispatch(s, {"msgid": "CMD_ENTRY_GAME", "rqid": 7, "entry": "TRUE", "side": "HOME"})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_SET_GAMEMEMBER", "rqid": 8})
+
+            # P1 abandons first -> room stays SETENV, playerlist updates P1 game_entry_no to -1
+            s1.pending_pushes.clear()
+            s2.pending_pushes.clear()
+            self.dispatcher.dispatch(
+                s1,
+                {"msgid": "CMD_SEND_ABNORMALEND", "rqid": 9, "reason": "EXIT", "error_code": "ZBZB265_0x0"},
+            )
+            rm = self.db.get_room_by_id(rid)
+            assert rm is not None
+            self.assertEqual(rm.state, "SETENV")
+            pl_pushes = [m for m in s2.pending_pushes if m["msgid"] == "CMD_REQWATCHL_ROOMPLAYERLIST_NTL"]
+            self.assertTrue(pl_pushes)
+            entries_after_p1 = {unpackb(x)["pid"]: unpackb(x)["game_entry_no"] for x in pl_pushes[-1]["list_data"]}
+            self.assertEqual(entries_after_p1[p1], -1)
+            self.assertGreaterEqual(entries_after_p1[p2], 1)
+
+            # P2 abandons last -> room immediately resets to WAITING & broadcasts ROOMSTATE + ROOMPLAYERLIST_NTL
+            s1.pending_pushes.clear()
+            s2.pending_pushes.clear()
+            self.dispatcher.dispatch(
+                s2,
+                {"msgid": "CMD_SEND_ABNORMALEND", "rqid": 9, "reason": "EXIT", "error_code": "ZBZB265_0x0"},
+            )
+            self.assertEqual(rm.state, "WAITING")
+            self.assertEqual(rm.entries, {})
+            self.assertTrue(
+                any(m["msgid"] == "CMD_WATCH_ROOMSTATE" and m.get("state") == "WAITING" for m in s1.pending_pushes)
+            )
+            pl_pushes_final = [m for m in s1.pending_pushes if m["msgid"] == "CMD_REQWATCHL_ROOMPLAYERLIST_NTL"]
+            self.assertTrue(pl_pushes_final)
+            final_entries = {unpackb(x)["pid"]: unpackb(x)["game_entry_no"] for x in pl_pushes_final[-1]["list_data"]}
+            self.assertEqual(final_entries, {p1: -1, p2: -1})
+        finally:
+            self.dispatcher.cleanup_session(s1)
+            self.dispatcher.cleanup_session(s2)
+
 
 if __name__ == "__main__":
     unittest.main()
