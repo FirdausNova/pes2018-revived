@@ -10,14 +10,14 @@ Private server emulator for **Pro Evolution Soccer 2018 (PC x64, Patch 1.05.00, 
 
 | Mode | Progress | Status | Scope / Notes |
 |---|---:|---|---|
-| Friendly Match Lobby (1v1) | `100%` | Live | Lobby/block/rooms, chat, gameplan save, full P2P 1v1 match, Elo & history |
-| Quick Match | `100%` | Live | Matchmaking queue, P2P `CMD_GET_GAMERELAY`, full 1v1 match & Elo persistence |
-| Online Divisions | `100%` | Live | `OC_RANK`, 478 teams (`TEAM_A`–`E`), 10-match `D12`–`D1` seasons & HTTP rankings |
-| Online Competition (Qualifier & Playoff) | `100%` | Live | 28 `COMPLG` cmds, Top-16 knockout playoff brackets, Custom Cup & PNG Banner/Logo Editor |
-| PES LEAGUE (1v1) | `100%` | Live | 16 `PESLEAGUE` cmds, dynamic banners, Balanced Stats 1v1, persistent rankings |
-| Online Co-op | `100%` | Live | Casual Match, Clan Match & myClub CO-OP via `MODE_CS` / GameRelay `Lltcp` (`ch=0/1/5/9..15`), binary-verified 18-man myClub squad election (`18/36/54` buckets + 94-field `PlayerParam` CSV), full-time verdicts, Clan stats (`ONLINE`/`MYCLUB`) & HTTP `CLAN_RANKING`, full Clan CRUD/Settings/Search/Requests (`JOIN`/`INVITE` + `ACCEPT`/`REJECT` sync), Follow & Reject lists, idempotent Co-op Level XP |
-| myClub | `100%` | Live | All 136/136 cmds live (`0` stubs, incl. 3 myClub CO-OP squad cmds): Onboarding (`mc.usm` intro movie, Sabatini/Aramburu/Fischer/Roldan starter managers, authentic Loan Players, non-looping tutorial, Reset Team), Konami-balanced GP/Coins economy & 7-day Daily Login Bonus, Records (50/100/200 Coins), patch-agnostic `DpFileList.bin` CPK scanner with binary Legend/dummy separation, Agents/Scouts/Managers/Auctions, VS COM & atomic post-match progression, VS COM & Online Challenge Cups, myClub Divisions (Online 1v1 & SIM) + HTTP rankings, Cloud Match Bonus, myClub Store, Custom Inbox/News/Popup & `/api/*` REST API + `/admin` editors |
-| Team Play Lobby (11v11) | `100%` | Live | 22-slot `MULTI` / `MOMLobby` rooms (`PL_VS_PL` & `PL_VS_COM`), `MODE_CS` / GameRelay `Lltcp` relay, side/captain sync (`CMD_SET_GAMEMEMBERENV`), per-side team chat, kick/block (`ERR_JOINKICKEDROOM`), spectator-safe `END`/`LEAVE_GAME` barriers, mid-match `ABNORMALEND` recovery, persistent 13-position ratings (`CMD_SET/GET_POSITION_RATING`) & 6-role Room Best Players (`CMD_GET_ROOM_BESTPLAYER`) |
+| Friendly Match Lobby (1v1) | `100%` | Live | Match rooms, chat, saved gameplans, full P2P 1v1 matches, Elo ratings, and match history. |
+| Quick Match | `100%` | Live | Instant 1v1 P2P matchmaking with full match completion and persistent Elo ratings. |
+| Online Divisions | `100%` | Live | 10-match `D12`–`D1` ranked seasons across 478 official teams with live HTTP leaderboards. |
+| Online Competition (Qualifier & Playoff) | `100%` | Live | Qualifying rounds, Top-16 knockout playoff brackets, custom cups, and PNG banners/logos. |
+| PES LEAGUE (1v1) | `100%` | Live | Balanced-stats 1v1 competitions with dynamic banners and persistent standings. |
+| Online Co-op | `100%` | Live | Casual, Clan, and myClub Co-op matches over UDP GameRelay with full clan management, follows, and rankings. |
+| myClub | `100%` | Live | Complete single-player and online myClub experience with onboarding, squads, agents/auctions, cups, divisions, economy, and `/admin` tools. |
+| Team Play Lobby (11v11) | `100%` | Live | 22-slot `PL_VS_PL` and `PL_VS_COM` rooms over UDP GameRelay with side/captain sync, team chat, and position ratings. |
 
 See [docs/MILESTONES.md](docs/MILESTONES.md) for per-mode details and the reverse-engineering roadmap, and [docs/ISSUES.md](docs/ISSUES.md) for open/resolved issues.
 

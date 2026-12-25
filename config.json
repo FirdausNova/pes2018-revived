@@ -1,12 +1,14 @@
 {
   "server": {
     "bind_host": "0.0.0.0",
-    "public_host": "192.168.18.10",
+    "public_host": "127.0.0.1",
     "gate_tcp_port": 10000,
     "http_port": 8080,
     "stun_udp_port": 3478,
     "db_path": "pes18_revived.db",
-    "log_level": "INFO"
+    "log_level": "INFO",
+    "admin_token": "",
+    "admin_localhost_only": true
   },
   "game": {
     "version": "1.05.00",
