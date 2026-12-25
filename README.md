@@ -72,6 +72,7 @@ Point the 8 Konami domains to your server's IP address (`<SERVER_IP>`, e.g., `12
 
 ## Documentation
 
+- [GUIDE.md](GUIDE.md) — Panduan lengkap setup server dari nol (1 PC, LAN/Wi-Fi, & VPS publik), firewall, file `hosts`, dan troubleshooting
 - [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) — Git workflow, verification checklist, releases, and repository policy
 - [docs/MAINTAINABILITY.md](docs/MAINTAINABILITY.md) — Size thresholds, refactoring recipes, hotspot order, and `check_sizes.py` ratchet
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Module map, request flow, dependency rules, and testing strategy
