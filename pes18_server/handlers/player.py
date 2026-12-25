@@ -8,6 +8,7 @@ import logging
 from typing import Any
 
 from ..database import PlayerRecord
+from ..gp_achievements import count_unlocked_bits, normalize_achievement_bits
 from ..msgpack_codec import packb, unpackb
 from .session import ClientSession
 
@@ -292,33 +293,64 @@ class PlayerHandlersMixin:
         return {}
 
     def _cmd_get_gp_achievement(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified response schema in sub_1419BD060
+        # Verified response schema in sub_1419BD060 (all uints must be non-negative POSITIVE_INTEGER)
         p = self._resolve_session_player(session, req)
+        bits = normalize_achievement_bits(p.achievement_bits if p else None)
+        all_gp = max(0, int(p.gp)) if p else 10000
+        pes_point = max(0, int(p.pes_point)) if p else 0
+        if p is not None:
+            log.info(
+                "[%s] CMD_GET_GP_ACHIEVEMENT pid=%d all_gp=%d pes_point=%d unlocked=%d",
+                session.peer,
+                p.pid,
+                all_gp,
+                pes_point,
+                count_unlocked_bits(bits),
+            )
         return {
-            "all_gp": p.gp if p else 10000,
-            "all_achievement_bit_array": list(p.achievement_bits) if p else [0] * 16,
-            "pes_point": p.pes_point if p else 0,
+            "all_gp": all_gp,
+            "all_achievement_bit_array": bits,
+            "pes_point": pes_point,
         }
 
     def _cmd_set_gp_achievement(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified response schema in sub_1418D1570
+        # Verified request key 'new_achievement_bit_array' @ 0x1418D14F3, response @ 0x1418D1570
         p = self._resolve_session_player(session, req)
         if p is not None:
-            gp_delta = int(req.get("gp") or req.get("add_gp") or 0)
-            all_gp = req.get("all_gp")
-            bits = req.get("achievement_bit_array") or req.get("all_achievement_bit_array")
-            bit_list = [int(x) for x in bits] if isinstance(bits, list) else None
-            updated = self.db.update_player_gp_achievement(
-                p.pid,
-                gp_delta=gp_delta,
-                all_gp=int(all_gp) if all_gp is not None else None,
-                achievement_bits=bit_list,
-            )
-            if updated is not None:
-                p = updated
+            raw_bits = req.get("new_achievement_bit_array")
+            if raw_bits is None:
+                raw_bits = req.get("achievement_bit_array")
+            if raw_bits is None:
+                raw_bits = req.get("all_achievement_bit_array")
+            bit_list = [int(x) & 0xFFFFFFFF for x in raw_bits] if isinstance(raw_bits, list) else None
+            has_explicit_gp = any(k in req and req.get(k) is not None for k in ("gp", "add_gp", "all_gp"))
+            if bit_list is not None and not has_explicit_gp:
+                updated, unlocked, reward_gp = self.db.apply_gp_achievement_bits(p.pid, bit_list)
+                if updated is not None:
+                    p = updated
+                log.info(
+                    "[%s] CMD_SET_GP_ACHIEVEMENT pid=%d new_bits=%s +%d GP -> all_gp=%d unlocked=%d",
+                    session.peer,
+                    p.pid,
+                    unlocked,
+                    reward_gp,
+                    p.gp,
+                    count_unlocked_bits(p.achievement_bits),
+                )
+            else:
+                gp_delta = int(req.get("gp") or req.get("add_gp") or 0)
+                all_gp = req.get("all_gp")
+                updated = self.db.update_player_gp_achievement(
+                    p.pid,
+                    gp_delta=gp_delta,
+                    all_gp=int(all_gp) if all_gp is not None else None,
+                    achievement_bits=bit_list,
+                )
+                if updated is not None:
+                    p = updated
         return {
-            "all_gp": p.gp if p else 10000,
-            "all_achievement_bit_array": list(p.achievement_bits) if p else [0] * 16,
+            "all_gp": max(0, int(p.gp)) if p else 10000,
+            "all_achievement_bit_array": normalize_achievement_bits(p.achievement_bits if p else None),
         }
 
     def _cmd_set_gameplan(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:

@@ -6,19 +6,20 @@ import json
 import sqlite3
 import time
 
+from .gp_achievements import diff_new_achievements, normalize_achievement_bits
 from .models import AccountRecord, PlayerRecord
 
 
 def _parse_achievement_bits(raw: str | None) -> list[int]:
     if not raw:
-        return [0] * 16
+        return normalize_achievement_bits(None)
     try:
         parsed = json.loads(raw)
         if isinstance(parsed, list):
-            return [int(x) & 0xFFFFFFFF for x in parsed]
+            return normalize_achievement_bits(parsed)
     except Exception:
         pass
-    return [0] * 16
+    return normalize_achievement_bits(None)
 
 
 class AccountStoreMixin:
@@ -177,6 +178,21 @@ class AccountStoreMixin:
         self._conn.commit()
         return self.get_player_by_pid(pid)
 
+    def _sync_myclub_gp_in_tx(self, pid: int, new_gp: int, delta_gp: int, reason: str) -> None:
+        now = int(time.time())
+        cur = self._conn.execute(
+            "UPDATE myclub_profiles SET gp = ?, updated_at = ? WHERE pid = ?",
+            (new_gp, now, pid),
+        )
+        if cur.rowcount > 0 and delta_gp != 0:
+            self._conn.execute(
+                """
+                INSERT INTO myclub_economy_ledger (pid, delta_gp, delta_coins, reason, created_at)
+                VALUES (?, ?, 0, ?, ?)
+                """,
+                (pid, int(delta_gp), str(reason or "gp_achievement")[:64], now),
+            )
+
     def update_player_gp_achievement(
         self,
         pid: int,
@@ -184,25 +200,46 @@ class AccountStoreMixin:
         gp_delta: int = 0,
         all_gp: int | None = None,
         achievement_bits: list[int] | None = None,
+        reason: str = "gp_achievement",
     ) -> PlayerRecord | None:
         p = self.get_player_by_pid(pid)
         if not p:
             return None
         new_gp = max(0, int(all_gp) if all_gp is not None else p.gp + int(gp_delta))
-        if achievement_bits is not None:
-            merged = list(p.achievement_bits)
-            if len(achievement_bits) > len(merged):
-                merged.extend([0] * (len(achievement_bits) - len(merged)))
-            for idx, val in enumerate(achievement_bits):
-                merged[idx] = (merged[idx] | (int(val) & 0xFFFFFFFF)) & 0xFFFFFFFF
-        else:
-            merged = p.achievement_bits
-        self._conn.execute(
-            "UPDATE players SET gp = ?, achievement_bits = ? WHERE pid = ?",
-            (new_gp, json.dumps(merged), pid),
+        merged = (
+            diff_new_achievements(p.achievement_bits, achievement_bits)[0]
+            if achievement_bits is not None
+            else normalize_achievement_bits(p.achievement_bits)
         )
-        self._conn.commit()
+        with self._conn:
+            self._conn.execute(
+                "UPDATE players SET gp = ?, achievement_bits = ? WHERE pid = ?",
+                (new_gp, json.dumps(merged), pid),
+            )
+            self._sync_myclub_gp_in_tx(pid, new_gp, new_gp - p.gp, reason)
         return self.get_player_by_pid(pid)
+
+    def apply_gp_achievement_bits(
+        self,
+        pid: int,
+        incoming_bits: list[int],
+        *,
+        reason: str = "gp_achievement",
+    ) -> tuple[PlayerRecord | None, list[int], int]:
+        """Atomically OR incoming GP achievement bits and award Konami GP once per new bit."""
+        p = self.get_player_by_pid(pid)
+        if not p:
+            return None, [], 0
+        merged, unlocked, reward_gp = diff_new_achievements(p.achievement_bits, incoming_bits)
+        new_gp = max(0, p.gp + reward_gp)
+        if unlocked or merged != p.achievement_bits:
+            with self._conn:
+                self._conn.execute(
+                    "UPDATE players SET gp = ?, achievement_bits = ? WHERE pid = ?",
+                    (new_gp, json.dumps(merged), pid),
+                )
+                self._sync_myclub_gp_in_tx(pid, new_gp, reward_gp, reason)
+        return self.get_player_by_pid(pid), unlocked, reward_gp
 
     def resolve_login_account(self, login_username: str) -> int:
         """Resolve login username through account_bindings (supports server-side logout/switch)."""
