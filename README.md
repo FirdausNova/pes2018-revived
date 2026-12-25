@@ -1,57 +1,41 @@
-# PES 2018 Revived — Private Server
+<div align="center">
+  <img src="docs/assets/a-sprint.svg" width="88" alt="">
+  <h1>PES 2018 Revived</h1>
+  <p>Host your own <strong>Pro Evolution Soccer 2018</strong> server for PC.<br>
+  Play a quick 1v1, run a cup, or bring 22 players together for Team Play.</p>
+  <p>
+    <a href="#quick-start"><strong>Quick start</strong></a> &nbsp; · &nbsp;
+    <a href="#online-modes">Online modes</a> &nbsp; · &nbsp;
+    <a href="GUIDE.md">LAN &amp; VPS setup</a> &nbsp; · &nbsp;
+    <a href="docs/API.md">API reference</a>
+  </p>
+  <img src="docs/assets/live_gameplay.jpg" width="100%" alt="Two players in a live PES 2018 online match hosted on Revived">
+</div>
 
-Private server emulator for **Pro Evolution Soccer 2018 (PC x64, Patch 1.05.00, Data Pack 4.00)** built with pure Python 3.10+ stdlib (cross-platform: Windows CNG `bcrypt.dll` fast path + pure-Python FIPS-197 / optional `cryptography` AES-256-CBC on Linux/macOS/CI), reverse-engineered from the PES 2018 client.
+## Quick start
 
-![PES 2018 Revived — Live 2-Player Online Match](docs/assets/live_gameplay.jpg)
+For a first match on one PC, use your own copy of **PES 2018 PC x64** with **Patch 1.05.00** and **Data Pack 4.00**. The server runs on Windows, Linux, or macOS with **Python 3.10+** and its standard library.
 
-## Status
+### 1. Start the server
 
-**Online Mode Progress: `100.0%` overall weighted (`8 / 8` modes Live)** — `██████████` · `8 Live` · `0 Partial` · `0 Planned`
-
-| Mode | Progress | Status | Scope / Notes |
-|---|---:|---|---|
-| Friendly Match Lobby (1v1) | `100%` | Live | Match rooms, chat, saved gameplans, full P2P 1v1 matches, Elo ratings, and match history. |
-| Quick Match | `100%` | Live | Instant 1v1 P2P matchmaking with full match completion and persistent Elo ratings. |
-| Online Divisions | `100%` | Live | 10-match `D12`–`D1` ranked seasons across 478 official teams with live HTTP leaderboards. |
-| Online Competition (Qualifier & Playoff) | `100%` | Live | Qualifying rounds, Top-16 knockout playoff brackets, custom cups, and PNG banners/logos. |
-| PES LEAGUE (1v1) | `100%` | Live | Balanced-stats 1v1 competitions with dynamic banners and persistent standings. |
-| Online Co-op | `100%` | Live | Casual, Clan, and myClub Co-op matches over UDP GameRelay with full clan management, follows, and rankings. |
-| myClub | `100%` | Live | Complete single-player and online myClub experience with onboarding, squads, agents/auctions, cups, divisions, economy, and `/admin` tools. |
-| Team Play Lobby (11v11) | `100%` | Live | 22-slot `PL_VS_PL` and `PL_VS_COM` rooms over UDP GameRelay with side/captain sync, team chat, and position ratings. |
-
-See [docs/MILESTONES.md](docs/MILESTONES.md) for per-mode details and the reverse-engineering roadmap, and [docs/ISSUES.md](docs/ISSUES.md) for open/resolved issues.
-
----
-
-## Quick Start
-
-**Cross-platform** (Windows, Linux, macOS — Python 3.10+ stdlib only, zero mandatory third-party packages; uses Windows CNG `bcrypt.dll` on Windows and pure-Python FIPS-197 AES-256-CBC — or optional `cryptography` if installed — on Linux/macOS/CI):
-
-```powershell
-python -u run_server.py --tcp-port 10000 --http-port 80 --stun-port 3478 --gamerelay-port 15000
+```sh
+git clone https://github.com/FirdausNova/pes2018-revived.git
+cd pes2018-revived
+python -u run_server.py --http-port 80
 ```
 
-> Note: Binding port `80` requires elevated privileges (or pass `--http-port 8080`). The public **Player Portal & Downloads** page is available at `http://127.0.0.1/` (`/downloads`), the **Web Admin Panel** (myClub Special Agent Visual Editor, Custom Inbox/News/Club Editor, Custom Online Information / Privacy Policy Editor, Custom Cup Editor, LiveUpdate CPK uploader, session controls) is at `http://127.0.0.1/admin`, and the JSON REST API is at `/api/*` (see [docs/API.md](docs/API.md)). Pass `--pes-dir "<PES 2018 path>"` (or set `PES18_GAME_DIR`) to auto-discover your local vanilla DP4 or custom CPK patch database via `DpFileList.bin`.
+If you downloaded the ZIP, open a terminal in the extracted folder and run the last command. Use `python3` if that's how your system runs Python.
 
-### LiveUpdate & Optional License Patch Tooling
-- **In-game LiveUpdate (`CMD_GET_DLC_FILELIST`)**: Build delta LiveUpdate CPKs (`LIVE00000000.cpk`) with `tools/build_liveupdate_cpk.py` and manage them via `/admin` (no `.exe` patch required; verified with MD5/SHA-256).
-- **Player Portal & License Patch Sync (`/` + `/downloads` + `download/` / `DpFileList.bin`)**: Publish optional full-license CPK packs into the host's local gitignored `dlc/` directory with `tools/install_patch.py make-manifest`; players see direct chunked-stream downloads (`/dlc/<file>`) and a one-command `tools/install_patch.py install --from-server` sync guide (with automatic `DpFileList.bin.orig_dp4` backup and one-command uninstall) right on the public portal at `/`.
+> [!IMPORTANT]
+> The game connects on HTTP port **80**. The included `config.json` uses **8080**, so the command above overrides it for this run. If port 80 is busy or requires elevated privileges, see the [setup guide](GUIDE.md).
 
-### Verification
+Keep the terminal open and visit the [Player Portal](http://127.0.0.1/) on the server PC. If it loads, the HTTP service is running.
 
-```powershell
-python -m compileall -q pes18_server run_server.py tests tools
-python -m unittest discover -s tests -v
-python tools\check_sizes.py --strict
-```
+### 2. Connect the game
 
----
+Open the system `hosts` file with administrator privileges. On Windows, use `C:\Windows\System32\drivers\etc\hosts`. On Linux with Wine, use `/etc/hosts`.
 
-## How to Connect (Local / LAN)
-
-Point the 8 Konami domains to your server's IP address (`<SERVER_IP>`, e.g., `127.0.0.1` for local or your host LAN IP) in:
-- **Windows**: `C:\Windows\System32\drivers\etc\hosts`
-- **Linux / Wine**: `/etc/hosts`
+Append the following lines, replacing each `<SERVER_IP>` with `127.0.0.1` for a **single-PC setup** or the server’s LAN address for **LAN play**. Save the file, then launch PES 2018.
 
 ```text
 <SERVER_IP> pes18-pc-gate.cs.konami.net
@@ -64,27 +48,74 @@ Point the 8 Konami domains to your server's IP address (`<SERVER_IP>`, e.g., `12
 <SERVER_IP> pes18-trial.cs.konami.net
 ```
 
-### Multi-Client LAN (Auto-Slot)
-- Same-host clients (`127.0.0.1` / server LAN IP) use a 5-second FIFO `ACCOUNT -> MENU` handoff lease so simultaneous dual-window launches never collide.
-- Remote LAN clients are automatically assigned separate `slot=2+` accounts so clients sharing one SteamID keep distinct `pid`s.
+To undo the redirect, remove the eight lines you added.
 
----
+### 3. Invite players over LAN
 
-## Documentation
+Set `server.public_host` in `config.json` to the server's LAN address (for example, `192.168.1.20`) and restart the server. On **each player's PC**, replace `<SERVER_IP>` in the eight entries above with that same address. The server uses it to tell players where to fetch banners and connect to GameRelay.
 
-- [GUIDE.md](GUIDE.md) — Step-by-step server setup guide from scratch (Single PC, LAN/Wi-Fi, & Public VPS), firewall, `hosts` setup, and troubleshooting
-- [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) — Git workflow, verification checklist, releases, and repository policy
-- [docs/MAINTAINABILITY.md](docs/MAINTAINABILITY.md) — Size thresholds, refactoring recipes, hotspot order, and `check_sizes.py` ratchet
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Module map, request flow, dependency rules, and testing strategy
-- [docs/PROTOCOL.md](docs/PROTOCOL.md) — Protocol specification, crypto, WatchList pushes, `UtilDlImg` / AFP textures, and `PES2018.exe` RE notes
-- [docs/MYCLUB_RULES.md](docs/MYCLUB_RULES.md) — myClub economy, post-match progression, idempotency, and Legend separation rules
-- [docs/API.md](docs/API.md) — HTTP JSON REST API for Web Portals (Accounts, Change myClub Club, Custom Inbox, Custom News & Catalog)
-- [docs/CUSTOM_PATCHES.md](docs/CUSTOM_PATCHES.md) — PES 2018 engine rules for using any custom CPK patch (licensing, `DpFileList.bin`, LiveUpdate, and P2P sync)
-- [docs/MILESTONES.md](docs/MILESTONES.md) — Development milestones & reverse-engineering roadmap
-- [docs/ISSUES.md](docs/ISSUES.md) — Open & resolved issue tracker
+Allow **TCP 80** (HTTP), **TCP 10000** (game gateway), **UDP 3478** (STUN), and **UDP 15000** (GameRelay) through the server firewall for your LAN. See the [full guide](GUIDE.md) for firewall rules, public hosting, and troubleshooting.
 
----
+## Online modes
 
-## Disclaimer
+All eight modes are live. See the [milestone log](docs/MILESTONES.md) for implementation details and the [issue tracker](docs/ISSUES.md) for known problems and fixes.
 
-This is an unofficial fan project created for preservation and educational purposes. It is not affiliated with, endorsed by, or connected to Konami Digital Entertainment. No game files, assets, or copyrighted materials are distributed in this repository.
+| Mode | What you can do |
+| --- | --- |
+| **Friendly Match Lobby** | Create a room, chat, save game plans, and play 1v1 with Elo ratings and match history. |
+| **Quick Match** | Find a 1v1 opponent automatically and carry your Elo rating into the next match. |
+| **Online Divisions** | Climb from D12 to D1 in 10-match seasons with 478 teams and live leaderboards. |
+| **Online Competition** | Run custom cups with qualifiers, a top-16 knockout bracket, and your own banners and logos. |
+| **PES LEAGUE** | Compete in 1v1 events with balanced player stats and persistent standings. |
+| **Online Co-op** | Play Casual, Clan, or myClub Co-op and track clan rankings. |
+| **myClub** | Recruit through agents and auctions, build squads, and enter cups and divisions online or solo. |
+| **Team Play Lobby** | Fill up to 22 slots for 11v11, choose captains, coordinate in team chat, and earn position ratings. |
+
+<details>
+<summary>How multiplayer connections and accounts work</summary>
+
+Friendly and Quick Match use peer-to-peer connections. Co-op and Team Play use the server's UDP GameRelay.
+
+When two game windows start on the same PC, the server uses a five-second queue window for the account-to-menu handoff. Remote LAN clients sharing a SteamID get separate account slots and player IDs.
+
+</details>
+
+## Server tools
+
+These links use the single-PC setup on port 80.
+
+| Tool | Use it to |
+| --- | --- |
+| [Player Portal](http://127.0.0.1/) · [Downloads](http://127.0.0.1/downloads) | Browse published patches and follow the installation instructions. |
+| [Admin panel](http://127.0.0.1/admin) | Manage sessions, edit myClub agents and clubs, publish news, configure cups, and upload LiveUpdates. |
+| [JSON API](docs/API.md) | Connect a web portal to accounts, inboxes, news, and the myClub catalog. |
+
+<details>
+<summary>Custom patches and LiveUpdate</summary>
+
+- **Local game database** — Add `--pes-dir "C:\Games\PES 2018"` to the launch command or set `PES18_GAME_DIR`. The server reads `DpFileList.bin` to discover the active CPKs.
+- **In-game updates** — Build a delta package (`LIVE00000000.cpk`) with [build_liveupdate_cpk.py](tools/build_liveupdate_cpk.py) and upload it through the admin panel.
+- **Optional patch packs** — Put packs in the server's Git-ignored `dlc/` directory and publish a manifest with `python tools/install_patch.py make-manifest`. Players can follow the portal instructions to sync files with [install_patch.py](tools/install_patch.py). The installer backs up `DpFileList.bin` automatically.
+
+See [Custom patches](docs/CUSTOM_PATCHES.md) for load order and multiplayer compatibility.
+
+</details>
+
+## Development
+
+Start with the [contributing guide](docs/CONTRIBUTING.md). Run the same checks as CI from the repository root.
+
+```sh
+python -m compileall -q pes18_server run_server.py tests tools
+python -m unittest discover -s tests -v
+python tools\check_sizes.py --strict
+```
+
+- [Architecture](docs/ARCHITECTURE.md) covers the modules, request flow, and test strategy.
+- [Protocol](docs/PROTOCOL.md) documents the game client's network messages and reverse-engineering notes.
+- [myClub rules](docs/MYCLUB_RULES.md) cover the economy, rewards, and post-match progression.
+- [Maintainability](docs/MAINTAINABILITY.md) covers size limits and refactoring guidelines.
+
+## License
+
+The server code is available under the [MIT License](LICENSE). PES 2018 Revived is an unofficial fan project for preservation and education. It has no affiliation with or endorsement from Konami Digital Entertainment. The repository includes no game binaries or CPK packs.
