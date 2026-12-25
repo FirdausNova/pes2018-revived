@@ -194,6 +194,12 @@ class ServerConfig:
     admin_localhost_only: bool = False
     http_rate_limit_rpm: int = 0
     max_tcp_connections_per_ip: int = 0
+    web_auth_code_policy: str = "localhost_only"
+    web_auth_ip_lease_sec: int = 900
+    web_cors_origins: list[str] = field(default_factory=list)
+    web_require_https: bool = False
+    trusted_proxies: list[str] = field(default_factory=list)
+    launcher_version_path: str = ""
 
     version: str = "1.05.00"
     patch_version: str = "1.05.00"
@@ -228,6 +234,12 @@ class ServerConfig:
             admin_localhost_only=bool(srv.get("admin_localhost_only", False)),
             http_rate_limit_rpm=max(0, int(srv.get("http_rate_limit_rpm", 0) or 0)),
             max_tcp_connections_per_ip=max(0, int(srv.get("max_tcp_connections_per_ip", 0) or 0)),
+            web_auth_code_policy=str(srv.get("web_auth_code_policy", "localhost_only") or "localhost_only").strip().lower(),
+            web_auth_ip_lease_sec=max(0, int(srv.get("web_auth_ip_lease_sec", 900) or 900)),
+            web_cors_origins=[str(o).strip() for o in (srv.get("web_cors_origins") or []) if str(o).strip()],
+            web_require_https=bool(srv.get("web_require_https", False)),
+            trusted_proxies=[str(p).strip() for p in (srv.get("trusted_proxies") or []) if str(p).strip()],
+            launcher_version_path=str(srv.get("launcher_version_path", "") or "").strip(),
             version=str(game.get("version", "1.05.00")),
             patch_version=str(game.get("patch_version", "1.05.00")),
             dlc_version=str(game.get("dlc_version", "4.00")),
