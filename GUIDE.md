@@ -1,58 +1,58 @@
-# Panduan Setup Server — PES 2018 Revived
+# Server Setup Guide — PES 2018 Revived
 
-Panduan lengkap langkah demi langkah untuk menjalankan private server **PES 2018 Revived** dari nol — baik untuk main sendiri di **1 PC**, mabar di **LAN / Wi-Fi**, maupun di-host di **VPS publik**.
+A step-by-step guide to setting up and running the **PES 2018 Revived** private server from scratch — whether you are playing solo on **1 PC**, over **LAN / Wi-Fi**, or hosting on a **public VPS**.
 
-> **Catatan penting:** Server ini memakai **Python 3.10+ bawaan (stdlib)**, jadi **tidak perlu `pip install`** paket apa pun. File game/CPK **tidak** disertakan di repo ini — setiap pemain tetap memakai instalasi PES 2018 masing-masing.
-
----
-
-## Ringkasan Cepat (5 Langkah Utama)
-
-1. Install **Python 3.10+** dan download repo ini.
-2. Sesuaikan `"public_host"` di `config.json` dengan IP server kamu.
-3. Jalankan `run_server.py` (port `80`, `10000`, `3478`, `15000`).
-4. Buka 4 port tersebut di Firewall *(hanya perlu jika main lewat LAN atau VPS)*.
-5. Arahkan 8 domain Konami di file `hosts` PC pemain ke IP server, lalu buka PES 2018.
+> **Good to know:** This server uses **Python 3.10+ standard library only** — **no `pip install`** required. No game files or CPKs are distributed in this repository; each player uses their own copy of PES 2018.
 
 ---
 
-## Persyaratan Awal
+## Quick Overview (5 Steps)
 
-- **OS Server:** Windows 10/11, Linux (Ubuntu/Debian/Arch), atau macOS.
-- **Python:** versi **3.10 atau lebih baru** (cek dengan `python --version` atau `python3 --version`).
-- **Client Game:** **Pro Evolution Soccer 2018 (PC x64, Patch 1.05.00, Data Pack 4.00)**.
-- **Port kosong:** Pastikan port **HTTP `80`** tidak sedang dipakai aplikasi lain (seperti XAMPP, Apache, IIS, atau Nginx).
-- **Hak akses Admin / `sudo`:** Diperlukan untuk membuka port `80` dan mengedit file `hosts`.
+1. Install **Python 3.10+** and download this repository.
+2. Set `"public_host"` in `config.json` to your server's IP address.
+3. Start `run_server.py` (ports `80`, `10000`, `3478`, `15000`).
+4. Allow those 4 ports in your Firewall *(only needed for LAN or VPS)*.
+5. Point the 8 Konami domains in each player's `hosts` file to your server IP, then launch PES 2018.
 
 ---
 
-## Langkah 1 — Download Server
+## Prerequisites
 
-Pilih salah satu cara di bawah:
+- **Server OS:** Windows 10/11, Linux (Ubuntu/Debian/Arch), or macOS.
+- **Python:** **3.10 or newer** (check with `python --version` or `python3 --version`).
+- **Game Client:** **Pro Evolution Soccer 2018 (PC x64, Patch 1.05.00, Data Pack 4.00)**.
+- **Free Port `80`:** Make sure nothing else is using HTTP port `80` (such as XAMPP, Apache, IIS, or Nginx).
+- **Admin / `sudo` privileges:** Needed to bind port `80` and edit the system `hosts` file.
 
-- **Pakai Git (disarankan):**
+---
+
+## Step 1 — Download the Server
+
+Pick whichever method you prefer:
+
+- **With Git (recommended):**
   ```powershell
   git clone https://github.com/FirdausNova/pes2018-revived.git
   cd pes2018-revived
   ```
-- **Tanpa Git:** Klik tombol **Code → Download ZIP** di GitHub, lalu ekstrak ke folder yang mudah diakses (misal `C:\pes2018-revived` atau `/opt/pes2018-revived`).
+- **Without Git:** Click **Code → Download ZIP** on GitHub and extract it to a simple folder (e.g., `C:\pes2018-revived` or `/opt/pes2018-revived`).
 
 ---
 
-## Langkah 2 — Pilih Skenario & Atur `config.json`
+## Step 2 — Choose Your Setup Mode & Edit `config.json`
 
-Buka file `config.json` dengan Notepad / VS Code. Bagian paling penting yang **wajib** kamu cek hanyalah **`public_host`** dan **`http_port`**:
+Open `config.json` in Notepad or VS Code. The only two settings you really need to check are **`public_host`** and **`http_port`**:
 
-| Skenario | Nilai `"public_host"` | Cara mencari IP |
+| Setup Mode | Value for `"public_host"` | How to find your IP |
 |---|---|---|
-| **A. Main di 1 PC saja** (atau 2 window di PC yang sama) | `"127.0.0.1"` | Tidak perlu cek, langsung pakai `127.0.0.1` |
-| **B. Main bareng di LAN / Wi-Fi** (2+ PC satu jaringan) | `"192.168.x.x"` *(IP LAN PC server)* | Windows: ketik `ipconfig` (lihat **IPv4 Address**)<br>Linux: ketik `hostname -I` |
-| **C. VPS / Internet Publik** | `"<IP_PUBLIK_VPS>"` | Lihat IPv4 publik di panel VPS |
+| **A. Single PC** (solo or 2 windows on the same PC) | `"127.0.0.1"` | Always `127.0.0.1` |
+| **B. Local LAN / Wi-Fi** (2+ PCs on the same network) | `"192.168.x.x"` *(server PC's LAN IP)* | Windows: run `ipconfig` (look for **IPv4 Address**)<br>Linux: run `hostname -I` |
+| **C. Public VPS / Internet** | `"<VPS_PUBLIC_IP>"` | Copy your VPS IPv4 from your hosting panel |
 
-> **Kenapa `"public_host"` harus tepat?**
-> Saat login, server memberi tahu PES 2018 alamat URL avatar, banner, ranking, dan alamat UDP GameRelay (Co-op / Team Play 11v11) berdasarkan nilai `public_host`. Jika salah isi (misalnya masih `127.0.0.1` saat main lewat LAN), PC teman tidak akan bisa memuat banner atau masuk match Co-op / Team Play.
+> **Why does `"public_host"` matter?**
+> When a client logs in, the server sends back URLs for avatars, banners, rankings, and the UDP GameRelay endpoint (used by **Online Co-op** and **Team Play 11v11**) built from `public_host`. If it is still `127.0.0.1` on a LAN setup, other PCs won't be able to load banners or enter Co-op / Team Play matches.
 
-### Contoh `config.json` untuk 1 PC atau LAN
+### Example `config.json` (Single PC or LAN)
 
 ```json
 {
@@ -69,43 +69,43 @@ Buka file `config.json` dengan Notepad / VS Code. Bagian paling penting yang **w
 }
 ```
 
-Ganti `<SERVER_IP>` sesuai tabel skenario di atas (misalnya `"127.0.0.1"` atau `"192.168.1.10"`). Biarkan bagian `"game"`, `"server_env"`, dan `"lobbies"` tetap default.
+Replace `<SERVER_IP>` based on the table above (for example `"127.0.0.1"` or `"192.168.1.10"`). Leave `"game"`, `"server_env"`, and `"lobbies"` at their defaults.
 
-> **Penting:** PES 2018 selalu menghubungi HTTP di **port `80`** (tidak bisa diganti di dalam game). Jadi pastikan `"http_port": 80` di `config.json` atau selalu kirim `--http-port 80` saat menjalankan server.
+> **Important:** PES 2018 hardcodes HTTP **port `80`** in the client. Always set `"http_port": 80` in `config.json` or pass `--http-port 80` when starting the server.
 
 ---
 
-## Langkah 3 — Jalankan Server
+## Step 3 — Start the Server
 
-### Di Windows (PowerShell — **Run as Administrator**)
+### On Windows (PowerShell — **Run as Administrator**)
 
 ```powershell
 cd C:\pes2018-revived
 python -u run_server.py --tcp-port 10000 --http-port 80 --stun-port 3478 --gamerelay-port 15000
 ```
 
-*(Opsional, sangat disarankan jika server dan game ada di PC yang sama)* — tambahkan `--pes-dir` agar katalog pemain/manajer **myClub** otomatis membaca database CPK lokal kamu (baik Vanilla DP4 maupun Custom Patch seperti SmokePatch):
+*(Optional, recommended if the game is installed on the same PC)* — pass `--pes-dir` so **myClub** automatically scans your local CPK database (works with vanilla DP4 or custom patches like SmokePatch):
 
 ```powershell
 python -u run_server.py --tcp-port 10000 --http-port 80 --stun-port 3478 --gamerelay-port 15000 --pes-dir "E:\Pro Evolution Soccer 2018"
 ```
 
-### Di Linux / VPS
+### On Linux / VPS
 
 ```bash
 cd /opt/pes2018-revived
 sudo python3 -u run_server.py --tcp-port 10000 --http-port 80 --stun-port 3478 --gamerelay-port 15000
 ```
 
-> **Tips Linux (tanpa `sudo`):** Jika tidak ingin menjalankan Python sebagai `root`, beri izin bind port 80 sekali saja:
+> **Linux tip (running without `sudo`):** Grant Python permission to bind port `80` once:
 > ```bash
 > sudo setcap 'cap_net_bind_service=+ep' "$(readlink -f "$(which python3)")"
 > ```
-> Setelah itu cukup jalankan `python3 -u run_server.py --http-port 80`.
+> Then start the server normally as your regular user: `python3 -u run_server.py --http-port 80`.
 
-### Tanda Server Berhasil Berjalan
+### Confirming the Server Started Correctly
 
-Jika semua normal, kamu akan melihat 5 baris log ini di terminal:
+You should see these 5 lines in the terminal:
 
 ```text
 [INFO] pes18.tcp: PES 2018 Gate/Lobby TCP server listening on ('0.0.0.0', 10000)
@@ -115,22 +115,22 @@ Jika semua normal, kamu akan melihat 5 baris log ini di terminal:
 [INFO] root: PES 2018 Revived ready (...). Press Ctrl+C to stop.
 ```
 
-Biarkan jendela terminal ini tetap terbuka selama bermain. Tekan `Ctrl+C` untuk mematikan server dengan aman.
+Keep this terminal window open while playing. Press `Ctrl+C` for a clean shutdown.
 
 ---
 
-## Langkah 4 — Buka Firewall *(Khusus LAN & VPS)*
+## Step 4 — Open Firewall Ports *(LAN & VPS Only)*
 
-Kalau kamu hanya main di **1 PC (`127.0.0.1`)**, lewati langkah ini.
+If you are only playing on **1 PC (`127.0.0.1`)**, skip this step.
 
-Jika ada PC lain di LAN atau pemain dari internet, buka **4 port** ini di PC/VPS server:
+For LAN or internet play, open these **4 ports** on the server machine:
 
-| Port | Protokol | Fungsi |
+| Port | Protocol | Used For |
 |---:|---|---|
-| **10000** | TCP | Gate, Login, Lobby, Room, myClub, Competition |
-| **80** | TCP | GateInfo, AuthSteam, Avatar, Banner, Ranking, Portal & `/admin` |
-| **3478** | UDP | STUN (deteksi NAT untuk match P2P 1v1) |
-| **15000** | UDP | GameRelay `Lltcp` (wajib untuk **Online Co-op** & **Team Play 11v11**) |
+| **10000** | TCP | Gate, Login, Lobby, Rooms, myClub, Competitions |
+| **80** | TCP | GateInfo, AuthSteam, Avatars, Banners, Rankings, Player Portal & `/admin` |
+| **3478** | UDP | STUN (NAT discovery for 1v1 P2P matches) |
+| **15000** | UDP | GameRelay `Lltcp` (required for **Online Co-op** & **Team Play 11v11**) |
 
 ### Windows Firewall (PowerShell — **Run as Administrator**)
 
@@ -150,19 +150,19 @@ sudo ufw allow 3478/udp
 sudo ufw allow 15000/udp
 ```
 
-*(Jika memakai VPS cloud seperti AWS / GCP / Oracle / Alibaba, buka juga ke-4 port tersebut di Security Group / Firewall dashboard penyedia VPS kamu.)*
+*(If hosting on a cloud VPS such as AWS, GCP, Oracle, or DigitalOcean, also allow those 4 ports in your provider's Security Group / Cloud Firewall dashboard.)*
 
 ---
 
-## Langkah 5 — Atur File `hosts` di Setiap PC Pemain
+## Step 5 — Configure the `hosts` File on Every Player PC
 
-Langkah ini dilakukan di **semua PC yang menjalankan `PES2018.exe`** (termasuk PC server jika kamu juga main di PC yang sama).
+Perform this step on **every PC running `PES2018.exe`** (including the server PC if you also play on it).
 
-1. Buka **Notepad** dengan klik kanan → **Run as Administrator**.
-2. Klik **File → Open**, lalu buka:
-   - **Windows:** `C:\Windows\System32\drivers\etc\hosts` *(ubah filter kanan bawah dari `Text Documents (*.txt)` ke **`All Files (*.*)`** agar file `hosts` terlihat)*.
+1. Open **Notepad** as Administrator (right-click Notepad → **Run as Administrator**).
+2. Click **File → Open** and open:
+   - **Windows:** `C:\Windows\System32\drivers\etc\hosts` *(switch the bottom-right dropdown from `Text Documents (*.txt)` to **`All Files (*.*)`** so `hosts` appears)*.
    - **Linux / Wine:** `/etc/hosts` (`sudo nano /etc/hosts`).
-3. Tambahkan 8 baris ini di paling bawah (ganti `<SERVER_IP>` dengan IP server kamu, misalnya `127.0.0.1` atau `192.168.1.10`):
+3. Append these 8 lines at the bottom (replace `<SERVER_IP>` with your server's IP, e.g., `127.0.0.1` or `192.168.1.10`):
 
    ```text
    <SERVER_IP> pes18-pc-gate.cs.konami.net
@@ -175,77 +175,77 @@ Langkah ini dilakukan di **semua PC yang menjalankan `PES2018.exe`** (termasuk P
    <SERVER_IP> pes18-trial.cs.konami.net
    ```
 
-4. Simpan (**Ctrl+S**), lalu jalankan flush DNS di Command Prompt / PowerShell agar perubahan langsung aktif:
+4. Save (**Ctrl+S**), then flush the DNS cache in PowerShell / Command Prompt:
    ```powershell
    ipconfig /flushdns
    ```
 
 ---
 
-## Langkah 6 — Tes Koneksi & Mulai Main!
+## Step 6 — Verify Connection & Start Playing
 
-Sebelum membuka game, lakukan 2 cek cepat dari browser di PC pemain:
+Before launching the game, do two quick checks in a browser on the player PC:
 
-1. **Cek Server Hidup:** Buka `http://<SERVER_IP>/health` → harus muncul JSON berisi `"status": "ok"`.
-2. **Cek File `hosts` Benar:** Buka `http://ntl.service.konami.net/health` → harus menampilkan halaman yang sama. *(Jika gagal/timeout, berarti file `hosts` belum tersimpan benar atau belum di-flush.)*
-3. **Buka Halaman Web Server:**
-   - **Portal Pemain & Panduan:** `http://<SERVER_IP>/`
-   - **Web Admin Panel:** `http://<SERVER_IP>/admin` *(kelola akun, Special Agent myClub, kirim hadiah Inbox, berita/popup, Custom Cup & banner/logo, upload LiveUpdate)*
+1. **Server health check:** Visit `http://<SERVER_IP>/health` → should return JSON containing `"status": "ok"`.
+2. **`hosts` redirect check:** Visit `http://ntl.service.konami.net/health` → should return the exact same JSON. *(If it fails or times out, double-check Step 5 and flush DNS.)*
+3. **Useful Web Pages:**
+   - **Player Portal & Downloads:** `http://<SERVER_IP>/`
+   - **Web Admin Panel:** `http://<SERVER_IP>/admin` *(manage accounts, myClub Special Agents, custom Inbox gifts, News/Popup announcements, Custom Cups & PNG banners/logos, and LiveUpdate CPKs)*
 
-Sekarang buka **PES 2018**, masuk ke mode online mana saja (**Friendly Match Lobby**, **Quick Match**, **Online Divisions**, **Online Competition**, **PES LEAGUE**, **Online Co-op**, **myClub**, atau **Team Play Lobby 11v11**). Akun akan dibuat otomatis saat login pertama kali!
+Now launch **PES 2018** and jump into any online mode (**Friendly Match Lobby**, **Quick Match**, **Online Divisions**, **Online Competition**, **PES LEAGUE**, **Online Co-op**, **myClub**, or **Team Play Lobby 11v11**). Your account is created automatically on first login!
 
 ---
 
-## Panduan Tambahan (Opsional)
+## Optional Guides
 
-### 1. Main 2 PC / LAN dengan Copy Game yang Sama (Auto-Slot)
-- Kamu tidak perlu repot ubah SteamID secara manual untuk tes LAN:
-  - PC yang berjalan di host server (`127.0.0.1` / IP server) otomatis memakai **slot 1**.
-  - PC lain di LAN yang memakai SteamID sama otomatis dibuatkan **slot 2, 3, dst.** dengan akun dan `pid` terpisah.
-  - Membuka 2 window PES 2018 bersamaan di 1 PC juga sudah didukung (handoff FIFO 5 detik).
-- Kamu juga bisa membuat/mengganti akun aktif lewat **Web Admin Panel** (`/admin`).
+### 1. Playing on 2+ PCs with the Same SteamID (Auto-Slot)
+- You do not need to manually edit SteamIDs for local LAN sessions:
+  - The host machine (`127.0.0.1` / server LAN IP) is automatically pinned to **slot 1**.
+  - Other LAN PCs sharing the same SteamID automatically get separate **slot 2, 3, ...** accounts with distinct player IDs (`pid`).
+  - Running 2 windows simultaneously on the same PC is also supported via a 5-second FIFO login handoff.
+- You can create or switch active accounts anytime from `/admin`.
 
-### 2. Menggunakan Custom Patch (SmokePatch, dll.)
-- **Syarat wajib mabar:** Semua PC pemain harus memakai **database CPK yang sama** supaya tidak terjadi desync saat kickoff.
-- Untuk menyamakan folder `download/` antar PC secara otomatis (lengkap dengan backup `DpFileList.bin.orig_dp4`), gunakan tool bawaan `tools/install_patch.py`:
+### 2. Using Custom Patches (SmokePatch, etc.)
+- **Important for multiplayer:** All players must use the **same CPK database** to avoid desyncs at kickoff.
+- Use the built-in `tools/install_patch.py` helper to sync `download/` CPKs and `DpFileList.bin` cleanly across PCs (with automatic `DpFileList.bin.orig_dp4` backup):
   ```powershell
-  # Di PC Server: buat manifest dari folder download kamu
+  # On the Server PC: generate a manifest from your download folder
   python tools/install_patch.py make-manifest --download-dir "E:\Pro Evolution Soccer 2018\download" --out dlc/patch_manifest.json
 
-  # Di PC Teman: sinkronisasi langsung dari server via HTTP
+  # On Friend PCs: sync directly from the server over HTTP
   python tools/install_patch.py install --target "D:\Pro Evolution Soccer 2018" --from-server "http://<SERVER_IP>/dlc"
   ```
-- Detail teknis aturan patch PES 2018 bisa dibaca di [docs/CUSTOM_PATCHES.md](docs/CUSTOM_PATCHES.md).
+- See [docs/CUSTOM_PATCHES.md](docs/CUSTOM_PATCHES.md) for full details on PES 2018 patch rules.
 
-### 3. Mengamankan Server Sebelum Dibuka ke VPS / Internet Publik
-Secara default, `/admin` dan `/api/*` terbuka tanpa login agar praktis di LAN. **Sebelum membuka server ke internet publik**, tambahkan pengaturan keamanan ini di bagian `"server"` dalam `config.json`:
+### 3. Securing Your Server for a Public VPS / Internet
+By default, `/admin` and `/api/*` have no login prompt for frictionless LAN play. **Before exposing your server to the public internet**, enable these built-in controls under `"server"` in `config.json`:
 
 ```json
 "server": {
   "bind_host": "0.0.0.0",
-  "public_host": "<IP_PUBLIK_VPS>",
+  "public_host": "<VPS_PUBLIC_IP>",
   "gate_tcp_port": 10000,
   "http_port": 80,
   "stun_udp_port": 3478,
   "gamerelay_udp_port": 15000,
-  "admin_token": "ganti-dengan-password-panjang-dan-acak",
+  "admin_token": "replace-with-a-long-random-secret",
   "admin_localhost_only": false,
   "http_rate_limit_rpm": 120,
   "max_tcp_connections_per_ip": 10
 }
 ```
 
-- `admin_token`: mengunci `/admin` (halaman login cookie) dan `/api/*` (`Authorization: Bearer <token>` atau header `X-API-Key`). Bisa juga diset lewat environment variable `PES18_ADMIN_TOKEN`.
-- `admin_localhost_only: true`: memblokir total akses `/admin` dan `/api/*` dari luar mesin server (akses lewat SSH tunnel saja).
-- `http_rate_limit_rpm` & `max_tcp_connections_per_ip`: mencegah spam/flood koneksi.
+- `admin_token`: protects `/admin` (browser cookie login) and `/api/*` (`Authorization: Bearer <token>` or `X-API-Key`). Can also be set via the `PES18_ADMIN_TOKEN` environment variable.
+- `admin_localhost_only: true`: blocks all non-loopback requests to `/admin` and `/api/*` (use an SSH tunnel to access admin).
+- `http_rate_limit_rpm` & `max_tcp_connections_per_ip`: mitigates HTTP flooding and excessive TCP connections per IP.
 
-### 4. Backup & Restore Data Pemain
-Semua data akun, riwayat match, Elo, Divisions, Competition, PES LEAGUE, Clan/Co-op, myClub (GP, Coins, skuad, pemain, manajer), dan Rating Posisi Team Play disimpan di satu file SQLite:
-- **`pes18_revived.db`** (di folder root server).
-- Untuk backup: matikan server (`Ctrl+C`), lalu salin file `pes18_revived.db` (dan folder `dlc/` jika kamu menghosting banner/LiveUpdate).
+### 4. Backing Up Player Data
+All persistent state (accounts, match history, Elo, Divisions, Competitions, PES LEAGUE, Co-op/Clans, myClub squads/GP/Coins/players/managers, and Team Play position ratings) lives in a single SQLite file:
+- **`pes18_revived.db`** in the server root folder.
+- To back up: stop the server (`Ctrl+C`) and copy `pes18_revived.db` (plus the `dlc/` folder if you host LiveUpdate or patch files).
 
-### 5. Menjalankan Server di Background (Linux `systemd`)
-Buat file `/etc/systemd/system/pes18-revived.service`:
+### 5. Running as a Background Service on Linux (`systemd`)
+Create `/etc/systemd/system/pes18-revived.service`:
 
 ```ini
 [Unit]
@@ -262,7 +262,7 @@ RestartSec=3
 WantedBy=multi-user.target
 ```
 
-Aktifkan dengan:
+Enable and start it:
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now pes18-revived
@@ -271,24 +271,24 @@ sudo journalctl -u pes18-revived -f
 
 ---
 
-## Troubleshooting Cepat
+## Troubleshooting
 
-| Masalah | Penyebab Umum | Solusi |
+| Issue | Common Cause | Solution |
 |---|---|---|
-| **`PermissionError` / `Address already in use` di port `80`** | Bukan Run as Admin, atau port `80` dipakai XAMPP/IIS/Apache/Nginx | Jalankan PowerShell sebagai **Administrator** (atau `sudo` di Linux), dan matikan service lain yang memakai port `80` (cek di Windows: `netstat -ano \| findstr :80`). |
-| **Game gagal konek / masih menuju server Konami asli** | File `hosts` tersimpan sebagai `hosts.txt` atau belum flush DNS | Pastikan nama file tepat `hosts` tanpa `.txt`, lalu jalankan `ipconfig /flushdns` dan tes `http://ntl.service.konami.net/health` di browser. |
-| **PC teman di LAN tidak bisa konek / stuck di loading** | Firewall masih memblokir port, atau `public_host` di `config.json` masih `127.0.0.1` | Ubah `public_host` ke IP LAN server (misal `192.168.1.10`), restart server, dan buka 4 port Firewall di Langkah 4. |
-| **Match Co-op / Team Play 11v11 gagal masuk lapangan** | Port **UDP `15000`** (GameRelay) tertutup di firewall / router | Pastikan `UDP 15000` dibuka di firewall server dan `public_host` benar. |
-| **Pool pemain myClub cuma 87 pemain** | Server dijalankan tanpa `--pes-dir` sehingga memakai katalog fallback bawaan | Jalankan server dengan `--pes-dir "C:\Path\Ke\PES 2018"` (atau klik **Rescan CPK** di `/admin`). |
-| **Pemain terlihat kurus / OVR 40 atau desync antar PC** | Versi patch / `DpFileList.bin` antara PC 1 dan PC 2 berbeda | Samakan folder `download/` dan `DpFileList.bin` di semua PC pemain memakai `tools/install_patch.py`. |
-| **Jeda ~30 detik setelah Abandon/selesai match di Team Play 11v11** | Cooldown 30.000 ms bawaan yang di-hardcode di `PES2018.exe` | Perilaku normal client; tunggu 30 detik sampai reconnect otomatis, atau keluar-masuk room sekali untuk langsung Ready tanpa tunggu. |
+| **`PermissionError` / `Address already in use` on port `80`** | Not running as Admin, or XAMPP/IIS/Apache/Nginx is occupying port `80` | Run PowerShell as **Administrator** (or `sudo` on Linux), and stop any other service bound to port `80` (Windows check: `netstat -ano \| findstr :80`). |
+| **Game cannot connect / still hits official Konami servers** | `hosts` was saved as `hosts.txt`, or DNS cache wasn't flushed | Make sure the filename is `hosts` with no `.txt` extension, run `ipconfig /flushdns`, and test `http://ntl.service.konami.net/health` in your browser. |
+| **LAN friends cannot connect or get stuck loading** | Firewall is blocking ports, or `public_host` in `config.json` is still `127.0.0.1` | Set `public_host` to the server PC's LAN IP (e.g. `192.168.1.10`), restart the server, and open all 4 ports from Step 4. |
+| **Co-op / Team Play 11v11 fails to enter the match** | **UDP port `15000`** (GameRelay) is blocked by firewall/router | Allow `UDP 15000` inbound on the server firewall and verify `public_host`. |
+| **myClub only shows 87 players** | Server was started without `--pes-dir`, falling back to the built-in DP4 sample catalog | Start the server with `--pes-dir "C:\Path\To\PES 2018"` (or click **Rescan CPK** in `/admin`). |
+| **Skinny 40 OVR players or match desync between PCs** | Mismatched patch / `DpFileList.bin` between clients | Sync `download/` and `DpFileList.bin` across all players using `tools/install_patch.py`. |
+| **~30-second wait after abandoning/finishing a Team Play 11v11 match** | Hardcoded 30,000 ms client-side reconnect cooldown inside `PES2018.exe` | Normal client behavior — either wait ~30 seconds for automatic reconnect, or leave and re-enter the room once to ready up immediately. |
 
 ---
 
-## Bacaan Lanjutan
+## Further Reading
 
-- [README.md](README.md) — Ringkasan proyek & status semua mode online
-- [docs/API.md](docs/API.md) — Dokumentasi REST API (`/api/*`) untuk integrasi web eksternal
-- [docs/CUSTOM_PATCHES.md](docs/CUSTOM_PATCHES.md) — Aturan custom CPK patch & LiveUpdate
-- [docs/PROTOCOL.md](docs/PROTOCOL.md) — Spesifikasi protokol & hasil reverse engineering `PES2018.exe`
-- [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) — Alur kontribusi, tes otomatis, & checklist rilis
+- [README.md](README.md) — Project overview and per-mode status table
+- [docs/API.md](docs/API.md) — HTTP JSON REST API (`/api/*`) for external web portals
+- [docs/CUSTOM_PATCHES.md](docs/CUSTOM_PATCHES.md) — Custom CPK patch rules and LiveUpdate authoring
+- [docs/PROTOCOL.md](docs/PROTOCOL.md) — Wire protocol specification and `PES2018.exe` reverse-engineering notes
+- [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) — Contribution workflow, automated tests, and release checklist
