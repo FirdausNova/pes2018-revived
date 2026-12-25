@@ -26,6 +26,7 @@ from .http_liveform import LiveFormHttpMixin
 from .http_portal import PortalHttpHandlersMixin
 from .http_security import SecurityHttpMixin, SlidingWindowRateLimiter
 from .http_store import StoreHttpHandlersMixin
+from .http_web_api import WebApiHttpMixin
 from .liveform_store import LiveFormStore
 from .myclub_store.compev_banners import get_compev_default_asset
 
@@ -44,6 +45,7 @@ class Pes18HttpServer(
     PortalHttpHandlersMixin,
     SecurityHttpMixin,
     StoreHttpHandlersMixin,
+    WebApiHttpMixin,
 ):
     def __init__(self, cfg: ServerConfig, db: Database, tcp_server: Any | None = None, dlc_store: DlcStore | None = None) -> None:
         self.cfg = cfg
@@ -148,13 +150,14 @@ class Pes18HttpServer(
                     headers[k.strip().lower()] = v.strip()
 
             content_len = int(headers.get("content-length", "0") or "0")
+            peer = writer.get_extra_info("peername")
+            peer_ip = str(peer[0]) if peer else ""
+            if await self._try_handle_web_api(method, target, peer_ip, headers, reader, content_len, writer):
+                return
             max_body = MAX_LIVEUPDATE_BYTES if target.startswith("/admin/dlc/upload") else MAX_HTTP_BODY
             if content_len < 0 or content_len > max_body:
                 await self._send_response(writer, 413, "text/plain", b"Payload too large")
                 return
-
-            peer = writer.get_extra_info("peername")
-            peer_ip = str(peer[0]) if peer else ""
             parsed_path = urllib.parse.urlsplit(target).path
             blocked = self._check_http_security(peer_ip, parsed_path, headers)
             if blocked is not None:
