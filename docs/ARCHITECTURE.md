@@ -45,6 +45,7 @@ Key ideas:
 | `tools/build_liveupdate_cpk.py` | CLI builder for PES 2018 LiveUpdate CPKs (`LIVE00000000`, 14 root `.bin` + `version_wu.bin`) and 3,080-byte `DpFileList.bin` |
 | `tools/install_patch.py` | Universal license/DLC CPK installer & HTTP sync tool (`install`, `make-manifest`, `uninstall`) with automatic `DpFileList.bin` backup |
 | `tools/check_sizes.py` | Automated size audit ratchet against `tools/size_baseline.json` (`--strict`, `--update-baseline`) |
+| `tools/backfill_steam_ids.py` | Atomic SQLite backup + safe backfill CLI for unambiguous single-account `accounts.steam_id` values |
 
 ### Transport, protocol & web UI (no game rules)
 
@@ -53,6 +54,10 @@ Key ideas:
 | `pes18_server/tcp_server.py` | Asyncio TCP gate server (port 10000). Connection loop, frame assembly, dispatch, push delivery |
 | `pes18_server/http_server.py` | Asyncio HTTP server: `GateInfo.php`, `CMD_AUTH_STEAM`, `/avatar`, `/flow` (`CMD_GET_DLC_FILELIST`), `/division_rank*`, `/rank*`, `/banner`, `/logo`, `/adfile`, `/info/`, `/health`, plus `/` & `/downloads` (portal) and `/dlc/<file>` (chunked streaming) |
 | `pes18_server/http_portal.py` | `PortalHttpHandlersMixin`: public player portal (`GET /`, `GET /downloads`) and 1 MB chunked disk streaming for `GET/HEAD /dlc/<file>` |
+| `pes18_server/http_web_api.py` | `WebApiHttpMixin`: `/api/web/v1/*` JSON endpoints (Bearer-only auth, CORS allowlist, HTTPS proxy enforcement, per-endpoint rate limits) |
+| `pes18_server/web_security.py` | Proxy-aware client IP resolution, HTTPS check, exact CORS matching, and multi-bucket sliding-window rate limiter for `/api/web/v1/*` |
+| `pes18_server/web_api_public.py` | Public `/api/web/v1/*` payload builders (`status`, `launcher`, `modes`, `changelog`) |
+| `pes18_server/web_api_player.py` | Authenticated `/api/web/v1/me/*` payload builders (`profile`, `stats`) |
 | `pes18_server/portal_ui.py` | HTML renderer for the public Player Portal (server status, `hosts` guide, active LiveUpdate status, optional license patch manifest downloads) |
 | `pes18_server/dlc_store.py` | LiveUpdate CPK hosting store (`dlc/liveupdate.json`, `patch_manifest.json` reader, safe `/dlc/` path resolution, MD5/SHA-256 verification) |
 | `pes18_server/cpk.py` | Pure-Python CRIWARE CPK v7.14 reader/writer (`@UTF`, `TOC `, `ETOC`) and 3,080-byte `DpFileList.bin` codec |
@@ -119,6 +124,8 @@ Key ideas:
 | `pes18_server/models.py` | Dataclasses: `AccountRecord`, `PlayerRecord`, `MatchRecord`, `RoomRecord` |
 | `pes18_server/database.py` | `Database` class composing store mixins + core SQLite DDL (`accounts`, `players`, `account_bindings`, `player_gameplans`) |
 | `pes18_server/account_store.py` | `AccountStoreMixin`. Accounts, login bindings / account switching, player profiles, avatars, GP/achievements, and saved game plans |
+| `pes18_server/steam_id.py` | `SteamLinkStoreMixin` & `LoginIpLeaseTracker`. SteamID64 15-hex / 17-dec parsing, safe non-overwrite linkage, admin unlink/relink, and unambiguous backfill |
+| `pes18_server/web_auth_store.py` | `WebAuthStoreMixin`. SQLite `web_login_codes` (60s single-use SHA-256) and `web_sessions` (1-hour Bearer-only SHA-256) |
 | `pes18_server/match_store.py` | `MatchStoreMixin`. `matches` table, Elo (`compute_elo`), atomic match recording & history queries |
 | `pes18_server/division_store.py` | `DivisionStoreMixin`. `division_seasons` table, promotion/relegation rules, and HTTP leaderboard queries |
 | `pes18_server/competition_store/` | `CompetitionStoreMixin` package (`constants.py`, `schema.py`, `catalog.py`, `assets.py`, `standings.py`, `playoff.py`). `competitions`, `comp_entries`, `comp_matches`, `comp_assets`, `comp_playoffs` tables; rolling `< 99:59` windows; Top-16 knockout bracket engine with BYE cascade; custom cup CRUD; extensionless asset filename migration; `NO_LICENSE` override for custom logos |
