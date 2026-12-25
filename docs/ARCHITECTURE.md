@@ -10,7 +10,7 @@ A map of the codebase: what each module is for, how a request flows through the 
 PES2018.exe client
    │  TCP :10000 (NclMio / NclEnhancedMio)   HTTP :80 (GateInfo, Auth, Assets, /admin)   UDP :3478 (STUN)   UDP :15000 (GameRelay)
    ▼                                          ▼                                            ▼                  ▼
-tcp_server.py ──► mio.py + crypto.py         http_server.py ──► admin_ui.py               stun_server.py     gamerelay_server.py
+tcp_server.py ──► mio.py + crypto.py         http_server.py ──► admin_ui.py               stun_server.py     gamerelay/ (UDP Lltcp)
    │
    ▼
 msgpack_codec.py  (bytes ⇄ dict)
@@ -64,7 +64,7 @@ Key ideas:
 | `pes18_server/admin_cup_ui.py` | Row renderers for `/admin` accounts, cup table, PNG asset uploaders, and `[Test Only]` Playoff controls |
 | `pes18_server/admin_info_ui.py` | HTML/JS renderer for the `/admin` Custom Online Information (News) and Privacy Policy (`EULA_PES`) editor |
 | `pes18_server/stun_server.py` | RFC 5389 UDP STUN binding responses (port 3478) |
-| `pes18_server/gamerelay_server.py` | Asyncio UDP GameRelay (`SC` / `Lltcp` `MODE_CS`) server (port 15000): 256-byte outer/session key handshake, `ch=0` control, `ch=1` sub-channel control, `ch=5` CS roster, and `ch=6..15` envelope routing |
+| `pes18_server/gamerelay/` | Modular asyncio UDP GameRelay (`SC` / `Lltcp` `MODE_CS`) package (port 15000): `constants.py`, `crypto.py` (RC4/RC4-CBC/RFC 1071/outer envelope), `packets.py` (Middle/Inner Lltcp chunks, `ch=5` roster, 2B CS envelopes, Msp sniffer), `cs_routing.py` (Mode 0/1/2/3 & `ch=9` lockstep routing, TX-unlock), `state.py` (per-peer/channel reliable seq & RETX), `control.py` (`ch=0`/`ch=1`), `peers.py` (registry, handshake, roster push, delivery), `protocol.py` (`_GameRelayProtocol` & `Pes18GameRelayServer`). Re-exported via `gamerelay_server.py` & `gamerelay_cs.py` shims |
 | `pes18_server/mio.py` | `NclMio` / `NclEnhancedMio` framing, bounded reassembly, capped zlib decompression |
 | `pes18_server/crypto.py` | `NclMio` XOR, word-swapped Blowfish ECB, cross-platform `NclCryptAes` facade (`auto` / `win32` / `pure`) |
 | `pes18_server/aes_win32.py` | Windows CNG `bcrypt.dll` AES-CBC fast path (loaded only on `win32`) |
@@ -144,7 +144,7 @@ Key ideas:
 | Team Play Lobby 11v11 per-position ratings | SQLite (`teamplay_store.py`) | Yes |
 | Custom Online Information news & Privacy Policy / EULA text | SQLite (`info_store.py`) | Yes |
 | myClub profiles, GP/Coins ledger, owned player/coach IDs, squads & inbox | SQLite (`myclub_store/`) | Yes |
-| Lobby membership, rooms, NTL endpoints, matchmaking queues, competition countdown windows, GameRelay peers | Memory (`room_store.py`, `competition_store/`, `coop_store.py`, `gamerelay_server.py`) | No |
+| Lobby membership, rooms, NTL endpoints, matchmaking queues, competition countdown windows, GameRelay peers | Memory (`room_store.py`, `competition_store/`, `coop_store.py`, `gamerelay/`) | No |
 | Per-connection session | `ClientSession` | No |
 
 ---
