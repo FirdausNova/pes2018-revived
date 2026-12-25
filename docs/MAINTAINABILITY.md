@@ -169,7 +169,7 @@ Numbers from the audit of `main` on 2026-12-15.
 
 | # | Target | Lines | Plan | Risk |
 |---|---|---:|---|---|
-| 1 | `gamerelay_server.py` | 1305 | Package `gamerelay/` (§5.1) and handler table for `datagram_received` (299) and `parse_middle_packet` (117) — deferred until Co-op `[OPEN-06]` | High. Relay is timing-sensitive, live-test after every step |
+| 1 | ~~`gamerelay_server.py`~~ | ~~1305~~ | **Done** — split into `pes18_server/gamerelay/` (`constants`, `crypto`, `packets`, `cs_routing`, `state`, `control`, `peers`, `protocol`; all ≤ 300 lines, `datagram_received`/`parse_middle_packet`/`_handle_subch_control` all ≤ 65 lines) with `gamerelay_server.py` & `gamerelay_cs.py` re-export shims; baseline reduced from `9` to `5` entries | High (verify live Co-op & Team Play after refactor) |
 | 2 | ~~`competition_store.py`~~ | ~~1084~~ | **Done** — split into `pes18_server/competition_store/` (`constants`, `schema`, `catalog`, `assets`, `standings`, `playoff`; all ≤ 300 lines) | Medium |
 | 3 | ~~`handlers/competition.py`~~ | ~~600~~ | **Done** — split rankings into `handlers/competition_rankings.py` and playoffs into `handlers/competition_playoff.py` | Medium |
 | 4 | ~~`admin_ui.py::render_admin_page`~~ | ~~332~~ | **Done** — extracted CSS/JS constants and per-panel helpers (`_render_cup_editor_panel`, `_render_competitions_panel`, `_render_sessions_panel`, `_render_accounts_panel`) | Low |
