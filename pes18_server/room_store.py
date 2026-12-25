@@ -71,6 +71,8 @@ class RoomStoreMixin:
             return False, "ERR_ROOMNOTEXIST"
         if room.password and room.password != password:
             return False, "ERR_INVALID_PASSWORD"
+        if pid in room.kicked_pids:
+            return False, "ERR_JOINKICKEDROOM"
         if pid in room.members:
             return True, "NOERR"
         if len(room.members) >= room.max_players:
@@ -84,6 +86,9 @@ class RoomStoreMixin:
         for rid, room in self.rooms.items():
             if pid in room.members:
                 room.members.remove(pid)
+                room.member_sides.pop(pid, None)
+                for s_key in [k for k, v in room.side_leaders.items() if v == pid]:
+                    room.side_leaders.pop(s_key, None)
                 if not room.members:
                     empty.append(rid)
                 elif room.owner_pid == pid:

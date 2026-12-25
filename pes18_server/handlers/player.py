@@ -362,11 +362,3 @@ class PlayerHandlersMixin:
             "gameplan_data_size": gp_size,
             "gameplan_data": gp_str,
         }
-
-    def _cmd_get_position_rating(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_1418D3BD0 (ctor sub_1418D3060, 13 position slots)
-        return {
-            "pos_rating_list": [],
-            "total_position_rating": 0,
-            "total_position_match_num": 0,
-        }

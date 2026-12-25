@@ -38,9 +38,13 @@ class MatchHandlersMixin:
             if pid not in rm.entries:
                 taken = set(rm.entries.values())
                 rm.entries[pid] = next(n for n in range(1, len(taken) + 2) if n not in taken)
+            side = str(req.get("side") or "").upper()
+            if side in ("HOME", "AWAY"):
+                rm.member_sides[pid] = side
         else:
             rm.entries.pop(pid, None)
-        eg = [packb({"pid": p, "entryNum": e_no, "gameNum": rm.game_no}) for p, e_no in rm.entries.items()]
+            rm.member_sides.pop(pid, None)
+        eg = [packb({"pid": p, "entryNum": e_no, "gameNum": rm.game_no}) for p, e_no in rm.entries.items()][:22]
         for m in rm.members:
             self._push_to_pid(m, "CMD_WATCH_ENTRY_GAME", {"entry_count": len(eg), "entrygame": eg})
         all_players = [self._pack_room_player_entry(rm, i, m) for i, m in enumerate(rm.members)]
@@ -64,7 +68,8 @@ class MatchHandlersMixin:
             return {}
         if rm.owner_pid != pid or rm.state != "WAITING":
             return {}
-        if len(rm.members) < 2 or len(rm.entries) == 0:
+        min_members = 1 if rm.vs_com == "PL_VS_COM" else 2
+        if len(rm.members) < min_members or len(rm.entries) == 0:
             log.info(
                 "[%s] CMD_SET_GAMEMEMBER room_id=%d waiting (members=%s entries=%s)",
                 session.peer,
@@ -77,6 +82,7 @@ class MatchHandlersMixin:
         if rm.owner_pid not in rm.entries:
             taken = set(rm.entries.values())
             rm.entries[rm.owner_pid] = next(n for n in range(1, len(taken) + 2) if n not in taken)
+        self.db.quickmatch_relay_checks.pop(rm.room_id, None)
         rm.state = "SETENV"
         rm.reset_match_state()
         gameenv_bytes = rm.gameenv_bytes or packb(
@@ -119,9 +125,12 @@ class MatchHandlersMixin:
             log.info("[%s] CMD_LEAVE_GAME quickmatch room_id=%d pid=%d", session.peer, rm.room_id, pid)
             return {}
         rm.left_game.add(pid)
-        if rm.state != "WAITING" and rm.left_game >= set(rm.members):
+        participants = rm.active_participants()
+        if rm.state != "WAITING" and rm.left_game >= set(participants):
             rm.state = "WAITING"
             rm.entries.clear()
+            rm.member_sides.clear()
+            rm.side_leaders.clear()
             rm.reset_match_state()
             rm.game_no += 1
             for m in rm.members:
@@ -221,11 +230,13 @@ class MatchHandlersMixin:
             rm.phases[pid] = phase
             if phase == "PK" and rm.shootout_gtimer is None:
                 rm.shootout_gtimer = int(gtimer) if isinstance(gtimer, int) else 0
+            participants = rm.active_participants()
+            min_p = 1 if rm.vs_com == "PL_VS_COM" else 2
             if (
                 phase == "END"
                 and not rm.verdict_pushed
-                and len(rm.members) >= 2
-                and all(rm.phases.get(m) == "END" for m in rm.members)
+                and len(participants) >= min_p
+                and all(rm.phases.get(m) == "END" for m in participants)
             ):
                 mtype = str(getattr(rm, "matching_type", "") or "")
                 is_coop_vscom = mtype in ("ONLINE_VSCOM_COOP", "COOP_CASUAL")
@@ -236,7 +247,7 @@ class MatchHandlersMixin:
                 )
                 rm.verdict_body = verdict
                 rm.verdict_pushed = True
-                for m in rm.members:
+                for m in participants:
                     self._push_to_pid(m, "CMD_WATCH_GAMEADDPOINT", verdict)
                 log.info(
                     "[%s] Pushed CMD_WATCH_GAMEADDPOINT room_id=%d members=%s winner=%s",
@@ -278,12 +289,12 @@ class MatchHandlersMixin:
         rm = self.db.get_room_for_player(pid) if pid else None
         if rm is not None:
             try:
-                if home_tid is not None:
-                    rm.teams[rm.owner_pid] = int(home_tid)
-                if away_tid is not None:
-                    for m in rm.members:
-                        if m != rm.owner_pid:
-                            rm.teams[m] = int(away_tid)
+                for m in rm.members:
+                    side = rm.side_for_player(m)
+                    if side == "HOME" and home_tid is not None:
+                        rm.teams[m] = int(home_tid)
+                    elif side == "AWAY" and away_tid is not None:
+                        rm.teams[m] = int(away_tid)
             except (TypeError, ValueError):
                 pass
         log.info(

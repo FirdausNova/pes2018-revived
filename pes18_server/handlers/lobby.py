@@ -59,12 +59,14 @@ class LobbyHandlersMixin:
     def _cmd_get_lobbyinfo(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified in sub_141A1EB70: has_info is a string ("NO" / "YES")
         lobby_id = int(req.get("lobby_id", 1))
-        name = next((lb.name for lb in self.cfg.lobbies if lb.lobby_id == lobby_id), f"Lobby {lobby_id}")
+        lb = next((x for x in self.cfg.lobbies if x.lobby_id == lobby_id), None)
+        name = lb.name if lb else f"Lobby {lobby_id}"
+        is_multi = lb is not None and str(lb.lobby_type or "").upper() == "MULTI"
         return {
             "has_info": "NO",
             "title": name,
-            "sentence_info": "PES 2018 Revived Match Lobby",
-            "sentence_intro": "Create or join a match room to play.",
+            "sentence_info": "PES 2018 Revived Team Play Lobby (Up to 11v11)" if is_multi else "PES 2018 Revived Match Lobby",
+            "sentence_intro": "Create or join a Team Play room to play." if is_multi else "Create or join a match room to play.",
         }
 
     def _cmd_join_lobby(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
@@ -97,11 +99,16 @@ class LobbyHandlersMixin:
                 if s.current_lobby_id == lobby_id and s.extra.get("block_id") == bid
             )
 
+        ltype = self._lobby_type_for_id(lobby_id)
+        block_name = {
+            "MULTI": "Team Play Rooms",
+            "MYCLUB": "myClub Friendly Rooms",
+        }.get(ltype, "Friendly Match Rooms")
         blocks = [
             packb(
                 {
                     "block_id": 1,
-                    "name": "Friendly Match Rooms",
+                    "name": block_name,
                     "player_num": _block_count(1),
                     "max_player_num": 100,
                 }

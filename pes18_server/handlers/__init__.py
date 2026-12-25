@@ -70,6 +70,7 @@ from .results import ResultsHandlersMixin
 from .room import RoomHandlersMixin
 from .room_push import RoomPushMixin
 from .session import ClientSession
+from .teamplay import TeamPlayHandlersMixin
 
 log = logging.getLogger("pes18.handlers")
 
@@ -82,6 +83,7 @@ class CommandDispatcher(
     LobbyHandlersMixin,
     RoomPushMixin,
     RoomHandlersMixin,
+    TeamPlayHandlersMixin,
     MatchHandlersMixin,
     QuickMatchHandlersMixin,
     QuickMatchRelayHandlersMixin,
@@ -169,9 +171,7 @@ class CommandDispatcher(
             "CMD_WATCHEND_LOBBY_MATCH_LIST": self._cmd_noop_ok,
             "CMD_REQWATCH_ROOM_XUIDONE_LIST": self._cmd_noop_ok,
             "CMD_ENTRY_GAME": self._cmd_entry_game,
-            "CMD_GET_ENTRY_GAME": self._cmd_entry_game,
             "CMD_SET_GAMEMEMBER": self._cmd_set_gamemember,
-            "CMD_SET_GAMEMEMBERENV": self._cmd_noop_ok,
             "CMD_LEAVE_GAME": self._cmd_leave_game,
             "CMD_WATCH_ENTRY_GAME": self._cmd_noop_ok,
             "CMD_WATCH_DECIDE_GAMEENV": self._cmd_noop_ok,
@@ -309,7 +309,7 @@ class CommandDispatcher(
 
     def _extra_routes(self) -> dict[str, Any]:
         return {
-            "CMD_GET_POSITION_RATING": self._cmd_get_position_rating,
+            **self._teamplay_routes(),
             "CMD_WATCH_COMPLG_ABORT": self._cmd_noop_ok,
             "CMD_WATCH_COMPLG_END": self._cmd_noop_ok,
             "CMD_WATCH_COMPLG_END_MATCH": self._cmd_noop_ok,

@@ -35,8 +35,9 @@ class ResultsHandlersMixin:
             winner_side = (
                 "WINNER_HOME" if home_goals > away_goals else ("WINNER_AWAY" if away_goals > home_goals else "WINNER_NONE")
             )
-        home_pid = rm.owner_pid
-        away_pid = next((m for m in rm.members if m != rm.owner_pid), 0)
+        participants = rm.active_participants()
+        home_pid = next((m for m in participants if rm.side_for_player(m) == "HOME"), rm.owner_pid)
+        away_pid = next((m for m in participants if rm.side_for_player(m) == "AWAY" and m != home_pid), 0)
         elo_stats: dict[int, dict[str, Any]] = {}
         if home_pid and away_pid:
             match_id = str(100000 + rm.room_id * 100 + rm.game_no)
@@ -48,7 +49,7 @@ class ResultsHandlersMixin:
             match_category = (
                 "RANK_MATCH"
                 if (is_division_match or is_myclub_div or is_compe_match or is_pesleague_match)
-                else ("QUICK_MATCH" if rm.is_quick_match else "FREE_MATCH_1VS1")
+                else ("QUICK_MATCH" if rm.is_quick_match else ("TEAM_FREE_MATCH" if rm.is_multi_lobby else "FREE_MATCH_1VS1"))
             )
             home_team_id = int(rm.teams.get(home_pid, 0))
             away_team_id = int(rm.teams.get(away_pid, 0))
@@ -192,7 +193,7 @@ class ResultsHandlersMixin:
 
     def _pack_verdict_players(self, rm: Any, elo_stats: dict[int, dict[str, Any]]) -> list[bytes]:
         player_list: list[bytes] = []
-        for m_pid in rm.members:
+        for m_pid in rm.active_participants():
             st = elo_stats.get(m_pid)
             if st is not None:
                 name = str(st["name"])
@@ -205,7 +206,7 @@ class ResultsHandlersMixin:
                 old_rating = int(p.rating) if p else 400
                 new_rating = old_rating
                 cont_win = int(p.cont_win_num) if p else 0
-            side = "HOME" if m_pid == rm.owner_pid else "AWAY"
+            side = rm.side_for_player(m_pid)
             pes_pname = packb(
                 {
                     "name": name,
@@ -271,21 +272,28 @@ class ResultsHandlersMixin:
     def _cmd_req_gameaddpoint(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         pid = session.current_pid or 0
         rm = (self.db.get_room_for_player(pid) or self.db.get_coop_room_for_player(pid)) if pid else None
-        if rm is not None and rm.verdict_body is not None:
-            self._push_to_pid(pid, "CMD_WATCH_GAMEADDPOINT", rm.verdict_body)
+        verdict = (
+            rm.verdict_body
+            if (rm is not None and rm.verdict_body is not None)
+            else (getattr(rm, "abnormal_verdicts", {}).get(pid) if rm is not None else None)
+        )
+        if verdict is not None:
+            self._push_to_pid(pid, "CMD_WATCH_GAMEADDPOINT", verdict)
             log.info("[%s] CMD_REQ_GAMEADDPOINT pid=%d -> re-pushed verdict", session.peer, pid)
         else:
             log.info("[%s] CMD_REQ_GAMEADDPOINT pid=%d (no finished-match verdict)", session.peer, pid)
         return {}
 
     def _cmd_send_abnormalend(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
+        pid = session.current_pid or 0
+        reason = str(req.get("reason") or "")
         log.info(
             "[%s] CMD_SEND_ABNORMALEND pid=%s reason=%r error_code=%r",
-            session.peer,
-            session.current_pid,
-            req.get("reason"),
-            req.get("error_code"),
+            session.peer, pid, reason, req.get("error_code"),
         )
+        rm = self.db.get_room_for_player(pid) if pid else None
+        if rm is not None and getattr(rm, "is_multi_lobby", False):
+            self._handle_teamplay_abnormalend(rm, pid, reason)
         return {}
 
     def _cmd_send_stats_data(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:

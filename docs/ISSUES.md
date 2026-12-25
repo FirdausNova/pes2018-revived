@@ -6,7 +6,7 @@ Active and resolved issues tracked during reverse engineering and live testing.
 
 ## Open Issues
 
-*None currently open.* (All tracked protocol/gameplay blockers `OPEN-01` through `OPEN-07` are resolved; remaining roadmap items such as Team Play 11v11 and Clan division stats aggregation are tracked in [docs/MILESTONES.md](MILESTONES.md).)
+*None currently open.* (All tracked protocol/gameplay blockers `OPEN-01` through `OPEN-07` are resolved and all 8/8 online modes are live in `v1.0.0`; see [docs/MILESTONES.md](MILESTONES.md) for the complete release history.)
 
 ---
 
@@ -134,3 +134,10 @@ Active and resolved issues tracked during reverse engineering and live testing.
   2. `ch=9` game lockstep required 1-byte header framing + sender self-echo (`0x141C73AF0` / `0x141C736B0`), while `ch=11` & `ch=13` are server-sink telemetry channels whose rebroadcast stalled `GAMELOAD`.
   3. Clan Settings/Search/Info/Requests missed the `clan_basic_settings` wrapper, `search_options` pagination, `clan_stats_online`/`myclub`, `Follow`/`Reject` handlers, and sent `type="ENTRY"` instead of `"JOIN"` (`0x140E4B3F0` / `0x142DB66F8`), blocking the Accept dialog.
 - **Fix**: Added `MODE_CS` data-channel TX-unlock ACKs, `ch=9` lockstep framing + `ch=11/13` sink isolation in `pes18_server/gamerelay_server.py`, randomized top DP4 `TEAM_A` Casual clubs in `coop_matching.py`, and implemented full binary-verified Clan & Follow/Reject persistence (`coop_social_store.py`, `handlers/coop_clans.py`, `handlers/coop_social.py`) with `ACCEPT`/`REJECT` pending notifications cleared via `CMD_CONFIRM_CLAN_REQUEST`. **Verified Live (2-player Casual Match & 2-player Clan Match in-game synced `1ST` + Clan settings, search, join request & accept) & Unit Tests (`111/111` on Py3.15 & Py3.12).**
+
+### [FIXED-30] Team Play Lobby (11v11 / `MULTI`) GameRelay `"SC"` requirement, `CMD_GET_ENTRY_GAME` schema mismatch & mid-match abandon sync
+- **Cause**:
+  1. `OnlineModeTaskMOMLobbyRoomMain::sub_140E584E0` requires an active `MODE_CS` (`"SC"`) UDP GameRelay session before accepting `CMD_WATCH_ROOMSTATE → SETENV` (otherwise aborts with error `34537641`), while `CMD_GET_GAMERELAY` returned `"P2P"` for all lobby rooms.
+  2. `CMD_GET_ENTRY_GAME` was aliased to `_cmd_entry_game` (`{entryflag, gameNum}`), whereas `sub_141960E90` / `sub_140E90ED0` expects `{entry_count, entrygame[<=22]}` of `packb({pid, entryNum, gameNum})`.
+  3. Mid-match `CMD_SEND_ABNORMALEND` (`NO_OPERATION` / `EXIT`) left dropped Team Play players without a `CMD_WATCH_GAMEADDPOINT` verdict, stalled remaining players' `END` barrier, and omitted `CMD_REQWATCHL_ROOMPLAYERLIST_NTL` (`UPDATE`) on abandon.
+- **Fix**: Returned `"SC"` (`sg_identifier="mom_<rid>"`) from `CMD_GET_GAMERELAY` for `MULTI` lobbies, built dedicated `teamplay_store.py` & `handlers/teamplay.py` (all 6 Team Play commands + `_handle_teamplay_abnormalend` verdict/cleanup/`ROOMPLAYERLIST_NTL` broadcast), and documented `PES2018.exe`'s hardcoded 30,000 ms client-side post-match GameRelay reconnect cooldown (`sub_140E584E0` → `sub_140E57E70`). **Verified Live (`2-0 NORMAL_END` Full Time + `CMD_SET_POSITION_RATING` `CF=800`/`500` + `CMD_GET_ROOM_BESTPLAYER` + `9-0` VS COM & abandon recovery) & Unit Tests (`tests/test_teamplay.py`, `119/119` on Py3.15 & Py3.12).**
