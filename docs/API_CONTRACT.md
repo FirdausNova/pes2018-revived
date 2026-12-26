@@ -50,6 +50,7 @@ Existing routes verified on `main` (`pes18_server/http_server.py`, `http_portal.
 | `403` | `CODE_REQUEST_DENIED`, `HTTPS_REQUIRED`, `ORIGIN_NOT_ALLOWED` | Policy, transport, proxy, or origin rejection |
 | `404` | `NOT_FOUND`, `PLAYER_NOT_FOUND` | Resource or player record does not exist |
 | `405` | `METHOD_NOT_ALLOWED` | HTTP method not allowed on this route (`Allow` header included) |
+| `409` | `NAME_TAKEN` | Requested player name is already used by another player |
 | `413` | `PAYLOAD_TOO_LARGE` | Request body exceeds `64 KiB` |
 | `429` | `RATE_LIMITED` | Rate limit exceeded (`Retry-After` header in seconds) |
 | `503` | `SERVICE_UNAVAILABLE`, `LAUNCHER_META_UNAVAILABLE` | Required file or feature not configured on server |
@@ -87,7 +88,7 @@ Existing routes verified on `main` (`pes18_server/http_server.py`, `http_portal.
   - When `Origin` is present and NOT in `server.web_cors_origins`:
     - Return `403 ORIGIN_NOT_ALLOWED` without `Access-Control-Allow-Origin`.
   - `OPTIONS` preflight on `/api/web/v1/*`:
-    - Allowed origin -> `204 No Content` with `Access-Control-Allow-Origin: <matched-origin>`, `Access-Control-Allow-Methods: GET, POST, OPTIONS`, `Access-Control-Allow-Headers: Authorization, Content-Type`, `Access-Control-Max-Age: 600`, `Vary: Origin`, `Cache-Control: no-store`.
+    - Allowed origin -> `204 No Content` with `Access-Control-Allow-Origin: <matched-origin>`, `Access-Control-Allow-Methods: GET, POST, PATCH, OPTIONS`, `Access-Control-Allow-Headers: Authorization, Content-Type`, `Access-Control-Max-Age: 600`, `Vary: Origin`, `Cache-Control: no-store`.
     - Disallowed or missing origin -> `403 ORIGIN_NOT_ALLOWED` without `Access-Control-Allow-Origin`.
   - **Admin routes (`/admin*`, `/api/accounts`, `/api/account*`, `/api/myclub/*`, `/api/info*`, `/api/catalog/*`, `/api/liveupdate/*`) MUST NEVER emit CORS headers.**
 
@@ -101,6 +102,7 @@ Dedicated per-endpoint sliding-window buckets on `/api/web/v1/*` return `429 RAT
 | `POST /api/web/v1/auth/code` | Resolved `client_ip` **and** `steam_id` | `5 / 60s` per IP, `3 / 60s` per `steam_id` | Prevent code flooding / SteamID probing |
 | `POST /api/web/v1/auth/exchange` | Resolved `client_ip` | `10 / 60s` | Prevent brute-force guessing against 60s codes |
 | `GET /api/web/v1/me/profile`, `/me/stats` | Session `pid` + resolved `client_ip` | `30 / 60s` | Normal dashboard polling |
+| `PATCH /api/web/v1/me/name` | Session `pid` | `5 / 900s` (15 min) | Prevent rename spam |
 | `POST /api/web/v1/auth/logout` | Resolved `client_ip` | `20 / 60s` | Standard session teardown |
 
 ---
@@ -447,9 +449,44 @@ Returns the authenticated player's own aggregate stats, Online Divisions, myClub
 - **Field notes:** Opponent `pid`, `account_id`, and `steam_id` are never exposed in `recent_matches`.
 - **Errors:** `400` (`INVALID_PARAM`), `401` (`UNAUTHORIZED`, `SESSION_EXPIRED`), `403`, `404` (`PLAYER_NOT_FOUND`), `405`, `429`.
 
-### 5.10 Change Player Name — `PATCH /api/web/v1/me/name` **`[DEFERRED — NOT YET IMPLEMENTED]`**
+### 5.10 Change Player Name — `PATCH /api/web/v1/me/name`
 
-Intentionally **not implemented** in Step 2 until the exact in-game `PES2018.exe` player display name length limit and allowed character set (`CMD_CREATE_PLAYER` @ `0x1425831e8` and UI registration dialog) are verified. Requests to `/api/web/v1/me/name` currently return `404 NOT_FOUND`.
+Updates the authenticated player's in-game display name (`players.name`).
+
+- **Auth:** Required — `Authorization: Bearer <token>`. Strictly modifies `session.pid` only (`pid` / `account_id` in query or JSON body are rejected with `400 INVALID_PARAM`).
+- **Rate limit:** `5 / 900s` (15 min) per session `pid` (`429 RATE_LIMITED` + `Retry-After`).
+- **Request:**
+
+```json
+{
+  "name": "FirdausNova"
+}
+```
+
+- **Verified validation rules (`pes18_server/player_name.py`, shared with `CMD_CREATE_PLAYER` and `POST /api/account/profile`):**
+  - **Length:** **`1`–`16` characters** (counted in Unicode codepoints, **not** UTF-8 bytes — verified from `PES2018.exe` `MenuCreatingUserData` config `@ 0x142DC43F0` initialized in `sub_1402951D0` at `0x140295245`, and `SoftwareKeyboardImplWin` UTF-8 codepoint counter `sub_141263D80` / limit check in `sub_141262E80` at `0x141263317..0x141263396`).
+  - **Allowed characters:** **`U+0020`–`U+007E`** and **`U+00A0`–`U+00FF`** (matches `input_mode = 1` in `sub_141262BF0` at `0x141262c82..0x141262c9a`, excluding C0 controls `U+0000`–`U+001F`, DEL `U+007F`, C1 controls `U+0080`–`U+009F`, and codepoints `> U+00FF`).
+  - **Whitespace:** Leading and trailing ASCII spaces (`U+0020`) are trimmed before length/character checks; invalid names are rejected with `400 INVALID_NAME` and **never silently truncated**.
+  - **Legacy data:** Pre-existing player names longer than 16 characters are **not** automatically modified; players can keep them or explicitly rename to a valid 1–16 character name. Club/team name limits (`myclub_profiles.team_name`) are separate and unchanged.
+- **Response (`200 OK`):**
+
+```json
+{
+  "ok": true,
+  "pid": 2,
+  "previous_name": "Ritmada",
+  "name": "FirdausNova",
+  "changed": true
+}
+```
+
+- **Server behavior & side effects:**
+  - Checks uniqueness case-insensitively (`LOWER(name) = LOWER(?) AND pid != ?`), returning `409 NAME_TAKEN` on collision.
+  - If the trimmed name equals the player's current `players.name`, returns `200 OK` with `"changed": false`.
+  - Runs inside a single SQLite transaction (`with db._conn:`).
+  - Historical `matches.home_name` / `matches.away_name` and `division_season_matches.enemy_name` retain the name at the time those matches were played and are not retroactively rewritten.
+  - Active TCP game sessions reflect the new name on the next profile fetch / reconnect.
+- **Errors:** `400` (`INVALID_JSON`, `INVALID_PARAM`, `INVALID_NAME`), `401` (`UNAUTHORIZED`, `SESSION_EXPIRED`), `403` (`HTTPS_REQUIRED`, `ORIGIN_NOT_ALLOWED`), `404` (`PLAYER_NOT_FOUND`), `405` (`METHOD_NOT_ALLOWED`), `409` (`NAME_TAKEN`), `413`, `429` (`RATE_LIMITED`).
 
 ---
 
@@ -457,7 +494,6 @@ Intentionally **not implemented** in Step 2 until the exact in-game `PES2018.exe
 
 | Item | Reason / Next Step |
 |---|---|
-| `PATCH /api/web/v1/me/name` | Waiting for verified in-game `PES2018.exe` player name length & character limit |
 | `steam_ticket` auth policy | Requires `server.steam_web_api_key`, Valve HTTP verification client, and Steamworks SDK in the C# launcher (required before open public VPS hosting) |
 | Custom player avatar PNG | `players.avatar_data` is PES 2018's proprietary 12 KB binary format (only `has_avatar` + `avatar_md5` exposed) |
 | Per-match box scores / goal events / cursor pagination | Not stored in `matches` table |
