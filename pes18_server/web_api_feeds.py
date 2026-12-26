@@ -35,6 +35,16 @@ def _clamp_limit(limit: int) -> int:
     return max(1, min(MAX_FEED_LIMIT, int(limit or DEFAULT_FEED_LIMIT)))
 
 
+def club_asset_url(team_id: int) -> str:
+    tid = int(team_id or 0)
+    return f"/api/web/v1/assets/club/{tid}.png" if tid > 0 else ""
+
+
+def player_asset_url(gameplayer_id: int) -> str:
+    gpid = int(gameplayer_id or 0)
+    return f"/api/web/v1/assets/player/{gpid}.png" if gpid > 0 else ""
+
+
 def mode_display_name(match_category: str) -> str:
     """Map an internal matches.match_category value to a public display label."""
     key = str(match_category or "").strip().upper()
@@ -44,7 +54,7 @@ def mode_display_name(match_category: str) -> str:
 def _resolve_public_player_name(db: Any, stored_name: Any, pid: int) -> str:
     """Resolve a safe public display name without ever exposing numeric PIDs."""
     clean = str(stored_name or "").strip()
-    if clean:
+    if clean and not (pid > 0 and clean == f"Player{pid}"):
         return clean
     if pid > 0:
         player = db.get_player_by_pid(pid)
@@ -57,16 +67,21 @@ def _resolve_public_player_name(db: Any, stored_name: Any, pid: int) -> str:
 def build_rankings_payload(db: Any, *, limit: int = DEFAULT_FEED_LIMIT) -> dict[str, Any]:
     cap = _clamp_limit(limit)
     _, ranked = db.get_ranked_players(is_division_ranking=True, limit=cap)
-    items = [
-        {
+    items: list[dict[str, Any]] = []
+    for rank_no, p in ranked[:cap]:
+        item: dict[str, Any] = {
             "rank": int(rank_no),
             "player": str(p.name or "").strip() or "Unknown",
             "division": min(12, max(1, int(p.division))),
             "points": int(p.point),
             "rating": int(p.rating),
         }
-        for rank_no, p in ranked[:cap]
-    ]
+        fav = str(getattr(p, "favorite_team", "") or "").strip()
+        if fav.isdigit() and int(fav) > 0:
+            tid = int(fav)
+            item["teamId"] = tid
+            item["clubImage"] = club_asset_url(tid)
+        items.append(item)
     return {"ok": True, "items": items}
 
 
@@ -75,7 +90,8 @@ def build_results_payload(db: Any, *, limit: int = DEFAULT_FEED_LIMIT) -> dict[s
     rows = db._conn.execute(
         """
         SELECT id, match_id, played_at, home_pid, away_pid, home_name, away_name,
-               home_score, away_score, home_pk, away_pk, gameend_reason, match_category
+               home_team_id, away_team_id, home_score, away_score,
+               home_pk, away_pk, gameend_reason, match_category
           FROM matches
          ORDER BY played_at DESC, id DESC
          LIMIT ?
@@ -89,8 +105,10 @@ def build_results_payload(db: Any, *, limit: int = DEFAULT_FEED_LIMIT) -> dict[s
         home_pk = int(r["home_pk"] or 0)
         away_pk = int(r["away_pk"] or 0)
         reason = str(r["gameend_reason"] or "NORMAL_END").strip().upper()
+        raw_mid = str(r["match_id"] or "").strip()
+        public_id = f"m{int(r['id'])}" if (not raw_mid or raw_mid.lower().startswith("vscom_")) else raw_mid
         item: dict[str, Any] = {
-            "id": str(r["match_id"] or "").strip() or f"m{int(r['id'])}",
+            "id": public_id,
             "mode": mode_display_name(str(r["match_category"] or "")),
             "playedAt": iso_utc(int(r["played_at"] or 0)),
             "home": _resolve_public_player_name(db, r["home_name"], int(r["home_pid"] or 0)),
@@ -98,6 +116,13 @@ def build_results_payload(db: Any, *, limit: int = DEFAULT_FEED_LIMIT) -> dict[s
             "score": [home_score, away_score],
             "status": "final" if reason == "NORMAL_END" else "interrupted",
         }
+        h_tid, a_tid = int(r["home_team_id"] or 0), int(r["away_team_id"] or 0)
+        if h_tid > 0:
+            item["homeTeamId"] = h_tid
+            item["homeLogo"] = club_asset_url(h_tid)
+        if a_tid > 0:
+            item["awayTeamId"] = a_tid
+            item["awayLogo"] = club_asset_url(a_tid)
         # Include penalties whenever a shootout took place, even if the match score itself
         # was not a draw (e.g. second leg of a two-legged competition tie).
         if home_pk > 0 or away_pk > 0:

@@ -88,7 +88,7 @@ Existing routes verified on `main` (`pes18_server/http_server.py`, `http_portal.
   - When `Origin` is present and NOT in `server.web_cors_origins`:
     - Return `403 ORIGIN_NOT_ALLOWED` without `Access-Control-Allow-Origin`.
   - `OPTIONS` preflight on `/api/web/v1/*`:
-    - Allowed origin -> `204 No Content` with `Access-Control-Allow-Origin: <matched-origin>`, `Access-Control-Allow-Methods: GET, POST, PATCH, OPTIONS`, `Access-Control-Allow-Headers: Authorization, Content-Type`, `Access-Control-Max-Age: 600`, `Vary: Origin`, `Cache-Control: no-store`.
+    - Allowed origin -> `204 No Content` with `Access-Control-Allow-Origin: <matched-origin>`, `Access-Control-Allow-Methods: GET, HEAD, POST, PATCH, OPTIONS`, `Access-Control-Allow-Headers: Authorization, Content-Type`, `Access-Control-Max-Age: 600`, `Vary: Origin`, `Cache-Control: no-store`.
     - Disallowed or missing origin -> `403 ORIGIN_NOT_ALLOWED` without `Access-Control-Allow-Origin`.
   - **Admin routes (`/admin*`, `/api/accounts`, `/api/account*`, `/api/myclub/*`, `/api/info*`, `/api/catalog/*`, `/api/liveupdate/*`) MUST NEVER emit CORS headers.**
 
@@ -98,7 +98,8 @@ Dedicated per-endpoint sliding-window buckets on `/api/web/v1/*` return `429 RAT
 
 | Route / Group | Scope Key | Default Limit | Rationale |
 |---|---|---:|---|
-| `GET /api/web/v1/status`, `/launcher`, `/modes`, `/changelog`, `/rankings`, `/results`, `/lobbies` | Resolved `client_ip` | `60 / 60s` | Public read protection |
+| `GET /api/web/v1/status`, `/launcher`, `/modes`, `/changelog`, `/rankings`, `/results`, `/lobbies`, `/live`, `/competitions`, `/leaderboards`, `/myclub/pvp`, `/myclub/vscom` | Resolved `client_ip` | `60 / 60s` | Public read protection |
+| `GET`/`HEAD /api/web/v1/assets/(club\|player)/<id>.png` | Resolved `client_ip` | `300 / 60s` | Burst emblem/portrait loading without exhausting JSON quota |
 | `POST /api/web/v1/auth/code` | Resolved `client_ip` **and** `steam_id` | `5 / 60s` per IP, `3 / 60s` per `steam_id` | Prevent code flooding / SteamID probing |
 | `POST /api/web/v1/auth/exchange` | Resolved `client_ip` | `10 / 60s` | Prevent brute-force guessing against 60s codes |
 | `GET /api/web/v1/me/profile`, `/me/stats` | Session `pid` + resolved `client_ip` | `30 / 60s` | Normal dashboard polling |
@@ -505,13 +506,15 @@ Returns the public Online Divisions leaderboard ordered by `division ASC, point 
       "player": "Ritmada",
       "division": 1,
       "points": 2400,
-      "rating": 920
+      "rating": 920,
+      "teamId": 109,
+      "clubImage": "/api/web/v1/assets/club/109.png"
     }
   ]
 }
 ```
 
-- **Field & privacy notes:** Real DB data only (`items: []` when no players exist). `division` is clamped to `1`–`12`. Never exposes `pid`, `account_id`, `steam_id`, or IP addresses.
+- **Field & privacy notes:** Real DB data only (`items: []` when no players exist). `division` is clamped to `1`–`12`. Optional `teamId` and `clubImage` are included when the player has a numeric `favorite_team > 0`. Never exposes `pid`, `account_id`, `steam_id`, or IP addresses.
 - **Errors:** `400` (`INVALID_PARAM`), `403`, `405`, `429`.
 
 ### 5.12 Recent Match Results — `GET /api/web/v1/results`
@@ -532,6 +535,10 @@ Returns recent completed or interrupted matches from the `matches` table ordered
       "playedAt": "2026-12-26T09:15:00Z",
       "home": "Elena",
       "away": "Farah",
+      "homeTeamId": 109,
+      "homeLogo": "/api/web/v1/assets/club/109.png",
+      "awayTeamId": 108,
+      "awayLogo": "/api/web/v1/assets/club/108.png",
       "score": [1, 0],
       "penalties": [4, 3],
       "status": "final"
@@ -542,10 +549,11 @@ Returns recent completed or interrupted matches from the `matches` table ordered
 
 - **Field & privacy notes:**
   - `score`: `[home_score, away_score]`.
+  - `homeTeamId` / `homeLogo` and `awayTeamId` / `awayLogo`: optional, included when `home_team_id > 0` / `away_team_id > 0`.
   - `penalties`: `[home_pk, away_pk]`, included **whenever `home_pk > 0` or `away_pk > 0`** (even if the match score itself was not a draw, e.g. the second leg of a two-legged competition tie), and omitted otherwise.
   - `status`: `"final"` when `gameend_reason == "NORMAL_END"`, otherwise `"interrupted"`.
   - `playedAt`: ISO-8601 UTC string from `played_at` (`null` if unset).
-  - Real DB data only (`items: []` when no matches exist). Never exposes `pid`, `account_id`, `steam_id`, IP addresses, or `Player<pid>` fallbacks (blank names fall back to the player's current name, `"COM"` for CPU `pid == 0`, or `"Unknown"`).
+  - Real DB data only (`items: []` when no matches exist). Never exposes `pid`, `account_id`, `steam_id`, IP addresses, internal `vscom_<pid>_*` IDs, or `Player<pid>` fallbacks (blank names fall back to the player's current name, `"COM"` for CPU `pid == 0`, or `"Unknown"`).
 - **Errors:** `400` (`INVALID_PARAM`), `403`, `405`, `429`.
 
 ### 5.13 Active Lobbies — `GET /api/web/v1/lobbies`
@@ -582,6 +590,114 @@ Returns currently open match rooms (Friendly, myClub, Team Play) and Co-op / myC
 
 - **Field & privacy notes:** Real live server state only (`items: []` when no rooms are open). `locked` is a boolean indicating whether a password is set — room passwords, `pid`, `account_id`, `steam_id`, and IP addresses are never exposed.
 - **Errors:** `400` (`INVALID_PARAM`), `403`, `405`, `429`.
+
+### 5.14 Live Matches — `GET /api/web/v1/live`
+
+Returns currently in-progress matches from active regular rooms (`state != "WAITING"`, `not verdict_pushed`) and Co-op rooms (`is_game == "YES"`, `not verdict_pushed`).
+
+- **Auth:** Public (none). Shares the `public` rate limit (`60 / 60s` per resolved `client_ip`).
+- **Request:** Optional query `?limit=50` (`1`–`100`, default `50`).
+- **Response (`200 OK`):**
+
+```json
+{
+  "ok": true,
+  "items": [
+    {
+      "id": "match-100101",
+      "mode": "myClub",
+      "home": "Garuda FC",
+      "away": "Biru United",
+      "homeTeamId": 109,
+      "homeLogo": "/api/web/v1/assets/club/109.png",
+      "awayTeamId": 108,
+      "awayLogo": "/api/web/v1/assets/club/108.png",
+      "score": [2, 1]
+    }
+  ]
+}
+```
+
+- **Field notes:** `score` is omitted until at least one goal is recorded. `minute` is deferred to Stage 2 (phase tracking). Never exposes `pid`, `account_id`, `steam_id`, or IP addresses.
+- **Errors:** `400` (`INVALID_PARAM`), `403`, `405`, `429`.
+
+### 5.15 Competitions — `GET /api/web/v1/competitions`
+
+Returns enabled online competitions, their current qualifier/playoff/finished status, playoff bracket rounds, and recent completed competition matches.
+
+- **Auth:** Public (none). Shares the `public` rate limit (`60 / 60s` per resolved `client_ip`).
+- **Request:** Optional query `?limit=50` (`1`–`100`, default `50`).
+- **Response (`200 OK`):**
+
+```json
+{
+  "ok": true,
+  "items": [
+    {
+      "id": "cup-1",
+      "name": "Online Competition",
+      "startsAt": "2026-12-26T12:00:00Z",
+      "status": "in_progress",
+      "phase": { "id": "Babak Gugur", "en": "Playoffs" },
+      "nextMatch": "2026-12-26T13:00:00Z",
+      "playoffs": [
+        {
+          "round": "Final",
+          "matches": [
+            { "home": "Bima", "away": "Sena", "score": [2, 1] }
+          ]
+        }
+      ],
+      "results": [
+        { "home": "Bima", "away": "Sena", "startsAt": "2026-12-26T12:15:00Z", "score": [1, 0], "penalties": [5, 4] }
+      ]
+    }
+  ]
+}
+```
+
+- **Field notes:** Completed qualifier matches are placed in `results` (not duplicated into `qualifiers`). `penalties` is included whenever `home_pk > 0` or `away_pk > 0`. Never exposes `pid`, `account_id`, `steam_id`, or IP addresses.
+- **Errors:** `400` (`INVALID_PARAM`), `403`, `405`, `429`.
+
+### 5.16 Leaderboards — `GET /api/web/v1/leaderboards`
+
+Returns multi-category leaderboard entries from existing DB tables (`players` and `NORMAL_END` non-`VSCOM` `matches`).
+
+- **Auth:** Public (none). Shares the `public` rate limit (`60 / 60s` per resolved `client_ip`).
+- **Request:** Optional query `?limit=10` (`1`–`50` per category, default `10`).
+- **Response (`200 OK`):** `{"ok": true, "items": [{"metric", "name", "detail", "value", "teamId"?, "image"?}, ...]}`
+  - Stage 1 categories: `active`, `goals`, `defence` (min 5 matches), `teams` (includes `teamId` + `image`).
+  - `scorers` and `assists` will be added in Stage 2 (`match_goal_events`).
+- **Errors:** `400` (`INVALID_PARAM`), `403`, `405`, `429`.
+
+### 5.17 myClub PvP Rankings — `GET /api/web/v1/myclub/pvp`
+
+Returns myClub PvP club and manager rankings aggregated strictly from `NORMAL_END` `MYCLUB*` rows in `matches`.
+
+- **Auth:** Public (none). Shares the `public` rate limit (`60 / 60s` per resolved `client_ip`).
+- **Request:** Optional query `?limit=20` (`1`–`50` per category, default `20`).
+- **Response (`200 OK`):** `{"ok": true, "items": [{"metric": "teamGoals" | "wins", "name", "detail", "value", "teamId"?, "image"?, "clubImage"?}, ...]}`
+  - `scorers` and `assists` will be added in Stage 2 (`match_goal_events`).
+- **Errors:** `400` (`INVALID_PARAM`), `405`, `403`, `429`.
+
+### 5.18 myClub VS COM Rankings — `GET /api/web/v1/myclub/vscom`
+
+Returns myClub VS COM club, manager, scorer, and assist rankings from `myclub_vscom_state` and `myclub_players`, strictly separated from PvP.
+
+- **Auth:** Public (none). Shares the `public` rate limit (`60 / 60s` per resolved `client_ip`).
+- **Request:** Optional query `?limit=20` (`1`–`50` per category, default `20`).
+- **Response (`200 OK`):** `{"ok": true, "items": [{"metric": "teamGoals" | "scorers" | "assists" | "wins", "name", "detail", "value", "teamId"?, "playerId"?, "image"?, "clubImage"?}, ...]}`
+- **Errors:** `400` (`INVALID_PARAM`), `403`, `405`, `429`.
+
+### 5.19 Club Emblems & Player Portraits — `GET` / `HEAD /api/web/v1/assets/(club|player)/<id>.png`
+
+Streams club emblems and player portraits decoded on demand from the operator's local PES 2018 installation CPK files (`DpFileList.bin` overlay order -> `dt80_*` -> `Data/dt15_x64.cpk`).
+
+- **Configuration:** Strictly reads the local game folder from `server.pes_game_dir` in `config.json` or the `PES18_GAME_DIR` environment variable (no hardcoded drive paths; no game files committed to the repo). If unconfigured or the asset does not exist, returns `404 NOT_FOUND`.
+- **Auth:** Public (none). Uses the dedicated `assets` rate limit (`300 / 60s` per resolved `client_ip`).
+- **Path validation:** `<id>` must be a positive integer without leading zeros (`1`–`9999999`).
+- **Response (`200 OK`):** `Content-Type: image/png`, `Cache-Control: public, max-age=86400`, exact CORS allowlist headers when `Origin` matches (`HEAD` returns headers + `Content-Length` with an empty body).
+- **Errors:** `403`, `404` (`NOT_FOUND`), `405` (`METHOD_NOT_ALLOWED`, `Allow: GET, HEAD, OPTIONS`), `429`.
 
 ---
 

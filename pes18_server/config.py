@@ -229,6 +229,7 @@ class ServerConfig:
             gamerelay_udp_port=int(srv.get("gamerelay_udp_port", 15000)),
             db_path=srv.get("db_path", "pes18_revived.db"),
             dlc_dir=srv.get("dlc_dir", "dlc"),
+            pes_game_dir=str(os.environ.get("PES18_GAME_DIR") or srv.get("pes_game_dir", "") or "").strip(),
             log_level=srv.get("log_level", "INFO"),
             admin_token=str(os.environ.get("PES18_ADMIN_TOKEN") or srv.get("admin_token", "")),
             admin_localhost_only=bool(srv.get("admin_localhost_only", False)),
