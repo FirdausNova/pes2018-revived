@@ -1,0 +1,147 @@
+"""Public read-only feed payload builders for /api/web/v1/{rankings,results,lobbies}."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from .web_api_public import iso_utc
+
+DEFAULT_FEED_LIMIT = 50
+MAX_FEED_LIMIT = 100
+
+_MATCH_CATEGORY_DISPLAY: dict[str, str] = {
+    "RANK_MATCH": "Online Divisions",
+    "OC_RANK": "Online Divisions",
+    "FREE_MATCH_1VS1": "Friendly",
+    "MYCLUB_RANK": "myClub",
+    "MYCLUB_FREE": "myClub",
+    "MYCLUB_RANK_SIM": "myClub SIM",
+    "MYCLUB_COMPE": "myClub Competition",
+    "MYCLUB_COOP": "myClub Co-op",
+    "VSCOM": "myClub VS COM",
+    "COMPE": "Competition",
+    "PES_LEAGUE": "PES LEAGUE",
+    "QUICK_MATCH": "Quick Match",
+    "OC_QUICK": "Quick Match",
+    "TEAM_FREE_MATCH": "Team Play",
+    "COOP": "Co-op",
+    "ONLINE_COOP": "Co-op",
+    "ONLINE_VSCOM_COOP": "Co-op",
+    "COOP_CASUAL": "Co-op",
+}
+
+
+def _clamp_limit(limit: int) -> int:
+    return max(1, min(MAX_FEED_LIMIT, int(limit or DEFAULT_FEED_LIMIT)))
+
+
+def mode_display_name(match_category: str) -> str:
+    """Map an internal matches.match_category value to a public display label."""
+    key = str(match_category or "").strip().upper()
+    return _MATCH_CATEGORY_DISPLAY.get(key, "Friendly")
+
+
+def _resolve_public_player_name(db: Any, stored_name: Any, pid: int) -> str:
+    """Resolve a safe public display name without ever exposing numeric PIDs."""
+    clean = str(stored_name or "").strip()
+    if clean:
+        return clean
+    if pid > 0:
+        player = db.get_player_by_pid(pid)
+        if player is not None and str(player.name or "").strip():
+            return str(player.name).strip()
+        return "Unknown"
+    return "COM"
+
+
+def build_rankings_payload(db: Any, *, limit: int = DEFAULT_FEED_LIMIT) -> dict[str, Any]:
+    cap = _clamp_limit(limit)
+    _, ranked = db.get_ranked_players(is_division_ranking=True, limit=cap)
+    items = [
+        {
+            "rank": int(rank_no),
+            "player": str(p.name or "").strip() or "Unknown",
+            "division": min(12, max(1, int(p.division))),
+            "points": int(p.point),
+            "rating": int(p.rating),
+        }
+        for rank_no, p in ranked[:cap]
+    ]
+    return {"ok": True, "items": items}
+
+
+def build_results_payload(db: Any, *, limit: int = DEFAULT_FEED_LIMIT) -> dict[str, Any]:
+    cap = _clamp_limit(limit)
+    rows = db._conn.execute(
+        """
+        SELECT id, match_id, played_at, home_pid, away_pid, home_name, away_name,
+               home_score, away_score, home_pk, away_pk, gameend_reason, match_category
+          FROM matches
+         ORDER BY played_at DESC, id DESC
+         LIMIT ?
+        """,
+        (cap,),
+    ).fetchall()
+    items: list[dict[str, Any]] = []
+    for r in rows:
+        home_score = int(r["home_score"] or 0)
+        away_score = int(r["away_score"] or 0)
+        home_pk = int(r["home_pk"] or 0)
+        away_pk = int(r["away_pk"] or 0)
+        reason = str(r["gameend_reason"] or "NORMAL_END").strip().upper()
+        item: dict[str, Any] = {
+            "id": str(r["match_id"] or "").strip() or f"m{int(r['id'])}",
+            "mode": mode_display_name(str(r["match_category"] or "")),
+            "playedAt": iso_utc(int(r["played_at"] or 0)),
+            "home": _resolve_public_player_name(db, r["home_name"], int(r["home_pid"] or 0)),
+            "away": _resolve_public_player_name(db, r["away_name"], int(r["away_pid"] or 0)),
+            "score": [home_score, away_score],
+            "status": "final" if reason == "NORMAL_END" else "interrupted",
+        }
+        # Include penalties whenever a shootout took place, even if the match score itself
+        # was not a draw (e.g. second leg of a two-legged competition tie).
+        if home_pk > 0 or away_pk > 0:
+            item["penalties"] = [home_pk, away_pk]
+        items.append(item)
+    return {"ok": True, "items": items}
+
+
+def build_lobbies_payload(cfg: Any, db: Any, *, limit: int = DEFAULT_FEED_LIMIT) -> dict[str, Any]:
+    cap = _clamp_limit(limit)
+    lobby_types = {
+        int(lb.lobby_id): str(lb.lobby_type or "FREE").upper()
+        for lb in (getattr(cfg, "lobbies", ()) or ())
+    }
+    items: list[dict[str, Any]] = []
+    for rm in sorted(getattr(db, "rooms", {}).values(), key=lambda r: r.room_id):
+        if rm.is_quick_match:
+            continue
+        ltype = lobby_types.get(int(rm.lobby_id), "FREE")
+        if rm.is_multi_lobby or ltype == "MULTI":
+            mode = "Team Play"
+        elif ltype == "MYCLUB":
+            mode = "myClub"
+        else:
+            mode = "Friendly"
+        items.append(
+            {
+                "id": f"room-{int(rm.room_id)}",
+                "name": str(rm.name or "").strip() or f"Room {int(rm.room_id)}",
+                "mode": mode,
+                "players": len(rm.members),
+                "capacity": max(2, int(rm.max_players)),
+                "locked": bool(rm.password),
+            }
+        )
+    for crm in sorted(getattr(db, "coop_rooms", {}).values(), key=lambda r: r.room_id):
+        items.append(
+            {
+                "id": f"coop-{int(crm.room_id)}",
+                "name": str(crm.room_name or crm.clan_name or "").strip() or f"Co-op {int(crm.room_id)}",
+                "mode": "myClub Co-op" if crm.is_myclub_mode else "Co-op",
+                "players": len(crm.members),
+                "capacity": 3,
+                "locked": bool(crm.password),
+            }
+        )
+    return {"ok": True, "items": items[:cap]}
