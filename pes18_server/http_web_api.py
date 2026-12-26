@@ -8,26 +8,22 @@ import logging
 import urllib.parse
 from typing import Any
 
-from . import web_api_feeds as feeds
+from .cpk_assets import CpkAssetStore, WEB_ASSET_RE, lookup_web_asset
 from .player_name import validate_player_name
 from .steam_id import parse_decimal_steam_id64
+from .web_api_community import get_public_feed_spec
 from .web_api_player import (
     VALID_MATCH_CATEGORIES,
     build_profile_payload,
     build_stats_payload,
     rename_web_player,
 )
-from .web_api_public import (
-    build_changelog_payload,
-    build_launcher_payload,
-    build_modes_payload,
-    build_status_payload,
-    iso_utc,
-)
+from .web_api_public import build_launcher_payload, build_modes_payload, build_status_payload, iso_utc
 from .web_auth_store import WEB_LOGIN_CODE_TTL
 from .web_security import (
     WebRateLimiter,
     check_web_https,
+    encode_web_http_response,
     is_loopback_ip,
     match_cors_origin,
     normalize_ip,
@@ -38,12 +34,6 @@ log = logging.getLogger("pes18.web_api")
 
 MAX_WEB_API_BODY = 64 * 1024
 WEB_API_READ_TIMEOUT = 15.0
-_HTTP_REASONS = {
-    200: "OK", 204: "No Content", 400: "Bad Request", 401: "Unauthorized",
-    403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed",
-    409: "Conflict", 413: "Payload Too Large", 429: "Too Many Requests",
-    500: "Internal Server Error", 503: "Service Unavailable",
-}
 
 
 def _err(code: str, message: str) -> dict[str, Any]:
@@ -96,10 +86,6 @@ class WebApiHttpMixin:
             "/api/web/v1/status": {"GET": self._web_status},
             "/api/web/v1/launcher": {"GET": self._web_launcher},
             "/api/web/v1/modes": {"GET": self._web_modes},
-            "/api/web/v1/changelog": {"GET": self._web_changelog},
-            "/api/web/v1/rankings": {"GET": self._web_rankings},
-            "/api/web/v1/results": {"GET": self._web_results},
-            "/api/web/v1/lobbies": {"GET": self._web_lobbies},
             "/api/web/v1/auth/code": {"POST": self._web_auth_code},
             "/api/web/v1/auth/exchange": {"POST": self._web_auth_exchange},
             "/api/web/v1/auth/logout": {"POST": self._web_auth_logout},
@@ -108,26 +94,8 @@ class WebApiHttpMixin:
             "/api/web/v1/me/name": {"PATCH": self._web_me_name},
         }
 
-    async def _send_web_response(
-        self,
-        writer: asyncio.StreamWriter,
-        status: int,
-        payload: dict[str, Any] | None,
-        *,
-        cors_origin: str | None = None,
-        extra: dict[str, str] | None = None,
-    ) -> None:
-        body = b"" if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        hdrs: list[tuple[str, str]] = [("Cache-Control", "no-store")]
-        if payload is not None:
-            hdrs.append(("Content-Type", "application/json; charset=utf-8"))
-        if cors_origin:
-            hdrs.extend([("Access-Control-Allow-Origin", cors_origin), ("Vary", "Origin")])
-        hdrs.extend((k, v) for k, v in (extra or {}).items())
-        hdrs.extend([("Content-Length", str(len(body))), ("Connection", "close")])
-        reason = _HTTP_REASONS.get(status, "OK")
-        head = f"HTTP/1.1 {status} {reason}\r\n" + "".join(f"{k}: {v}\r\n" for k, v in hdrs) + "\r\n"
-        writer.write(head.encode("latin1") + body)
+    async def _send_web_response(self, writer: asyncio.StreamWriter, status: int, payload: dict[str, Any] | None, **kw: Any) -> None:
+        writer.write(encode_web_http_response(status, payload, **kw))
         await writer.drain()
 
     def _check_web_transport(
@@ -143,7 +111,7 @@ class WebApiHttpMixin:
                 204,
                 None,
                 {
-                    "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+                    "Access-Control-Allow-Methods": "GET, HEAD, POST, PATCH, OPTIONS",
                     "Access-Control-Allow-Headers": "Authorization, Content-Type",
                     "Access-Control-Max-Age": "600",
                 },
@@ -183,7 +151,15 @@ class WebApiHttpMixin:
             await self._send_web_response(writer, 400, _err("BAD_REQUEST", ip_err), cors_origin=cors_origin)
             return True
 
-        method_map = self._web_api_routes().get(path)
+        if await self._try_handle_web_asset(method, path, client_ip, cors_origin, writer):
+            return True
+
+        spec = get_public_feed_spec(path, self.cfg, self.db, self.dlc_store)
+        method_map = (
+            {"GET": lambda q, _b, _h, ip, _u, sp=spec: self._web_public_feed(q, ip, sp[2], default=sp[0], max_limit=sp[1])}
+            if spec is not None
+            else self._web_api_routes().get(path)
+        )
         if method_map is None:
             await self._send_web_response(writer, 404, _err("NOT_FOUND", "Endpoint not found."), cors_origin=cors_origin)
             return True
@@ -255,8 +231,38 @@ class WebApiHttpMixin:
     def _web_modes(self, _q: dict[str, str], _b: bytes, _h: dict[str, str], ip: str, _u: bool) -> tuple[int, dict[str, Any], dict[str, str]]:
         return self._rate_limit("public", ip) or (200, build_modes_payload(self.cfg, self.db), {})
 
+    async def _try_handle_web_asset(
+        self, method: str, path: str, client_ip: str, cors_origin: str | None, writer: asyncio.StreamWriter
+    ) -> bool:
+        if not WEB_ASSET_RE.match(path):
+            return False
+        if method not in ("GET", "HEAD"):
+            await self._send_web_response(
+                writer, 405, _err("METHOD_NOT_ALLOWED", f"Method {method} is not allowed."),
+                cors_origin=cors_origin, extra={"Allow": "GET, HEAD, OPTIONS"},
+            )
+            return True
+        rl = self._rate_limit("assets", client_ip)
+        if rl:
+            await self._send_web_response(writer, rl[0], rl[1], cors_origin=cors_origin, extra=rl[2])
+            return True
+        store = getattr(self, "_cpk_assets", None)
+        if store is None:
+            store = CpkAssetStore(getattr(self.cfg, "pes_game_dir", "") or None)
+            self._cpk_assets = store
+        _, png = lookup_web_asset(store, path)
+        if not png:
+            await self._send_web_response(writer, 404, _err("NOT_FOUND", "Asset not found."), cors_origin=cors_origin)
+            return True
+        log.info("WEB_API %s %s -> 200 (ip=%s)", method, path, client_ip)
+        await self._send_web_response(
+            writer, 200, None, cors_origin=cors_origin, raw_body=png,
+            content_type="image/png", cache_control="public, max-age=86400", head_only=(method == "HEAD"),
+        )
+        return True
+
     def _web_public_feed(
-        self, query: dict[str, str], ip: str, builder: Any, *, default: int = feeds.DEFAULT_FEED_LIMIT, max_limit: int = feeds.MAX_FEED_LIMIT
+        self, query: dict[str, str], ip: str, builder: Any, *, default: int = 50, max_limit: int = 100
     ) -> tuple[int, dict[str, Any], dict[str, str]]:
         rl = self._rate_limit("public", ip)
         if rl:
@@ -265,18 +271,6 @@ class WebApiHttpMixin:
         if limit is None:
             return 400, _err("INVALID_PARAM", f"limit must be an integer between 1 and {max_limit}."), {}
         return 200, builder(limit), {}
-
-    def _web_changelog(self, query: dict[str, str], _b: bytes, _h: dict[str, str], ip: str, _u: bool) -> tuple[int, dict[str, Any], dict[str, str]]:
-        return self._web_public_feed(query, ip, lambda n: build_changelog_payload(self.cfg, self.db, self.dlc_store, limit=n), default=20, max_limit=50)
-
-    def _web_rankings(self, query: dict[str, str], _b: bytes, _h: dict[str, str], ip: str, _u: bool) -> tuple[int, dict[str, Any], dict[str, str]]:
-        return self._web_public_feed(query, ip, lambda n: feeds.build_rankings_payload(self.db, limit=n))
-
-    def _web_results(self, query: dict[str, str], _b: bytes, _h: dict[str, str], ip: str, _u: bool) -> tuple[int, dict[str, Any], dict[str, str]]:
-        return self._web_public_feed(query, ip, lambda n: feeds.build_results_payload(self.db, limit=n))
-
-    def _web_lobbies(self, query: dict[str, str], _b: bytes, _h: dict[str, str], ip: str, _u: bool) -> tuple[int, dict[str, Any], dict[str, str]]:
-        return self._web_public_feed(query, ip, lambda n: feeds.build_lobbies_payload(self.cfg, self.db, limit=n))
 
     def _web_auth_code(self, _q: dict[str, str], body: bytes, _h: dict[str, str], ip: str, untrusted_fwd: bool) -> tuple[int, dict[str, Any], dict[str, str]]:
         rl_ip = self._rate_limit("auth_code_ip", ip)

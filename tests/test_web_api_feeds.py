@@ -34,10 +34,11 @@ class TestWebApiFeeds(ServerTestCase):
         ]
         for idx, (name, div, pts, rating) in enumerate(rows, start=1):
             acc_id = self.db.get_or_create_account(f"rk_{idx}")
+            fav = "109" if idx == 1 else ""
             self.db._conn.execute(
-                "INSERT INTO players (account_id, name, rating, division, point, match_num, created_at) "
-                "VALUES (?, ?, ?, ?, ?, 10, ?)",
-                (acc_id, name, rating, div, pts, now),
+                "INSERT INTO players (account_id, name, rating, division, point, match_num, favorite_team, created_at) "
+                "VALUES (?, ?, ?, ?, ?, 10, ?, ?)",
+                (acc_id, name, rating, div, pts, fav, now),
             )
         self.db._conn.commit()
 
@@ -51,8 +52,13 @@ class TestWebApiFeeds(ServerTestCase):
         self.assertEqual([it["rank"] for it in items], [1, 2, 3, 4, 5])
         self.assertEqual(items[0]["division"], 1)
         self.assertEqual(items[-1]["division"], 12)
-        for it in items:
-            self.assertEqual(set(it.keys()), {"rank", "player", "division", "points", "rating"})
+        self.assertEqual(items[1]["teamId"], 109)
+        self.assertEqual(items[1]["clubImage"], "/api/web/v1/assets/club/109.png")
+        for idx, it in enumerate(items):
+            expected = {"rank", "player", "division", "points", "rating"}
+            if idx == 1:
+                expected |= {"teamId", "clubImage"}
+            self.assertEqual(set(it.keys()), expected)
 
         # Seed extra players to verify default cap (50) and max cap (100)
         base_acc = self.db.get_or_create_account("rk_bulk")
@@ -87,25 +93,25 @@ class TestWebApiFeeds(ServerTestCase):
         assert not isinstance(p1, str)
 
         matches = [
-            # Normal match without penalties
-            ("m-normal", 1700000100, p1.pid, 0, "Alice", "Bob", 2, 1, 0, 0, "NORMAL_END", "FREE_MATCH_1VS1"),
+            # Normal match without penalties (with team IDs for optional club logos)
+            ("m-normal", 1700000100, p1.pid, 0, "Alice", "Bob", 109, 108, 2, 1, 0, 0, "NORMAL_END", "FREE_MATCH_1VS1"),
             # Draw match with penalties
-            ("m-draw-pk", 1700000200, p1.pid, 0, "Carlos", "Diego", 2, 2, 5, 4, "NORMAL_END", "RANK_MATCH"),
+            ("m-draw-pk", 1700000200, p1.pid, 0, "Carlos", "Diego", 0, 0, 2, 2, 5, 4, "NORMAL_END", "RANK_MATCH"),
             # Non-draw second-leg competition match decided on penalties
-            ("m-leg2-pk", 1700000300, p1.pid, 0, "Elena", "Farah", 1, 0, 4, 3, "NORMAL_END", "COMPE"),
+            ("m-leg2-pk", 1700000300, p1.pid, 0, "Elena", "Farah", 0, 0, 1, 0, 4, 3, "NORMAL_END", "COMPE"),
             # Interrupted match
-            ("m-disc", 1700000400, p1.pid, 0, "Gani", "Hadi", 0, 3, 0, 0, "DISCONNECT", "MYCLUB_RANK"),
-            # Blank stored names: existing pid resolves to player name, away_pid=0 -> COM
-            ("", 1700000500, p1.pid, 0, "", "", 1, 0, 0, 0, "NORMAL_END", "VSCOM"),
-            # Missing pid with blank stored name -> Unknown (never leaks Player<pid>)
-            ("m-anon", 1700000600, 998877, 887766, "", "", 0, 0, 0, 0, "NORMAL_END", "PES_LEAGUE"),
+            ("m-disc", 1700000400, p1.pid, 0, "Gani", "Hadi", 0, 0, 0, 3, 0, 0, "DISCONNECT", "MYCLUB_RANK"),
+            # Legacy vscom match_id + Player<pid> name must not leak pid
+            ("vscom_998877_1", 1700000500, p1.pid, 0, "", "", 0, 0, 1, 0, 0, 0, "NORMAL_END", "VSCOM"),
+            # Missing pid with Player<pid> stored name -> Unknown (never leaks Player<pid>)
+            ("m-anon", 1700000600, 998877, 887766, "Player998877", "", 0, 0, 0, 0, 0, 0, "NORMAL_END", "PES_LEAGUE"),
         ]
         self.db._conn.executemany(
             """
             INSERT INTO matches (
                 match_id, room_id, played_at, home_pid, away_pid, home_name, away_name,
-                home_score, away_score, home_pk, away_pk, gameend_reason, match_category
-            ) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                home_team_id, away_team_id, home_score, away_score, home_pk, away_pk, gameend_reason, match_category
+            ) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             matches,
         )
@@ -121,9 +127,16 @@ class TestWebApiFeeds(ServerTestCase):
         self.assertEqual(items[0]["id"], "m-anon")
         self.assertEqual(items[-1]["id"], "m-normal")
 
-        # Normal match: no penalties key
+        # Normal match: optional team logos included, no penalties key
         normal = by_id["m-normal"]
-        self.assertEqual(set(normal.keys()), {"id", "mode", "playedAt", "home", "away", "score", "status"})
+        self.assertEqual(
+            set(normal.keys()),
+            {"id", "mode", "playedAt", "home", "away", "score", "status", "homeTeamId", "homeLogo", "awayTeamId", "awayLogo"},
+        )
+        self.assertEqual(normal["homeTeamId"], 109)
+        self.assertEqual(normal["homeLogo"], "/api/web/v1/assets/club/109.png")
+        self.assertEqual(normal["awayTeamId"], 108)
+        self.assertEqual(normal["awayLogo"], "/api/web/v1/assets/club/108.png")
         self.assertEqual(normal["mode"], "Friendly")
         self.assertEqual(normal["score"], [2, 1])
         self.assertEqual(normal["status"], "final")

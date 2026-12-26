@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import json
 import re
 import time
 from collections import deque
@@ -21,6 +22,7 @@ _FORWARDED_FOR_RE = re.compile(r'for=(?:"([^"]+)"|([^;,\s]+))', re.IGNORECASE)
 # Default per-endpoint rate limit buckets: (max_requests, window_seconds)
 WEB_RATE_BUCKETS: dict[str, tuple[int, float]] = {
     "public": (60, 60.0),
+    "assets": (300, 60.0),
     "auth_code_ip": (5, 60.0),
     "auth_code_steam": (3, 60.0),
     "auth_exchange": (10, 60.0),
@@ -183,6 +185,38 @@ def match_cors_origin(
     if origin in allowset:
         return origin, True
     return None, True
+
+
+WEB_HTTP_REASONS: dict[int, str] = {
+    200: "OK", 204: "No Content", 400: "Bad Request", 401: "Unauthorized",
+    403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed",
+    409: "Conflict", 413: "Payload Too Large", 429: "Too Many Requests",
+    500: "Internal Server Error", 503: "Service Unavailable",
+}
+
+
+def encode_web_http_response(
+    status: int,
+    payload: dict[str, Any] | None,
+    *,
+    cors_origin: str | None = None,
+    extra: dict[str, str] | None = None,
+    raw_body: bytes | None = None,
+    content_type: str = "application/json; charset=utf-8",
+    cache_control: str = "no-store",
+    head_only: bool = False,
+) -> bytes:
+    body = raw_body if raw_body is not None else (b"" if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+    hdrs: list[tuple[str, str]] = [("Cache-Control", cache_control)]
+    if raw_body is not None or payload is not None:
+        hdrs.append(("Content-Type", content_type))
+    if cors_origin:
+        hdrs.extend([("Access-Control-Allow-Origin", cors_origin), ("Vary", "Origin")])
+    hdrs.extend((k, v) for k, v in (extra or {}).items())
+    hdrs.extend([("Content-Length", str(len(body))), ("Connection", "close")])
+    reason = WEB_HTTP_REASONS.get(status, "OK")
+    head = f"HTTP/1.1 {status} {reason}\r\n" + "".join(f"{k}: {v}\r\n" for k, v in hdrs) + "\r\n"
+    return head.encode("latin1") + (b"" if head_only else body)
 
 
 class WebRateLimiter:
