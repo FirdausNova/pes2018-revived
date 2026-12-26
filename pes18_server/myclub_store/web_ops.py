@@ -7,6 +7,7 @@ import sqlite3
 import time
 from typing import Any
 
+from ..player_name import is_player_name_taken, validate_player_name
 from .recruit_catalog import get_team_name
 
 VALID_INBOX_TYPES = ("GP", "PES_POINT", "SPECIAL_AGENT", "TOP_AGENT", "SCOUT", "ITEM")
@@ -274,21 +275,31 @@ class MyClubWebOpsMixin:
         row = self._conn.execute("SELECT pid, name, favorite_team, intro FROM players WHERE pid = ?", (pid,)).fetchone()
         if row is None:
             return False, "Player not found"
-        new_name = str(row["name"]) if name is None else str(name).strip()[:24]
-        if not new_name:
-            return False, "name cannot be empty"
-        new_fav = int(row["favorite_team"]) if favorite_team is None else max(0, int(favorite_team))
+        if name is None:
+            new_name = str(row["name"])
+        else:
+            ok_name, clean_or_err = validate_player_name(name)
+            if not ok_name:
+                return False, clean_or_err
+            new_name = clean_or_err
+            if is_player_name_taken(self._conn, new_name, exclude_pid=pid):
+                return False, "Player name is already taken."
+        raw_fav = row["favorite_team"] if favorite_team is None else max(0, int(favorite_team))
+        fav_int = int(raw_fav) if str(raw_fav or "").isdigit() else 0
         new_intro = str(row["intro"] or "") if intro is None else str(intro).strip()[:120]
-        with self._conn:
-            self._conn.execute(
-                "UPDATE players SET name = ?, favorite_team = ?, intro = ? WHERE pid = ?",
-                (new_name, new_fav, new_intro, pid),
-            )
+        try:
+            with self._conn:
+                self._conn.execute(
+                    "UPDATE players SET name = ?, favorite_team = ?, intro = ? WHERE pid = ?",
+                    (new_name, raw_fav, new_intro, pid),
+                )
+        except sqlite3.IntegrityError:
+            return False, "Player name is already taken."
         return True, {
             "pid": pid,
             "name": new_name,
-            "favorite_team": new_fav,
-            "favorite_team_name": get_team_name(new_fav) if new_fav > 0 else "",
+            "favorite_team": fav_int,
+            "favorite_team_name": get_team_name(fav_int) if fav_int > 0 else "",
             "intro": new_intro,
         }
 

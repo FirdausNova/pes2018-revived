@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import sqlite3
 from typing import Any
 
+from .player_name import is_player_name_taken
 from .web_api_public import iso_utc
 
 VALID_MATCH_CATEGORIES: frozenset[str] = frozenset(
@@ -194,4 +196,40 @@ def build_stats_payload(db: Any, pid: int, *, limit: int = 20, category: str = "
             ],
         },
         "recent_matches": [_format_recent_match(m, pid) for m in matches],
+    }
+
+
+def rename_web_player(
+    db: Any, account_id: int, pid: int, clean_name: str
+) -> tuple[int, dict[str, Any]]:
+    """Atomically update `players.name` for the authenticated player (never rewrites match history)."""
+    pid_i = int(pid)
+    acc_i = int(account_id)
+    try:
+        with db._conn:
+            row = db._conn.execute(
+                "SELECT pid, account_id, name FROM players WHERE pid = ?", (pid_i,)
+            ).fetchone()
+            if row is None or int(row["account_id"]) != acc_i:
+                return 404, {"ok": False, "error": {"code": "PLAYER_NOT_FOUND", "message": "Player record not found."}}
+            previous_name = str(row["name"])
+            if clean_name == previous_name:
+                return 200, {
+                    "ok": True,
+                    "pid": pid_i,
+                    "previous_name": previous_name,
+                    "name": previous_name,
+                    "changed": False,
+                }
+            if is_player_name_taken(db._conn, clean_name, exclude_pid=pid_i):
+                return 409, {"ok": False, "error": {"code": "NAME_TAKEN", "message": "Player name is already taken."}}
+            db._conn.execute("UPDATE players SET name = ? WHERE pid = ?", (clean_name, pid_i))
+    except sqlite3.IntegrityError:
+        return 409, {"ok": False, "error": {"code": "NAME_TAKEN", "message": "Player name is already taken."}}
+    return 200, {
+        "ok": True,
+        "pid": pid_i,
+        "previous_name": previous_name,
+        "name": clean_name,
+        "changed": True,
     }

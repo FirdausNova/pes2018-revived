@@ -222,6 +222,21 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
 
 ## 9. Additional IDA-Verified Menu, Profile & Lobby Commands (`PES2018.exe`)
 
+- **`CMD_CREATE_PLAYER` & Player Display Name Limits (`PES2018.exe` IDA Pro Verified)**:
+  - **UI input limit (`1`–`16` characters, counted per Unicode codepoint, not UTF-8 bytes)**:
+    - `onlinelogin::MenuCreatingUserData` (vtable `0x142242938`, open `sub_140DC6570` -> `cmnTextInputDialog::Open` `sub_140D8EDE0`) uses global `TextInputConfig` at `0x142DC43F0` initialized by `sub_1402951D0`: `title_id = 0x01F70002` (`0x140295227`), `input_mode = 1` (`0x140295231`), `flags = 1` non-empty (`0x14029523b`), `max_length = 0x10` = `16` (`0x140295245`), validation callback `NULL` (`+0x00`).
+    - `cmnTextInputDialog::Open` (`sub_140D8EDE0`) forwards `input_mode` via `sub_14125DBD0` (`kbd+0xD8` / `param+0x68`), `flags` via `sub_140BC82A0` (`kbd+0xE0` / `param+0x70`), and `max_length` via `sub_140DFC8B0` (`kbd+0xDC` / `param+0x6C`) into `sys::SoftwareKeyboard` (`0x1423f40a0`) / `sys::SoftwareKeyboardImplWin` (`0x1423f6560`).
+    - `SoftwareKeyboardImplWin::sub_141262E80` (`0x141263317..0x141263396`) enforces `char_count <= [param+0x6C]` using `sub_141263D80` (`0x141263d80..0x141263daa`), which counts UTF-8 leading bytes (`(byte & 0xC0) != 0x80`), i.e. Unicode codepoints rather than raw bytes.
+  - **Character filtering (`SoftwareKeyboardImplWin` + `TaskConnectAccount2`)**:
+    - `sub_141262BF0` (`0x141262c82..0x141262c9a`) ignores C0 controls (`<= 0x1F`) and, when `input_mode == 1`, accepts only `U+0020..U+00FF` (`(cp - 32) <= 0xDF`), encoding to UTF-8 via `sub_141868300` -> `sub_141867F90`. `sub_141263720` additionally filters Arabic blocks (`U+0600..U+06FF`, `U+0750..U+077F`).
+    - `sub_141262AA0` (`0x141262ab1..0x141262aca`) rejects empty input when `flags & 1 != 0`.
+    - `onlinelogin::TaskConnectAccount2` (`sub_140DC1F00`, `0x140dc1f8b..0x140dc209a`) submits `CMD_CREATE_PLAYER` (`0x1425831e8`, `"name"` key `0x1425832d0`, serializer `sub_1419EA460`, option builder `sub_140EBAE40`) and specifically handles server errors `ERR_ALREADYEXISTS` (`0x142240668`), `ERR_INVALIDLETTER` (`0x142240680`), and `ERR_NGWORDINPNAME` (`0x142240698`).
+    - Server validation (`pes18_server/player_name.py`) trims leading/trailing ASCII spaces (`U+0020`), enforces `1`–`16` characters, and allows `U+0020..U+007E` and `U+00A0..U+00FF` (excluding DEL `0x7F` and C1 controls `0x80..0x9F`).
+  - **Response parser & model buffers (all dynamic `std::string`, no fixed `char[N]` cap at protocol/model layer)**:
+    - `CMD_GET_PLAYERINFO` (`0x1425b8fc0`, `"name"` @ `0x1425b8994`): parser `sub_141AFDDB0` (`0x141afe181..0x141afe256`) -> `sub_1402CD430` (`std::string::assign`), consumers `sub_147C751A0` / `sub_147CFD0A0` -> `sub_140EB0E70` -> `OnlinePlayerInfo` (`sub_140DD5650` / `sub_140DD57A0`, `std::string`).
+    - `CMD_GET_PLAYERLIST` (`0x14258d3b8`, `"name"` @ `0x14258d524`): parser `sub_141A23050` (`0x141a23681..0x141a23757`), consumer `sub_140EC82D0` -> `sub_140E1F930` (`std::string`).
+    - `CMD_REQWATCHL_ROOMPLAYERLIST_NTL` (`0x14257b138`, `"name"` @ `0x14257b0b8`): parser `sub_1419BED00` (`0x1419bfe47..0x1419bfee6`), consumers `sub_140EAFE80` / `sub_140EB02B0` (`std::string`); `CMD_REQWATCHL_ROOMLIST` (`0x142577a38`) consumer `sub_140EA83A0` -> `sub_140E124A0` (`std::string`).
+    - `CMD_GET_DIVISION_RANKING` / `CMD_GET_RANKING(_BYID)` (`"name"` @ `0x14258a47c`): JSON parser `sub_141A16980` (`0x141a16be1..0x141a16c6c`, `sub_1403D3870` `push_back`), consumers `sub_140EC4A70` / `sub_140EC9A50` (`std::string`).
 - **`CMD_GET_POSITION_RATING`** (string `0x14254d4b8`, resp ctor `sub_1418D3060` 13 position slots, decoder `sub_1418D3BD0`):
   - `pos_rating_list` (list of `packb({"position": str, "rating": int, "game_count": int})`), `total_position_rating` (`int`), `total_position_match_num` (`int`).
 - **`CMD_GET_DMM_NOTIFICATION`** (string `0x14255e2a8`, resp ctor `sub_14192C100`, decoder `sub_14192D490`):
