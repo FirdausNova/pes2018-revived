@@ -98,7 +98,7 @@ Dedicated per-endpoint sliding-window buckets on `/api/web/v1/*` return `429 RAT
 
 | Route / Group | Scope Key | Default Limit | Rationale |
 |---|---|---:|---|
-| `GET /api/web/v1/status`, `/launcher`, `/modes`, `/changelog` | Resolved `client_ip` | `60 / 60s` | Public read protection |
+| `GET /api/web/v1/status`, `/launcher`, `/modes`, `/changelog`, `/rankings`, `/results`, `/lobbies` | Resolved `client_ip` | `60 / 60s` | Public read protection |
 | `POST /api/web/v1/auth/code` | Resolved `client_ip` **and** `steam_id` | `5 / 60s` per IP, `3 / 60s` per `steam_id` | Prevent code flooding / SteamID probing |
 | `POST /api/web/v1/auth/exchange` | Resolved `client_ip` | `10 / 60s` | Prevent brute-force guessing against 60s codes |
 | `GET /api/web/v1/me/profile`, `/me/stats` | Session `pid` + resolved `client_ip` | `30 / 60s` | Normal dashboard polling |
@@ -487,6 +487,101 @@ Updates the authenticated player's in-game display name (`players.name`).
   - Historical `matches.home_name` / `matches.away_name` and `division_season_matches.enemy_name` retain the name at the time those matches were played and are not retroactively rewritten.
   - Active TCP game sessions reflect the new name on the next profile fetch / reconnect.
 - **Errors:** `400` (`INVALID_JSON`, `INVALID_PARAM`, `INVALID_NAME`), `401` (`UNAUTHORIZED`, `SESSION_EXPIRED`), `403` (`HTTPS_REQUIRED`, `ORIGIN_NOT_ALLOWED`), `404` (`PLAYER_NOT_FOUND`), `405` (`METHOD_NOT_ALLOWED`), `409` (`NAME_TAKEN`), `413`, `429` (`RATE_LIMITED`).
+
+### 5.11 Rankings — `GET /api/web/v1/rankings`
+
+Returns the public Online Divisions leaderboard ordered by `division ASC, point DESC, rating DESC, pid ASC`.
+
+- **Auth:** Public (none). Shares the `public` rate limit (`60 / 60s` per resolved `client_ip`).
+- **Request:** Optional query `?limit=50` (`1`–`100`, default `50`).
+- **Response (`200 OK`):**
+
+```json
+{
+  "ok": true,
+  "items": [
+    {
+      "rank": 1,
+      "player": "Ritmada",
+      "division": 1,
+      "points": 2400,
+      "rating": 920
+    }
+  ]
+}
+```
+
+- **Field & privacy notes:** Real DB data only (`items: []` when no players exist). `division` is clamped to `1`–`12`. Never exposes `pid`, `account_id`, `steam_id`, or IP addresses.
+- **Errors:** `400` (`INVALID_PARAM`), `403`, `405`, `429`.
+
+### 5.12 Recent Match Results — `GET /api/web/v1/results`
+
+Returns recent completed or interrupted matches from the `matches` table ordered newest first (`played_at DESC, id DESC`).
+
+- **Auth:** Public (none). Shares the `public` rate limit (`60 / 60s` per resolved `client_ip`).
+- **Request:** Optional query `?limit=50` (`1`–`100`, default `50`).
+- **Response (`200 OK`):**
+
+```json
+{
+  "ok": true,
+  "items": [
+    {
+      "id": "100101",
+      "mode": "Competition",
+      "playedAt": "2026-12-26T09:15:00Z",
+      "home": "Elena",
+      "away": "Farah",
+      "score": [1, 0],
+      "penalties": [4, 3],
+      "status": "final"
+    }
+  ]
+}
+```
+
+- **Field & privacy notes:**
+  - `score`: `[home_score, away_score]`.
+  - `penalties`: `[home_pk, away_pk]`, included **whenever `home_pk > 0` or `away_pk > 0`** (even if the match score itself was not a draw, e.g. the second leg of a two-legged competition tie), and omitted otherwise.
+  - `status`: `"final"` when `gameend_reason == "NORMAL_END"`, otherwise `"interrupted"`.
+  - `playedAt`: ISO-8601 UTC string from `played_at` (`null` if unset).
+  - Real DB data only (`items: []` when no matches exist). Never exposes `pid`, `account_id`, `steam_id`, IP addresses, or `Player<pid>` fallbacks (blank names fall back to the player's current name, `"COM"` for CPU `pid == 0`, or `"Unknown"`).
+- **Errors:** `400` (`INVALID_PARAM`), `403`, `405`, `429`.
+
+### 5.13 Active Lobbies — `GET /api/web/v1/lobbies`
+
+Returns currently open match rooms (Friendly, myClub, Team Play) and Co-op / myClub Co-op rooms. Internal Quick Match pairing rooms (`is_quick_match`) are excluded.
+
+- **Auth:** Public (none). Shares the `public` rate limit (`60 / 60s` per resolved `client_ip`).
+- **Request:** Optional query `?limit=50` (`1`–`100`, default `50`).
+- **Response (`200 OK`):**
+
+```json
+{
+  "ok": true,
+  "items": [
+    {
+      "id": "room-1",
+      "name": "Friendly Night",
+      "mode": "Friendly",
+      "players": 2,
+      "capacity": 2,
+      "locked": true
+    },
+    {
+      "id": "coop-1",
+      "name": "Clan Alpha",
+      "mode": "Co-op",
+      "players": 2,
+      "capacity": 3,
+      "locked": false
+    }
+  ]
+}
+```
+
+- **Field & privacy notes:** Real live server state only (`items: []` when no rooms are open). `locked` is a boolean indicating whether a password is set — room passwords, `pid`, `account_id`, `steam_id`, and IP addresses are never exposed.
+- **Errors:** `400` (`INVALID_PARAM`), `403`, `405`, `429`.
 
 ---
 

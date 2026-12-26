@@ -8,6 +8,7 @@ import logging
 import urllib.parse
 from typing import Any
 
+from . import web_api_feeds as feeds
 from .player_name import validate_player_name
 from .steam_id import parse_decimal_steam_id64
 from .web_api_player import (
@@ -65,14 +66,14 @@ def _extract_bearer(headers: dict[str, str]) -> str:
     return auth[7:].strip() if auth.lower().startswith("bearer ") else ""
 
 
-def _parse_limit_param(query: dict[str, str], default: int = 20) -> int | None:
+def _parse_limit_param(query: dict[str, str], default: int = 20, max_limit: int = 50) -> int | None:
     if "limit" not in query:
         return default
     try:
         val = int(query["limit"])
     except ValueError:
         return None
-    return val if 1 <= val <= 50 else None
+    return val if 1 <= val <= max_limit else None
 
 
 class WebApiHttpMixin:
@@ -96,6 +97,9 @@ class WebApiHttpMixin:
             "/api/web/v1/launcher": {"GET": self._web_launcher},
             "/api/web/v1/modes": {"GET": self._web_modes},
             "/api/web/v1/changelog": {"GET": self._web_changelog},
+            "/api/web/v1/rankings": {"GET": self._web_rankings},
+            "/api/web/v1/results": {"GET": self._web_results},
+            "/api/web/v1/lobbies": {"GET": self._web_lobbies},
             "/api/web/v1/auth/code": {"POST": self._web_auth_code},
             "/api/web/v1/auth/exchange": {"POST": self._web_auth_exchange},
             "/api/web/v1/auth/logout": {"POST": self._web_auth_logout},
@@ -251,14 +255,28 @@ class WebApiHttpMixin:
     def _web_modes(self, _q: dict[str, str], _b: bytes, _h: dict[str, str], ip: str, _u: bool) -> tuple[int, dict[str, Any], dict[str, str]]:
         return self._rate_limit("public", ip) or (200, build_modes_payload(self.cfg, self.db), {})
 
-    def _web_changelog(self, query: dict[str, str], _b: bytes, _h: dict[str, str], ip: str, _u: bool) -> tuple[int, dict[str, Any], dict[str, str]]:
+    def _web_public_feed(
+        self, query: dict[str, str], ip: str, builder: Any, *, default: int = feeds.DEFAULT_FEED_LIMIT, max_limit: int = feeds.MAX_FEED_LIMIT
+    ) -> tuple[int, dict[str, Any], dict[str, str]]:
         rl = self._rate_limit("public", ip)
         if rl:
             return rl
-        limit = _parse_limit_param(query, default=20)
+        limit = _parse_limit_param(query, default=default, max_limit=max_limit)
         if limit is None:
-            return 400, _err("INVALID_PARAM", "limit must be an integer between 1 and 50."), {}
-        return 200, build_changelog_payload(self.cfg, self.db, self.dlc_store, limit=limit), {}
+            return 400, _err("INVALID_PARAM", f"limit must be an integer between 1 and {max_limit}."), {}
+        return 200, builder(limit), {}
+
+    def _web_changelog(self, query: dict[str, str], _b: bytes, _h: dict[str, str], ip: str, _u: bool) -> tuple[int, dict[str, Any], dict[str, str]]:
+        return self._web_public_feed(query, ip, lambda n: build_changelog_payload(self.cfg, self.db, self.dlc_store, limit=n), default=20, max_limit=50)
+
+    def _web_rankings(self, query: dict[str, str], _b: bytes, _h: dict[str, str], ip: str, _u: bool) -> tuple[int, dict[str, Any], dict[str, str]]:
+        return self._web_public_feed(query, ip, lambda n: feeds.build_rankings_payload(self.db, limit=n))
+
+    def _web_results(self, query: dict[str, str], _b: bytes, _h: dict[str, str], ip: str, _u: bool) -> tuple[int, dict[str, Any], dict[str, str]]:
+        return self._web_public_feed(query, ip, lambda n: feeds.build_results_payload(self.db, limit=n))
+
+    def _web_lobbies(self, query: dict[str, str], _b: bytes, _h: dict[str, str], ip: str, _u: bool) -> tuple[int, dict[str, Any], dict[str, str]]:
+        return self._web_public_feed(query, ip, lambda n: feeds.build_lobbies_payload(self.cfg, self.db, limit=n))
 
     def _web_auth_code(self, _q: dict[str, str], body: bytes, _h: dict[str, str], ip: str, untrusted_fwd: bool) -> tuple[int, dict[str, Any], dict[str, str]]:
         rl_ip = self._rate_limit("auth_code_ip", ip)
