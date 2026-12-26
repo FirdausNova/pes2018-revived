@@ -97,14 +97,17 @@ class ApiHttpHandlersMixin:
             fav = _opt_int(params, "favorite_team")
         except (TypeError, ValueError):
             return _json_resp(400, {"ok": False, "error": "Numeric field invalid"})
+        raw_name = params["name"] if "name" in params and params["name"] is not None else None
         ok, res = self.db.update_account_player_profile(
             pid,
-            name=_opt_str(params, "name"),
+            name=raw_name,
             favorite_team=fav,
             intro=_opt_str(params, "intro"),
         )
         if not ok:
-            return _json_resp(400, {"ok": False, "error": str(res)})
+            msg = str(res)
+            status = 404 if msg == "Player not found" else (409 if "already taken" in msg else 400)
+            return _json_resp(status, {"ok": False, "error": msg})
         return _json_resp(200, {"ok": True, "profile": res})
 
     def _api_set_account_steam_link(self, params: dict[str, Any]) -> tuple[int, str, bytes]:

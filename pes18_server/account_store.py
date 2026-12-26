@@ -8,6 +8,7 @@ import time
 
 from .gp_achievements import diff_new_achievements, normalize_achievement_bits
 from .models import AccountRecord, PlayerRecord
+from .player_name import is_player_name_taken, validate_player_name
 
 
 def _parse_achievement_bits(raw: str | None) -> list[int]:
@@ -131,18 +132,17 @@ class AccountStoreMixin:
         return self._row_to_player(r) if r else None
 
     def create_player(self, account_id: int, name: str) -> tuple[bool, PlayerRecord | str]:
-        clean = name.strip()
-        if not clean or len(clean) > 32:
-            return False, "ERR_INVALID_NAME"
-        existing = self._conn.execute("SELECT pid FROM players WHERE name = ?", (clean,)).fetchone()
-        if existing:
+        ok_name, clean = validate_player_name(name)
+        if not ok_name:
+            return False, "ERR_INVALIDLETTER"
+        if is_player_name_taken(self._conn, clean):
             return False, "ERR_ALREADYEXISTS"
         now = int(time.time())
         cur = self._conn.cursor()
-        cur.execute(
-            "INSERT INTO players (account_id, name, created_at) VALUES (?, ?, ?)",
-            (account_id, clean, now),
-        )
+        try:
+            cur.execute("INSERT INTO players (account_id, name, created_at) VALUES (?, ?, ?)", (account_id, clean, now))
+        except sqlite3.IntegrityError:
+            return False, "ERR_ALREADYEXISTS"
         self._conn.commit()
         rec = self.get_player_by_pid(int(cur.lastrowid))
         assert rec is not None

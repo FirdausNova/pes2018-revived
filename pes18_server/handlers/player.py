@@ -52,8 +52,8 @@ class PlayerHandlersMixin:
     def _cmd_create_player(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         if session.account_id is None:
             session.account_id = self.db.get_or_create_account(f"guest_{session.peer}")
-        name = str(req.get("name", ""))
-        ok, res = self.db.create_player(session.account_id, name)
+        raw_name = req.get("name", "")
+        ok, res = self.db.create_player(session.account_id, raw_name)
         if not ok:
             return {"result": str(res)}
         assert not isinstance(res, str)

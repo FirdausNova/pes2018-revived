@@ -128,6 +128,7 @@ class TestWebApiPublic(ServerTestCase):
         self.assertEqual(st, 204)
         self.assertEqual(body, b"")
         self.assertEqual(hdrs.get("access-control-allow-origin"), "https://web.example.com")
+        self.assertIn("PATCH", hdrs.get("access-control-allow-methods", ""))
         self.assertEqual(hdrs.get("vary"), "Origin")
         self.assertNotIn("access-control-allow-credentials", hdrs)
         self.assertEqual(hdrs.get("cache-control"), "no-store")
@@ -180,8 +181,12 @@ class TestWebApiPublic(ServerTestCase):
         self.cfg.web_require_https = False
         self.cfg.trusted_proxies = []
 
-        # PATCH /api/web/v1/me/name is intentionally NOT implemented yet -> 404
+        # PATCH /api/web/v1/me/name requires Bearer auth (401); unknown path -> 404
         st, _, body = await _http_req(port, "PATCH", "/api/web/v1/me/name", b'{"name":"New"}')
+        self.assertEqual(st, 401)
+        self.assertEqual(json.loads(body)["error"]["code"], "UNAUTHORIZED")
+
+        st, _, body = await _http_req(port, "GET", "/api/web/v1/nonexistent")
         self.assertEqual(st, 404)
         self.assertEqual(json.loads(body)["error"]["code"], "NOT_FOUND")
 

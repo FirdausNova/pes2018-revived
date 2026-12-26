@@ -8,8 +8,14 @@ import logging
 import urllib.parse
 from typing import Any
 
+from .player_name import validate_player_name
 from .steam_id import parse_decimal_steam_id64
-from .web_api_player import VALID_MATCH_CATEGORIES, build_profile_payload, build_stats_payload
+from .web_api_player import (
+    VALID_MATCH_CATEGORIES,
+    build_profile_payload,
+    build_stats_payload,
+    rename_web_player,
+)
 from .web_api_public import (
     build_changelog_payload,
     build_launcher_payload,
@@ -95,6 +101,7 @@ class WebApiHttpMixin:
             "/api/web/v1/auth/logout": {"POST": self._web_auth_logout},
             "/api/web/v1/me/profile": {"GET": self._web_me_profile},
             "/api/web/v1/me/stats": {"GET": self._web_me_stats},
+            "/api/web/v1/me/name": {"PATCH": self._web_me_name},
         }
 
     async def _send_web_response(
@@ -132,7 +139,7 @@ class WebApiHttpMixin:
                 204,
                 None,
                 {
-                    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+                    "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
                     "Access-Control-Allow-Headers": "Authorization, Content-Type",
                     "Access-Control-Max-Age": "600",
                 },
@@ -350,3 +357,23 @@ class WebApiHttpMixin:
             return 400, _err("INVALID_PARAM", "Unsupported category filter."), {}
         payload = build_stats_payload(self.db, sess["pid"], limit=limit, category=category)
         return (200, payload, {}) if payload is not None else (404, _err("PLAYER_NOT_FOUND", "Player record not found."), {})
+
+    def _web_me_name(self, query: dict[str, str], body: bytes, headers: dict[str, str], _ip: str, _u: bool) -> tuple[int, dict[str, Any], dict[str, str]]:
+        sess, err = self._require_web_session(headers)
+        if err is not None or sess is None:
+            return err  # type: ignore[return-value]
+        if "pid" in query or "account_id" in query:
+            return 400, _err("INVALID_PARAM", "pid and account_id parameters are not accepted."), {}
+        rl = self._rate_limit("me_name", str(sess["pid"]))
+        if rl:
+            return rl
+        data = _parse_json_object(body)
+        if data is None:
+            return 400, _err("INVALID_JSON", "Request body must be a valid JSON object."), {}
+        if "pid" in data or "account_id" in data:
+            return 400, _err("INVALID_PARAM", "pid and account_id parameters are not accepted."), {}
+        ok_name, clean_or_err = validate_player_name(data.get("name"))
+        if not ok_name:
+            return 400, _err("INVALID_NAME", clean_or_err), {}
+        status, payload = rename_web_player(self.db, sess["account_id"], sess["pid"], clean_or_err)
+        return status, payload, {}
