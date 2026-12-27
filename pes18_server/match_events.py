@@ -16,9 +16,9 @@ Verified against PES2018.exe (Patch 1.05.00):
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any
 
+from .models import GoalTelemetry
 from .msgpack_codec import unpackb
 from .myclub_store.recruit_catalog import get_player_summary
 
@@ -65,19 +65,6 @@ _PHASE_TO_PERIOD: dict[str, str] = {
     "EX2ND": "EX2ND",
     "BREAK4": "EX2ND",
 }
-
-
-@dataclass
-class GoalTelemetry:
-    """Deduplicated in-match goal event captured from CMD_ADD_SCORE."""
-
-    gtimer: int
-    side: str
-    goal_gameplayer_id: int = 0
-    goal_player_side: str = ""
-    assist_gameplayer_id: int = 0
-    assist_player_side: str = ""
-    phase: str = ""
 
 
 def _safe_int(value: Any, default: int = 0) -> int:

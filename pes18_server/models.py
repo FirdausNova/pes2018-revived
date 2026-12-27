@@ -5,7 +5,18 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from .match_events import GoalTelemetry
+
+@dataclass
+class GoalTelemetry:
+    """Deduplicated in-match goal event captured from CMD_ADD_SCORE."""
+
+    gtimer: int
+    side: str
+    goal_gameplayer_id: int = 0
+    goal_player_side: str = ""
+    assist_gameplayer_id: int = 0
+    assist_player_side: str = ""
+    phase: str = ""
 
 
 @dataclass
