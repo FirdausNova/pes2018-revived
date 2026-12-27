@@ -63,11 +63,11 @@ Key ideas:
 | `pes18_server/cpk.py` | Pure-Python CRIWARE CPK v7.14 reader/writer (`@UTF`, `TOC `, `ETOC`) and 3,080-byte `DpFileList.bin` codec |
 | `pes18_server/http_admin.py` | `AdminHttpHandlersMixin`: `/admin` routes for session management, LiveUpdate CPK upload/toggle/delete, custom Online Information / Privacy Policy CRUD, custom cup CRUD, banner/logo upload, and `[Test Only]` Playoff start/reset |
 | `pes18_server/http_admin_myclub.py` | `AdminMyClubHttpMixin`: `/admin/myclub/*` routes for Special Agent CRUD, atomic GP/Coins Top-Up, local CPK rescan, and JSON search/preview endpoints |
-| `pes18_server/admin_ui.py` | HTML page layout, styles, Custom Cup Editor form & JS for `/admin` |
-| `pes18_server/admin_myclub_ui.py` | HTML panel renderer for the `/admin` visual myClub Special Agent Editor (league checkboxes, club/player pickers, live preview, GP/Coins Top-Up) |
-| `pes18_server/admin_myclub_js.py` | Client-side JavaScript for `/admin` club/player search pickers, chip tags, and live pool/odds preview |
-| `pes18_server/admin_cup_ui.py` | Row renderers for `/admin` accounts, cup table, PNG asset uploaders, and `[Test Only]` Playoff controls |
-| `pes18_server/admin_info_ui.py` | HTML/JS renderer for the `/admin` Custom Online Information (News) and Privacy Policy (`EULA_PES`) editor |
+| `pes18_server/admin/admin_ui.py` | HTML page layout, styles, Custom Cup Editor form & JS for `/admin` |
+| `pes18_server/admin/admin_myclub_ui.py` | HTML panel renderer for the `/admin` visual myClub Special Agent Editor (league checkboxes, club/player pickers, live preview, GP/Coins Top-Up) |
+| `pes18_server/admin/admin_myclub_js.py` | Client-side JavaScript for `/admin` club/player search pickers, chip tags, and live pool/odds preview |
+| `pes18_server/admin/admin_cup_ui.py` | Row renderers for `/admin` accounts, cup table, PNG asset uploaders, and `[Test Only]` Playoff controls |
+| `pes18_server/admin/admin_info_ui.py` | HTML/JS renderer for the `/admin` Custom Online Information (News) and Privacy Policy (`EULA_PES`) editor |
 | `pes18_server/stun_server.py` | RFC 5389 UDP STUN binding responses (port 3478) |
 | `pes18_server/gamerelay/` | Modular asyncio UDP GameRelay (`SC` / `Lltcp` `MODE_CS`) package (port 15000): `constants.py`, `crypto.py` (RC4/RC4-CBC/RFC 1071/outer envelope), `packets.py` (Middle/Inner Lltcp chunks, `ch=5` roster, 2B CS envelopes, Msp sniffer), `cs_routing.py` (Mode 0/1/2/3 & `ch=9` lockstep routing, TX-unlock), `state.py` (per-peer/channel reliable seq & RETX), `control.py` (`ch=0`/`ch=1`), `peers.py` (registry, handshake, roster push, delivery), `protocol.py` (`_GameRelayProtocol` & `Pes18GameRelayServer`). Re-exported via `gamerelay_server.py` & `gamerelay_cs.py` shims |
 | `pes18_server/mio.py` | `NclMio` / `NclEnhancedMio` framing, bounded reassembly, capped zlib decompression |
@@ -185,7 +185,7 @@ run_server.py
 | A new `CMD_*` for scores, verdicts, or match history | `handlers/results.py` |
 | A whole new feature (PES LEAGUE, myClub, Team Play 11v11) | A new `handlers/<feature>.py` mixin, plus a `*_store.py` mixin if it needs persistence |
 | A new SQLite table | A new `*_store.py` mixin with its own `_init_*_schema()`, called from `Database.__init__` |
-| A new HTTP endpoint or `/admin` control | `http_server.py` (route tables) + `admin_ui.py` (HTML rendering) |
+| A new HTTP endpoint or `/admin` control | `http_server.py` (route tables) + `admin/admin_ui.py` (HTML rendering) |
 | A new constant verified from the binary | `config.py`, with the virtual address in a comment |
 
 ### Recipe: add a new command

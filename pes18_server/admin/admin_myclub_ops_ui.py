@@ -6,8 +6,8 @@ import html
 import json
 from typing import Any
 
-from .database import Database
-from .myclub_store.recruit_catalog import get_team_name
+from ..database import Database
+from ..myclub_store.recruit_catalog import get_team_name
 
 
 def _render_news_rows(items: list[dict[str, Any]]) -> str:

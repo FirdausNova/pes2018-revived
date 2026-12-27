@@ -12,7 +12,7 @@ from .admin_liveform_ui import render_liveform_section
 from .admin_myclub_ops_ui import render_myclub_ops_section
 from .admin_myclub_ui import render_myclub_admin_section
 from .admin_patch_ui import render_patch_catalog_section
-from .competition_store import (
+from ..competition_store import (
     MAX_DURATION_MINUTES,
     MIN_DURATION_MINUTES,
     VALID_COMPE_KINDS,
@@ -21,7 +21,7 @@ from .competition_store import (
     VALID_CONDITIONS,
     VALID_GAMETIMES,
 )
-from .database import Database
+from ..database import Database
 
 _GAMETIME_LABELS = {
     "TIME_5": "5 min (TIME_5)",

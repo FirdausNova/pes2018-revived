@@ -7,7 +7,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Any
 
-from .admin_ui import render_admin_page
+from .admin.admin_ui import render_admin_page
 from .database import Database
 from .http_security import validate_png_image
 
