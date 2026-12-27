@@ -31,6 +31,7 @@ from .http_web_api import WebApiHttpMixin
 from .liveform_store import LiveFormStore
 from .myclub_store.compev_banners import get_compev_default_asset
 from .patch_catalog_store import PatchCatalogStore
+from .weekly_scheduler import WeeklyLiveUpdateScheduler
 
 log = logging.getLogger("pes18.http")
 
@@ -56,6 +57,7 @@ class Pes18HttpServer(
         self.tcp_server = tcp_server
         self.dlc_store = dlc_store or DlcStore(cfg.dlc_dir)
         self.liveform_store = LiveFormStore(self.dlc_store.dlc_dir)
+        self.weekly_scheduler = WeeklyLiveUpdateScheduler(self.liveform_store, self.dlc_store)
         self.patch_catalog = PatchCatalogStore(self.dlc_store.dlc_dir)
         self._rate_limiter = SlidingWindowRateLimiter(getattr(cfg, "http_rate_limit_rpm", 0))
         self._server: asyncio.AbstractServer | None = None
@@ -170,6 +172,8 @@ class Pes18HttpServer(
             if await self._try_stream_dlc(writer, method, parsed_path, headers):
                 return
             if await self._try_handle_patch_admin(method, target, reader, content_len, writer):
+                return
+            if await self._try_handle_liveform_auto(method, target, reader, content_len, writer):
                 return
             body = await asyncio.wait_for(reader.readexactly(content_len), timeout=HTTP_READ_TIMEOUT) if content_len > 0 else b""
             status, ctype, resp_body = self._route(method, target, body)

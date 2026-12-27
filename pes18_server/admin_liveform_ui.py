@@ -6,6 +6,7 @@ import html
 import json
 from typing import Any
 
+from .liveupdate_delta import MAX_PLAYER_WEEKLY
 from .myclub_store.recruit_catalog import get_catalog_status, list_catalog_teams
 
 _COND_CLASS = {
@@ -82,24 +83,93 @@ def _render_liveform_table(summary: dict[str, Any]) -> str:
     )
 
 
-def render_liveform_section(summary: dict[str, Any], next_version: int = 100) -> str:
+def _render_auto_weekly_card(auto_status: dict[str, Any] | None) -> str:
+    st = auto_status or {}
+    enabled = bool(st.get("enabled", False))
+    badge = "<span class='badge green'>AKTIF</span>" if enabled else "<span class='badge gray'>NONAKTIF</span>"
+    next_en = "0" if enabled else "1"
+    toggle_lbl = "Nonaktifkan" if enabled else "Aktifkan"
+    toggle_key = "btn.weekly_disable" if enabled else "btn.weekly_enable"
+    toggle_cls = "sm warn" if enabled else "sm primary"
+    next_utc = html.escape(str(st.get("next_run_utc") or "—"))
+    next_wib = html.escape(str(st.get("next_run_wib") or "—"))
+    last_utc = str(st.get("last_published_utc") or "")
+    last_wib = str(st.get("last_published_wib") or "")
+    last_ver = int(st.get("last_version") or 0)
+    if last_utc:
+        ver_tag = f" &middot; <code>v{last_ver}</code>" if last_ver > 0 else ""
+        last_html = f"<code>{html.escape(last_utc)}</code> (<code>{html.escape(last_wib)}</code>){ver_tag}"
+    else:
+        last_html = "<span class='muted' data-i18n='weekly.never'>Belum pernah</span>"
+    err_txt = str(st.get("last_error") or "").strip()
+    err_html = (
+        f"<p class='note-warn mt-xs'><b>Error terakhir:</b> {html.escape(err_txt)} "
+        f"(LiveUpdate sebelumnya tetap dipakai.)</p>"
+        if err_txt
+        else ""
+    )
+    run_confirm = html.escape(
+        "Acak penuh kondisi A-E semua pemain non-Legend dan langsung publish LiveUpdate versi baru sekarang? "
+        "Aksi ini akan MENIMPA seluruh setelan kondisi manual yang ada. Lanjutkan?"
+    )
+    return f"""<div class="card" id="weekly-auto-card">
+  <div class="card-head">
+    <div>
+      <h2><span data-i18n="sec.weekly_auto">LiveUpdate Mingguan Otomatis</span> {badge}</h2>
+      <p class="card-head-sub" data-i18n="sec.weekly_auto_sub">Jadwal: setiap Kamis 08:00 UTC (15.00 WIB) &mdash; acak penuh A&ndash;E (20% per huruf, tanpa Legend, maks {MAX_PLAYER_WEEKLY:,} pemain) lalu publish otomatis tanpa mematikan server.</p>
+    </div>
+    <div class="actions">
+      <form method="POST" action="/admin/liveform/auto/toggle" class="inline-form">
+        <input type="hidden" name="enabled" value="{next_en}">
+        <button type="submit" class="{toggle_cls}" data-i18n="{toggle_key}">{toggle_lbl}</button>
+      </form>
+      <form method="POST" action="/admin/liveform/auto/run_now" class="inline-form" data-confirm="{run_confirm}" data-i18n-confirm="confirm.weekly_run_now">
+        <button type="submit" class="sm danger" data-i18n="btn.weekly_run_now">Acak sekarang</button>
+      </form>
+    </div>
+  </div>
+  <div class="grid-2">
+    <div class="subcard">
+      <div class="subcard-title" data-i18n="weekly.next_label">Jadwal Berikutnya (Kamis 08:00 UTC / 15.00 WIB)</div>
+      <p><code>{next_utc}</code> &middot; <code>{next_wib}</code></p>
+    </div>
+    <div class="subcard">
+      <div class="subcard-title" data-i18n="weekly.last_label">Publish Otomatis Terakhir</div>
+      <p>{last_html}</p>
+    </div>
+  </div>
+  {err_html}
+</div>"""
+
+
+def _render_liveform_cpk_warn() -> str:
+    if int(get_catalog_status().get("club_count", 0)) > 0:
+        return ""
+    return (
+        '<div class="alert warn mb-md" id="lf-cpk-warn">'
+        '<div class="alert-body"><span class="alert-tag" data-i18n="tag.info">Info</span>'
+        '<span data-i18n="cpk.missing_hint">Katalog CPK game lokal belum termuat, sehingga nama tampil sebagai Player #... / Club #.... '
+        'Isi pes_game_dir di config.json lalu restart run_server.py atau klik Rescan Local CPK.</span></div>'
+        '<form method="POST" action="/admin/myclub/rescan" class="inline-form">'
+        '<button type="submit" class="sm primary" data-i18n="btn.rescan_cpk">Rescan Local CPK</button></form></div>'
+    )
+
+
+def render_liveform_section(
+    summary: dict[str, Any],
+    next_version: int = 100,
+    auto_status: dict[str, Any] | None = None,
+) -> str:
     counts = summary.get("counts") or {}
     pills = " ".join(f"{_cond_badge(k)} <b>{int(counts.get(k, 0))}</b>" for k in ("A", "B", "C", "D", "E"))
     club_opts = ["<option value=''>-- Pilih Klub --</option>"] + [
         f"<option value='{int(t['id'])}'>{html.escape(str(t['name']))} (#{int(t['id'])})</option>"
         for t in list_catalog_teams(limit=200)
     ]
-    cpk_warn = ""
-    if int(get_catalog_status().get("club_count", 0)) == 0:
-        cpk_warn = (
-            '<div class="alert warn mb-md" id="lf-cpk-warn">'
-            '<div class="alert-body"><span class="alert-tag" data-i18n="tag.info">Info</span>'
-            '<span data-i18n="cpk.missing_hint">Katalog CPK game lokal belum termuat, sehingga nama tampil sebagai Player #... / Club #.... '
-            'Isi pes_game_dir di config.json lalu restart run_server.py atau klik Rescan Local CPK.</span></div>'
-            '<form method="POST" action="/admin/myclub/rescan" class="inline-form">'
-            '<button type="submit" class="sm primary" data-i18n="btn.rescan_cpk">Rescan Local CPK</button></form></div>'
-        )
-    return f"""<div class="card">
+    cpk_warn = _render_liveform_cpk_warn()
+    auto_card = _render_auto_weekly_card(auto_status)
+    return f"""{auto_card}
+<div class="card">
   <div class="card-head">
     <div>
       <h2>LiveUpdate Weekly Condition Ratings (<code>PlayerWeekly.bin</code> A&ndash;E Form)</h2>

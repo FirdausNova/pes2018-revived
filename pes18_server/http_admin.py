@@ -73,6 +73,7 @@ class AdminHttpHandlersMixin:
         sessions = self.tcp_server.list_active_sessions() if self.tcp_server else []
         dlc_meta = self.dlc_store.get_liveupdate_meta() if hasattr(self, "dlc_store") else None
         liveform_summary = self.liveform_store.summary() if hasattr(self, "liveform_store") else None
+        weekly_auto_status = self.weekly_scheduler.status() if hasattr(self, "weekly_scheduler") else None
         live_fname = str(dlc_meta["filename"]) if dlc_meta and dlc_meta.get("filename") else ""
         patch_summary = (
             self.patch_catalog.list_summary(liveupdate_filename=live_fname)
@@ -89,6 +90,7 @@ class AdminHttpHandlersMixin:
             public_host=pub_host,
             liveform_summary=liveform_summary,
             patch_summary=patch_summary,
+            weekly_auto_status=weekly_auto_status,
         )
         return 200, "text/html; charset=utf-8", page.encode("utf-8")
 

@@ -292,6 +292,7 @@ def render_admin_page(
     public_host: str = "127.0.0.1",
     liveform_summary: dict[str, Any] | None = None,
     patch_summary: dict[str, Any] | None = None,
+    weekly_auto_status: dict[str, Any] | None = None,
 ) -> str:
     accounts = db.list_accounts_summary()
     cups = db.list_competition_assets_summary()
@@ -303,15 +304,13 @@ def render_admin_page(
     lf_data = liveform_summary or {}
     patch_data = patch_summary or {}
     next_ver = (int(dlc_meta["dlc_version"]) + 1) if dlc_meta else 100
-    lf_html = render_liveform_section(lf_data, next_version=next_ver)
+    lf_html = render_liveform_section(lf_data, next_version=next_ver, auto_status=weekly_auto_status)
     info_html = render_info_editor_panel(db, public_host)
+    lu_tag = f"v{int(dlc_meta['dlc_version'])}" if (dlc_meta and dlc_meta.get("enabled")) else "OFF"
     nav_counts = {
-        "sessions": str(len(sessions)),
-        "accounts": str(len(accounts)),
-        "cups": str(len(cups)),
+        "sessions": str(len(sessions)), "accounts": str(len(accounts)), "cups": str(len(cups)),
         "agents": str(len(db.list_myclub_custom_agents(include_disabled=True))),
-        "liveupdate": f"v{int(dlc_meta['dlc_version'])}" if (dlc_meta and dlc_meta.get("enabled")) else "OFF",
-        "patches": str(int(patch_data.get("enabled_count", 0))),
+        "liveupdate": lu_tag, "patches": str(int(patch_data.get("enabled_count", 0))),
         "info": str(len(db.list_announcements(enabled_only=False))),
     }
     alerts = _render_alert("ok", "Berhasil", notice) + _render_alert("err", "Gagal", error)
