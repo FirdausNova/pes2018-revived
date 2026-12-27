@@ -32,7 +32,14 @@
   "lobbies": [
     {
       "lobby_id": 1,
-      "name": "PES 18 Revived Server",
+      "name": "Friendly Lobby 01",
+      "lobby_type": "FREE",
+      "player_num_max": 100,
+      "gamerelay_index": 0
+    },
+    {
+      "lobby_id": 4,
+      "name": "Friendly Lobby 02",
       "lobby_type": "FREE",
       "player_num_max": 100,
       "gamerelay_index": 0

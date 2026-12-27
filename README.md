@@ -55,6 +55,8 @@ To undo the redirect, remove the eight lines you added.
 
 Copy `config.example.json` to `config.json` (ignored by git so your local settings stay private), set `server.public_host` in `config.json` to the server's LAN address (for example, `192.168.1.20`), and restart the server. On **each player's PC**, replace `<SERVER_IP>` in the eight entries above with that same address. The server uses it to tell players where to fetch banners and connect to GameRelay.
 
+PES 2018 automatically skips **Select server** when only one lobby matches the requested mode. Keep at least two `FREE` lobbies with distinct `lobby_id` values in `config.json` so Friendly Match players can compare player counts and capacity before joining. Set each lobby’s limit with `player_num_max`. The separate **Select lobby** screen is also skipped when the server offers only one block.
+
 Allow **TCP 80** (HTTP), **TCP 10000** (game gateway), **UDP 3478** (STUN), and **UDP 15000** (GameRelay) through the server firewall for your LAN. See the [full guide](GUIDE.md) for firewall rules, public hosting, and troubleshooting.
 
 ## Online modes
