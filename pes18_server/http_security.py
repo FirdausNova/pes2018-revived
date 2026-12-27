@@ -16,6 +16,12 @@ from .web_security import is_trusted_proxy
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _LOOPBACK_IPS = frozenset({"127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost"})
+_PUBLIC_ADMIN_ASSETS = frozenset({
+    "/admin/assets/admin.css",
+    "/admin/assets/admin.js",
+    "/admin/assets/barlow-body.woff2",
+    "/admin/assets/barlow-display.woff2",
+})
 
 
 def is_same_origin_admin_request(
@@ -164,7 +170,12 @@ class SecurityHttpMixin:
 
     @staticmethod
     def _is_protected_path(path: str) -> bool:
-        if path in ("/admin/login",) or path == "/api/web/v1" or path.startswith("/api/web/v1/"):
+        if (
+            path in ("/admin/login",)
+            or path in _PUBLIC_ADMIN_ASSETS
+            or path == "/api/web/v1"
+            or path.startswith("/api/web/v1/")
+        ):
             return False
         return path == "/admin" or path.startswith("/admin/") or path.startswith("/api/")
 

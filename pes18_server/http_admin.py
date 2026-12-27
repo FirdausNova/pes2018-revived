@@ -4,11 +4,20 @@ from __future__ import annotations
 
 import json
 import urllib.parse
+from pathlib import Path
 from typing import Any
 
 from .admin_ui import render_admin_page
 from .database import Database
 from .http_security import validate_png_image
+
+_STATIC_DIR = Path(__file__).resolve().parent / "static"
+_ADMIN_ASSETS: dict[str, tuple[str, str, str]] = {
+    "/admin/assets/admin.css": ("admin.css", "text/css; charset=utf-8", "public, max-age=300"),
+    "/admin/assets/admin.js": ("admin.js", "application/javascript; charset=utf-8", "public, max-age=300"),
+    "/admin/assets/barlow-body.woff2": ("barlow-body.woff2", "font/woff2", "public, max-age=86400"),
+    "/admin/assets/barlow-display.woff2": ("barlow-display.woff2", "font/woff2", "public, max-age=86400"),
+}
 
 
 class AdminHttpHandlersMixin:
@@ -24,7 +33,7 @@ class AdminHttpHandlersMixin:
     tcp_server: Any | None
 
     def _admin_exact_routes(self) -> dict[tuple[str, str], Any]:
-        return {
+        routes: dict[tuple[str, str], Any] = {
             ("GET", "/admin"): self._handle_admin_page,
             ("GET", "/admin/"): self._handle_admin_page,
             ("POST", "/admin/logout"): self._handle_admin_logout,
@@ -44,6 +53,20 @@ class AdminHttpHandlersMixin:
             ("POST", "/admin/info/delete"): self._handle_admin_info_delete,
             ("POST", "/admin/eula/save"): self._handle_admin_eula_save,
         }
+        for asset_path in _ADMIN_ASSETS:
+            routes[("GET", asset_path)] = self._make_admin_asset_handler(asset_path)
+        return routes
+
+    def _make_admin_asset_handler(self, asset_path: str) -> Any:
+        fname, ctype, cache_ctl = _ADMIN_ASSETS[asset_path]
+
+        def _handler(_params: dict[str, str]) -> tuple[int, str, bytes]:
+            file_path = _STATIC_DIR / fname
+            if not file_path.is_file():
+                return 404, "text/plain; charset=utf-8", b"Asset Not Found"
+            return 200, f"{ctype}\r\nCache-Control: {cache_ctl}", file_path.read_bytes()
+
+        return _handler
 
     def _handle_admin_page(self, params: dict[str, str]) -> tuple[int, str, bytes]:
         sessions = self.tcp_server.list_active_sessions() if self.tcp_server else []
