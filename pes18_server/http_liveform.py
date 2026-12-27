@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import urllib.parse
 from typing import Any
 
 from .dlc_store import DlcStore
 from .liveform_store import LiveFormStore
+from .weekly_scheduler import WeeklyLiveUpdateScheduler
 
 
 def _json_resp(status: int, payload: dict[str, Any]) -> tuple[int, str, bytes]:
@@ -19,6 +21,7 @@ class LiveFormHttpMixin:
 
     dlc_store: DlcStore
     liveform_store: LiveFormStore
+    weekly_scheduler: WeeklyLiveUpdateScheduler
 
     def _liveform_exact_routes(self) -> dict[tuple[str, str], Any]:
         return {
@@ -28,12 +31,42 @@ class LiveFormHttpMixin:
             ("POST", "/admin/liveform/simulate"): self._admin_liveform_simulate,
             ("POST", "/admin/liveform/clear"): self._admin_liveform_clear,
             ("POST", "/admin/liveform/publish"): self._admin_liveform_publish,
+            ("POST", "/admin/liveform/auto/toggle"): self._admin_liveform_auto_toggle,
             ("GET", "/api/liveupdate/forms"): self._api_liveform_list,
             ("POST", "/api/liveupdate/forms/set"): self._api_liveform_set,
             ("POST", "/api/liveupdate/forms/simulate"): self._api_liveform_simulate,
             ("POST", "/api/liveupdate/forms/clear"): self._api_liveform_clear,
             ("POST", "/api/liveupdate/forms/publish"): self._api_liveform_publish,
         }
+
+    def _admin_liveform_auto_toggle(self, params: dict[str, Any]) -> tuple[int, str, bytes]:
+        enabled = str(params.get("enabled") or "0").strip().lower() in ("1", "true", "yes", "on")
+        self.weekly_scheduler.set_enabled(enabled)
+        msg = (
+            "Auto weekly LiveUpdate enabled (every Thu 08:00 UTC / 15.00 WIB)"
+            if enabled
+            else "Auto weekly LiveUpdate disabled"
+        )
+        return self._redirect(f"/admin?msg={urllib.parse.quote_plus(msg)}#liveupdate")
+
+    async def _try_handle_liveform_auto(
+        self,
+        method: str,
+        target: str,
+        reader: asyncio.StreamReader,
+        content_len: int,
+        writer: asyncio.StreamWriter,
+    ) -> bool:
+        path = urllib.parse.urlsplit(target).path
+        if method != "POST" or path != "/admin/liveform/auto/run_now":
+            return False
+        if content_len > 0:
+            await asyncio.wait_for(reader.readexactly(content_len), timeout=15.0)
+        ok, msg, _meta = await self.weekly_scheduler.run_now()
+        key = "msg" if ok else "err"
+        status, ctype, resp_body = self._redirect(f"/admin?{key}={urllib.parse.quote_plus(msg)}#liveupdate")  # type: ignore[attr-defined]
+        await self._send_response(writer, status, ctype, resp_body)  # type: ignore[attr-defined]
+        return True
 
     def _admin_liveform_set_player(self, params: dict[str, Any]) -> tuple[int, str, bytes]:
         try:

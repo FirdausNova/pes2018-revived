@@ -4,9 +4,7 @@ from __future__ import annotations
 
 MYCLUB_ADMIN_SCRIPT = """<script>
 const MYCLUB_AGENTS = __AGENTS_JSON__;
-const MC_BALL_BADGE = ['⚪W','🟤B','⚪S','🟡G','⚫BLK'];
-const MC_BALL_BG = ['#eef2f6','#d4a373','#cfd8dc','#f6c343','#1f2937'];
-const MC_BALL_FG = ['#222','#fff','#111','#111','#fff'];
+const MC_BALL_BADGE = ['W','BRZ','SLV','GLD','BLK'];
 let mcSelectedClubs = [];
 let mcSelectedPlayers = [];
 let mcPreviewTimer = null;
@@ -28,15 +26,15 @@ function mcRenderChips() {
   const cBox = document.getElementById('mc-club-chips');
   cBox.innerHTML = mcSelectedClubs.length ? mcSelectedClubs.map(c =>
     `<span class="mc-chip">${mcEsc(c.name)} <b onclick="mcRemoveClub(${c.id})">&times;</b></span>`
-  ).join('') : '<span class="mc-muted">Semua klub (tidak difilter)</span>';
+  ).join('') : '<span class="muted">Semua klub (tidak difilter)</span>';
   const pBox = document.getElementById('mc-player-chips');
   pBox.innerHTML = mcSelectedPlayers.length ? mcSelectedPlayers.map(p => {
     const r = Math.max(0, Math.min(4, p.rarity || 0));
-    const badge = `<span class="mc-ball" style="background:${MC_BALL_BG[r]};color:${MC_BALL_FG[r]}">${p.ovr || ''}</span>`;
+    const badge = `<span class="mc-ball ball-${r}">${p.ovr || ''}</span>`;
     return `<span class="mc-chip">${badge} ${mcEsc(p.name)} <b onclick="mcRemovePlayer(${p.id})">&times;</b></span>`;
-  }).join('') : '<span class="mc-muted">Kosong — pakai filter Liga / Klub / Negara / Rarity di atas</span>';
+  }).join('') : '<span class="muted">Kosong — pakai filter Liga / Klub / Negara / Rarity di atas</span>';
   const note = document.getElementById('mc-custom-mode-note');
-  note.style.display = mcSelectedPlayers.length ? 'block' : 'none';
+  if (note) note.classList.toggle('hidden', !mcSelectedPlayers.length);
 }
 
 function mcAddClub(id, name) {
@@ -65,7 +63,7 @@ async function mcSearchClubs() {
   const box = document.getElementById('mc-club-results');
   const res = await fetch('/admin/myclub/search?kind=teams&limit=25&q=' + encodeURIComponent(q));
   const data = await res.json();
-  if (!data.items.length) { box.innerHTML = '<div class="mc-muted">Klub tidak ditemukan</div>'; return; }
+  if (!data.items.length) { box.innerHTML = '<div class="muted">Klub tidak ditemukan</div>'; return; }
   box.innerHTML = data.items.map(c =>
     `<button type="button" class="mc-pick-btn" onclick="mcAddClub(${c.id}, '${mcEsc(c.name).replace(/'/g, '&#39;')}')">+ ${mcEsc(c.name)} <small>(${c.count})</small></button>`
   ).join('');
@@ -78,12 +76,12 @@ async function mcSearchPlayers() {
   const url = '/admin/myclub/search?kind=players&limit=30&q=' + encodeURIComponent(q) + (r !== '' ? '&rarity=' + encodeURIComponent(r) : '');
   const res = await fetch(url);
   const data = await res.json();
-  if (!data.items.length) { box.innerHTML = '<div class="mc-muted">Pemain tidak ditemukan</div>'; return; }
+  if (!data.items.length) { box.innerHTML = '<div class="muted">Pemain tidak ditemukan</div>'; return; }
   box.innerHTML = data.items.map(p => {
     const rr = Math.max(0, Math.min(4, p.rarity || 0));
     const payload = mcEsc(JSON.stringify(p));
     return `<button type="button" class="mc-pick-btn" onclick='mcAddPlayer(${payload})'>`
-      + `<span class="mc-ball" style="background:${MC_BALL_BG[rr]};color:${MC_BALL_FG[rr]}">${p.ovr}</span> `
+      + `<span class="mc-ball ball-${rr}">${p.ovr}</span> `
       + `${p.is_legend ? '⭐ ' : ''}<b>${mcEsc(p.name)}</b> <small>${mcEsc(p.pos)} • ${mcEsc(p.team_name || 'Free')}</small></button>`;
   }).join('');
 }
@@ -108,17 +106,18 @@ async function mcRunPreview() {
     const res = await fetch('/admin/myclub/preview?' + qs.toString());
     const d = await res.json();
     const pills = [4,3,2,1,0].filter(i => d.counts[i] > 0).map(i =>
-      `<span class="mc-ball" style="background:${MC_BALL_BG[i]};color:${MC_BALL_FG[i]};padding:2px 7px">${MC_BALL_BADGE[i]}: ${d.counts[i]} (${d.pcts[i]}%)</span>`
+      `<span class="mc-ball ball-${i}">${MC_BALL_BADGE[i]}: ${d.counts[i]} (${d.pcts[i]}%)</span>`
     ).join(' ');
     const names = (d.sample || []).map(p => `${p.is_legend ? '⭐ ' : ''}${mcEsc(p.name)} (${p.ovr})`).join(', ');
     box.innerHTML = `<b>Live Preview Pool: ${d.total} pemain</b> ${pills}`
-      + (names ? `<div style="margin-top:4px;font-size:12px;color:#444">Top targets: ${names}</div>` : '');
+      + (names ? `<div class="muted mt-xs">Top targets: ${names}</div>` : '');
   } catch (e) { box.textContent = 'Preview unavailable'; }
 }
 
 function editMyClubAgent(id) {
   const a = MYCLUB_AGENTS[id];
   if (!a) return;
+  if (window.pesAdminActivateTab) window.pesAdminActivateTab('myclub');
   document.getElementById('mc-agent-title').textContent = 'Edit Special Agent #' + id;
   document.getElementById('mc-agent-form').action = '/admin/myclub/agent/update';
   document.getElementById('f_mc_aid').value = id;
@@ -139,7 +138,7 @@ function editMyClubAgent(id) {
   mcSelectedPlayers = (a.player_chips || []).slice();
   mcSyncHidden();
   document.getElementById('btn-mc-submit').textContent = 'Save Special Agent';
-  document.getElementById('btn-mc-cancel').style.display = 'inline-block';
+  document.getElementById('btn-mc-cancel').classList.remove('hidden');
   document.getElementById('mc-agent-card').scrollIntoView({behavior:'smooth'});
 }
 
@@ -154,7 +153,7 @@ function resetMyClubAgent() {
   mcSelectedPlayers = [];
   mcSyncHidden();
   document.getElementById('btn-mc-submit').textContent = '+ Create Special Agent';
-  document.getElementById('btn-mc-cancel').style.display = 'none';
+  document.getElementById('btn-mc-cancel').classList.add('hidden');
 }
 
 document.addEventListener('DOMContentLoaded', () => {

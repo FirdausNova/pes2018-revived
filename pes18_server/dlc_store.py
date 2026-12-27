@@ -27,7 +27,7 @@ _SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 def sanitize_dlc_filename(name: str) -> str:
     base = Path(name or "").name.strip()
-    if not base or not _SAFE_NAME_RE.match(base):
+    if not base or base.startswith(".") or not _SAFE_NAME_RE.match(base):
         return ""
     if base in (".", "..") or "/" in base or "\\" in base:
         return ""
@@ -170,13 +170,20 @@ class DlcStore:
         return removed
 
     def resolve_dlc_path(self, filename: str) -> Path | None:
-        fname = sanitize_dlc_filename(filename)
+        raw = str(filename or "").strip()
+        if not raw or "/" in raw or "\\" in raw or ".." in raw or raw.startswith("."):
+            return None
+        fname = sanitize_dlc_filename(raw)
         if not fname:
             return None
+        base_dir = self.dlc_dir.resolve()
         fpath = self.dlc_dir / fname
-        if fpath.is_file():
-            return fpath
-        return None
+        if fpath.is_symlink() or not fpath.is_file():
+            return None
+        resolved = fpath.resolve()
+        if resolved.parent != base_dir:
+            return None
+        return resolved
 
     def read_dlc_file(self, filename: str) -> bytes | None:
         fpath = self.resolve_dlc_path(filename)

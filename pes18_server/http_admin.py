@@ -4,11 +4,21 @@ from __future__ import annotations
 
 import json
 import urllib.parse
+from pathlib import Path
 from typing import Any
 
 from .admin_ui import render_admin_page
 from .database import Database
 from .http_security import validate_png_image
+
+_STATIC_DIR = Path(__file__).resolve().parent / "static"
+_ADMIN_ASSETS: dict[str, tuple[str, str, str]] = {
+    "/admin/assets/admin.css": ("admin.css", "text/css; charset=utf-8", "public, max-age=300"),
+    "/admin/assets/admin.js": ("admin.js", "application/javascript; charset=utf-8", "public, max-age=300"),
+    "/admin/assets/admin_i18n.js": ("admin_i18n.js", "application/javascript; charset=utf-8", "public, max-age=300"),
+    "/admin/assets/barlow-body.woff2": ("barlow-body.woff2", "font/woff2", "public, max-age=86400"),
+    "/admin/assets/barlow-display.woff2": ("barlow-display.woff2", "font/woff2", "public, max-age=86400"),
+}
 
 
 class AdminHttpHandlersMixin:
@@ -24,7 +34,7 @@ class AdminHttpHandlersMixin:
     tcp_server: Any | None
 
     def _admin_exact_routes(self) -> dict[tuple[str, str], Any]:
-        return {
+        routes: dict[tuple[str, str], Any] = {
             ("GET", "/admin"): self._handle_admin_page,
             ("GET", "/admin/"): self._handle_admin_page,
             ("POST", "/admin/logout"): self._handle_admin_logout,
@@ -44,11 +54,32 @@ class AdminHttpHandlersMixin:
             ("POST", "/admin/info/delete"): self._handle_admin_info_delete,
             ("POST", "/admin/eula/save"): self._handle_admin_eula_save,
         }
+        for asset_path in _ADMIN_ASSETS:
+            routes[("GET", asset_path)] = self._make_admin_asset_handler(asset_path)
+        return routes
+
+    def _make_admin_asset_handler(self, asset_path: str) -> Any:
+        fname, ctype, cache_ctl = _ADMIN_ASSETS[asset_path]
+
+        def _handler(_params: dict[str, str]) -> tuple[int, str, bytes]:
+            file_path = _STATIC_DIR / fname
+            if not file_path.is_file():
+                return 404, "text/plain; charset=utf-8", b"Asset Not Found"
+            return 200, f"{ctype}\r\nCache-Control: {cache_ctl}", file_path.read_bytes()
+
+        return _handler
 
     def _handle_admin_page(self, params: dict[str, str]) -> tuple[int, str, bytes]:
         sessions = self.tcp_server.list_active_sessions() if self.tcp_server else []
         dlc_meta = self.dlc_store.get_liveupdate_meta() if hasattr(self, "dlc_store") else None
         liveform_summary = self.liveform_store.summary() if hasattr(self, "liveform_store") else None
+        weekly_auto_status = self.weekly_scheduler.status() if hasattr(self, "weekly_scheduler") else None
+        live_fname = str(dlc_meta["filename"]) if dlc_meta and dlc_meta.get("filename") else ""
+        patch_summary = (
+            self.patch_catalog.list_summary(liveupdate_filename=live_fname)
+            if hasattr(self, "patch_catalog")
+            else None
+        )
         pub_host = getattr(getattr(self, "cfg", None), "public_host", "127.0.0.1")
         page = render_admin_page(
             self.db,
@@ -58,6 +89,8 @@ class AdminHttpHandlersMixin:
             dlc_meta=dlc_meta,
             public_host=pub_host,
             liveform_summary=liveform_summary,
+            patch_summary=patch_summary,
+            weekly_auto_status=weekly_auto_status,
         )
         return 200, "text/html; charset=utf-8", page.encode("utf-8")
 

@@ -100,18 +100,33 @@ class LiveFormStore:
         tname = get_team_name(tid)
         return True, f"Set {tname} (#{tid}) & {count} players Live Form -> {letter}"
 
-    def simulate(self, *, limit: int = 200, seed: int | None = None) -> tuple[bool, str]:
+    def simulate(
+        self,
+        *,
+        limit: int = 200,
+        seed: int | None = None,
+        full_random: bool = False,
+    ) -> tuple[bool, str]:
         pool = [
             {"player_id": p.gameplayer_id, "ovr": p.ovr, "team_id": p.team_id, "is_legend": p.is_legend}
             for p in get_active_recruit_players()
         ]
-        p_codes, t_codes = simulate_weekly_forms(pool, limit=limit, seed=seed)
+        p_codes, t_codes = simulate_weekly_forms(pool, limit=limit, seed=seed, full_random=full_random)
         data = {
             "players": {str(pid): CODE_TO_CONDITION[c] for pid, c in p_codes.items()},
             "teams": {str(tid): CODE_TO_CONDITION[c] for tid, c in t_codes.items()},
         }
         self._save(data)
         return True, f"Simulated weekly A-E condition for {len(p_codes)} players across {len(t_codes)} clubs"
+
+    def restore(self, snapshot: dict[str, Any]) -> None:
+        """Atomically restore a previously loaded weekly_forms snapshot (used on rollback)."""
+        self._save(
+            {
+                "players": dict(snapshot.get("players") or {}),
+                "teams": dict(snapshot.get("teams") or {}),
+            }
+        )
 
     def clear(self) -> None:
         self._save({"players": {}, "teams": {}})

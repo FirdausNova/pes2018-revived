@@ -33,6 +33,7 @@ async def serve(cfg: ServerConfig) -> None:
 
     await tcp_srv.start()
     await http_srv.start()
+    http_srv.weekly_scheduler.start()
     await stun_srv.start()
     await relay_srv.start()
 
@@ -51,6 +52,7 @@ async def serve(cfg: ServerConfig) -> None:
         pass
     finally:
         logging.info("Shutting down servers...")
+        await http_srv.weekly_scheduler.stop()
         await tcp_srv.stop()
         await http_srv.stop()
         await stun_srv.stop()

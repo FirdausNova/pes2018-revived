@@ -12,8 +12,69 @@ import urllib.parse
 from collections import deque
 from typing import Any
 
+from .web_security import is_trusted_proxy
+
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _LOOPBACK_IPS = frozenset({"127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost"})
+_PUBLIC_ADMIN_ASSETS = frozenset({
+    "/admin/assets/admin.css",
+    "/admin/assets/admin.js",
+    "/admin/assets/admin_i18n.js",
+    "/admin/assets/barlow-body.woff2",
+    "/admin/assets/barlow-display.woff2",
+})
+
+
+def is_same_origin_admin_request(
+    peer_ip: str, headers: dict[str, str], cfg: Any, bound_port: int
+) -> bool:
+    """Allow requests without Origin; if Origin is present, require exact match with this server."""
+    if "origin" not in headers:
+        return True
+    origin = str(headers.get("origin") or "").strip()
+    if not origin or origin.lower() == "null":
+        return False
+    try:
+        parsed = urllib.parse.urlsplit(origin)
+        origin_port = parsed.port
+    except ValueError:
+        return False
+    if (
+        parsed.scheme.lower() not in ("http", "https")
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.path
+        or parsed.query
+        or parsed.fragment
+    ):
+        return False
+    trusted = getattr(cfg, "trusted_proxies", []) or []
+    behind_proxy = is_trusted_proxy(peer_ip, trusted)
+    expected_scheme = (
+        "https"
+        if (behind_proxy and str(headers.get("x-forwarded-proto") or "").strip().lower() == "https")
+        else "http"
+    )
+    if parsed.scheme.lower() != expected_scheme:
+        return False
+    default_port = 443 if expected_scheme == "https" else 80
+    o_host = parsed.hostname.lower()
+    o_port = origin_port if origin_port is not None else default_port
+
+    host_hdr = str(headers.get("host") or "").strip()
+    if host_hdr:
+        try:
+            hp = urllib.parse.urlsplit(f"{expected_scheme}://{host_hdr}")
+            h_port = hp.port
+        except ValueError:
+            return False
+        if not hp.hostname or hp.path or hp.query or hp.fragment or hp.username or hp.password:
+            return False
+        return o_host == hp.hostname.lower() and o_port == (h_port if h_port is not None else default_port)
+
+    pub = str(getattr(cfg, "public_host", "127.0.0.1") or "127.0.0.1").strip().lower()
+    return o_host in {pub, "127.0.0.1", "localhost", "::1"} and o_port == int(bound_port)
 
 
 def validate_png_image(
@@ -82,16 +143,42 @@ def _extract_cookie(headers: dict[str, str], name: str) -> str:
 
 
 def _render_login_page(error: str = "") -> bytes:
-    err_html = f"<p style='color:#b91c1c;background:#fee2e2;padding:8px 10px;border-radius:5px'>{html.escape(error)}</p>" if error else ""
-    body = f"""<!doctype html><html><head><meta charset="utf-8"><title>PES 2018 Revived — Admin Login</title>
-<style>body{{font-family:system-ui,sans-serif;background:#f4f6f9;display:flex;justify-content:center;padding-top:80px}}
-.box{{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:24px;width:360px;box-shadow:0 2px 6px rgba(0,0,0,.06)}}
-input{{width:100%;box-sizing:border-box;padding:8px 10px;margin:8px 0 14px;border:1px solid #c5ccd6;border-radius:4px}}
-button{{width:100%;padding:9px;background:#1a73e8;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600}}</style>
-</head><body><div class="box"><h2 style="margin-top:0">Admin Panel Login</h2>{err_html}
-<form method="POST" action="/admin/login"><label>Admin Token</label>
-<input type="password" name="token" autofocus required placeholder="Enter admin_token">
-<button type="submit">Sign In</button></form></div></body></html>"""
+    err_html = (
+        f'<div class="alert err mt-sm" role="alert"><div class="alert-body">'
+        f'<span class="alert-tag" data-i18n="tag.err">Gagal</span><span>{html.escape(error)}</span></div></div>'
+        if error
+        else ""
+    )
+    body = f"""<!doctype html>
+<html lang="id"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PES 2018 Revived — Admin Login</title>
+<link rel="stylesheet" href="/admin/assets/admin.css">
+</head><body class="login-body">
+<div class="login-card">
+  <div class="login-head">
+    <div>
+      <div class="brand-kicker">PES 2018 REVIVED</div>
+      <h1 class="brand-title" data-i18n="login.title">Admin Panel Login</h1>
+    </div>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button type="button" class="lang-btn active" data-lang-btn="id" aria-pressed="true">ID</button>
+      <button type="button" class="lang-btn" data-lang-btn="en" aria-pressed="false">EN</button>
+    </div>
+  </div>
+  <p class="brand-sub" data-i18n="login.sub">Masuk dengan admin_token server untuk mengelola layanan.</p>
+  {err_html}
+  <form method="POST" action="/admin/login" class="mt-md">
+    <div class="field">
+      <label for="admin-token-input" data-i18n="login.label">Admin Token</label>
+      <input id="admin-token-input" type="password" name="token" autofocus required data-i18n-ph="ph.login_token" placeholder="Masukkan admin_token">
+    </div>
+    <button type="submit" class="primary login-submit" data-i18n="login.submit">Sign In</button>
+  </form>
+</div>
+<script src="/admin/assets/admin_i18n.js" defer></script>
+</body></html>"""
     return body.encode("utf-8")
 
 
@@ -110,7 +197,12 @@ class SecurityHttpMixin:
 
     @staticmethod
     def _is_protected_path(path: str) -> bool:
-        if path in ("/admin/login",) or path == "/api/web/v1" or path.startswith("/api/web/v1/"):
+        if (
+            path in ("/admin/login",)
+            or path in _PUBLIC_ADMIN_ASSETS
+            or path == "/api/web/v1"
+            or path.startswith("/api/web/v1/")
+        ):
             return False
         return path == "/admin" or path.startswith("/admin/") or path.startswith("/api/")
 
@@ -130,12 +222,16 @@ class SecurityHttpMixin:
         return bool(cookie_val) and hmac.compare_digest(cookie_val, expected)
 
     def _check_http_security(
-        self, peer_ip: str, path: str, headers: dict[str, str]
+        self, peer_ip: str, path: str, headers: dict[str, str], method: str = "GET"
     ) -> tuple[int, str, bytes] | None:
         ok, retry_after = self._rate_limiter.allow(peer_ip)
         if not ok:
             hdr = f"application/json; charset=utf-8\r\nRetry-After: {retry_after}"
             return 429, hdr, json.dumps({"ok": False, "error": "Rate limit exceeded"}).encode("utf-8")
+        if method == "POST" and (path == "/admin" or path.startswith("/admin/")):
+            port = int(getattr(self, "bound_port", getattr(self.cfg, "http_port", 8080)))
+            if not is_same_origin_admin_request(peer_ip, headers, self.cfg, port):
+                return 403, "text/plain; charset=utf-8", b"Forbidden: Cross-origin admin POST rejected"
         if not self._is_protected_path(path):
             return None
         if getattr(self.cfg, "admin_localhost_only", False) and peer_ip not in _LOOPBACK_IPS:

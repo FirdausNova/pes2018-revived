@@ -167,30 +167,46 @@ def simulate_weekly_forms(
     *,
     limit: int = 200,
     seed: int | None = None,
+    full_random: bool = False,
 ) -> tuple[dict[int, int], dict[int, int]]:
-    """Generate a realistic Konami-style weekly A/B/C/D/E distribution across top OVR players."""
+    """Generate weekly A/B/C/D/E ratings across non-legend players (weighted top-OVR or uniform full-random)."""
     rng = random.Random(seed)
     eligible = [p for p in catalog_players if not p.get("is_legend") and int(p.get("player_id") or 0) > 0]
-    eligible.sort(key=lambda p: (-int(p.get("ovr") or 0), int(p.get("player_id") or 0)))
-    chosen = eligible[: max(1, min(int(limit), MAX_PLAYER_WEEKLY))]
+    cap = max(1, min(int(limit), MAX_PLAYER_WEEKLY))
 
-    # Weighted distribution favoring A/B/D/E (since C is neutral/default)
-    bucket_weights = [(4, 24), (3, 32), (2, 14), (1, 20), (0, 10)]
-    codes = [c for c, _w in bucket_weights]
-    weights = [w for _c, w in bucket_weights]
+    if full_random:
+        chosen = rng.sample(eligible, cap) if len(eligible) > cap else list(eligible)
+        rng.shuffle(chosen)
+        codes = (0, 1, 2, 3, 4)
+        weights = None
+    else:
+        eligible.sort(key=lambda p: (-int(p.get("ovr") or 0), int(p.get("player_id") or 0)))
+        chosen = eligible[:cap]
+        bucket_weights = [(4, 24), (3, 32), (2, 14), (1, 20), (0, 10)]
+        codes = tuple(c for c, _w in bucket_weights)
+        weights = [w for _c, w in bucket_weights]
 
     player_forms: dict[int, int] = {}
     team_scores: dict[int, list[int]] = {}
     for p in chosen:
         pid = int(p["player_id"])
-        code = rng.choices(codes, weights=weights, k=1)[0]
+        code = rng.choice(codes) if weights is None else rng.choices(codes, weights=weights, k=1)[0]
         player_forms[pid] = code
         tid = int(p.get("team_id") or 0)
         if tid > 0:
             team_scores.setdefault(tid, []).append(code)
 
+    team_ids = list(team_scores.keys())
+    if full_random and len(team_ids) > MAX_TEAM_WEEKLY:
+        team_ids = rng.sample(team_ids, MAX_TEAM_WEEKLY)
+    else:
+        team_ids = sorted(team_ids)[:MAX_TEAM_WEEKLY]
+
     team_forms: dict[int, int] = {}
-    for tid, vals in sorted(team_scores.items())[:MAX_TEAM_WEEKLY]:
-        avg = round(sum(vals) / len(vals))
-        team_forms[tid] = max(0, min(4, int(avg)))
+    for tid in sorted(team_ids):
+        if full_random:
+            team_forms[tid] = rng.choice((0, 1, 2, 3, 4))
+        else:
+            vals = team_scores[tid]
+            team_forms[tid] = max(0, min(4, int(round(sum(vals) / len(vals)))))
     return player_forms, team_forms
