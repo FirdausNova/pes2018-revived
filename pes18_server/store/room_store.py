@@ -24,9 +24,15 @@ class RoomStoreMixin:
 
     # --- Lobbies & Rooms ---
 
-    def join_lobby(self, lobby_id: int, pid: int) -> None:
+    def join_lobby(self, lobby_id: int, pid: int, capacity: int | None = None) -> bool:
+        members = self.lobby_members.get(lobby_id, set())
+        if pid in members:
+            return True
+        if capacity is not None and len(members) >= capacity:
+            return False
         self.leave_all_lobbies(pid)
         self.lobby_members.setdefault(lobby_id, set()).add(pid)
+        return True
 
     def leave_all_lobbies(self, pid: int) -> None:
         empty: list[int] = []
