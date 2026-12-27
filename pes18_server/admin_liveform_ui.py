@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import json
 from typing import Any
 
 from .myclub_store.recruit_catalog import get_catalog_status, list_catalog_teams
@@ -43,12 +44,14 @@ def _render_liveform_table(summary: dict[str, Any]) -> str:
         pid = int(r["player_id"])
         pname = str(r["name"])
         rem_confirm = html.escape(f"Hapus pemain #{pid} ({pname}) dari daftar kondisi mingguan?")
+        rem_args = html.escape(json.dumps({"id": pid, "name": pname}))
         rows_html.append(
             f"<tr><td>{_cond_badge(str(r['condition']))}</td>"
             f"<td><b>{html.escape(pname)}</b> <span class='muted'>#{pid}</span></td>"
             f"<td><b>{int(r['ovr'])}</b></td>"
             f"<td>{html.escape(str(r['team_name']))}</td>"
-            f"<td class='cell-actions'><form method='POST' action='/admin/liveform/remove' class='inline-form' data-confirm='{rem_confirm}'>"
+            f"<td class='cell-actions'><form method='POST' action='/admin/liveform/remove' class='inline-form' "
+            f"data-confirm='{rem_confirm}' data-i18n-confirm='confirm.remove_liveform' data-i18n-args='{rem_args}'>"
             f"<input type='hidden' name='player_id' value='{pid}'>"
             f"<button class='sm danger' type='submit'>Remove</button></form></td></tr>"
         )
@@ -59,11 +62,11 @@ def _render_liveform_table(summary: dict[str, Any]) -> str:
         if extra > 0
         else ""
     )
-    body = "".join(rows_html) or '<tr data-empty-row="1"><td colspan="5" class="muted">Belum ada rating kondisi mingguan yang diatur.</td></tr>'
+    body = "".join(rows_html) or '<tr data-empty-row="1"><td colspan="5" class="muted" data-i18n="empty.liveform">Belum ada rating kondisi mingguan yang diatur.</td></tr>'
     return (
         '<div class="table-toolbar mt-md">'
         '  <div class="search-group">'
-        '    <input type="search" class="table-search" data-search-target="tbl-liveform" placeholder="Cari nama pemain, ID, atau klub...">'
+        '    <input type="search" class="table-search" data-search-target="tbl-liveform" data-i18n-ph="ph.search_liveform" placeholder="Cari nama pemain, ID, atau klub...">'
         '    <select data-filter-target="tbl-liveform" data-filter-col="0" aria-label="Filter form">'
         '      <option value="">Semua Form (A-E)</option>'
         '      <option value="A">Form A</option><option value="B">Form B</option>'
@@ -113,8 +116,8 @@ def render_liveform_section(summary: dict[str, Any], next_version: int = 100) ->
       <label class="row">v<input type="number" name="version" value="{int(next_version)}" min="1" max="999999" class="w-xs"></label>
       <button class="sm primary" type="submit">Build &amp; Publish LIVE00000000.cpk</button>
     </form>
-    <form method="POST" action="/admin/liveform/clear" class="inline-form" data-confirm="Hapus seluruh rating kondisi mingguan (A-E)?">
-      <button class="sm danger" type="submit">Clear All</button>
+    <form method="POST" action="/admin/liveform/clear" class="inline-form" data-confirm="Hapus seluruh rating kondisi mingguan (A-E)?" data-i18n-confirm="confirm.clear_liveform">
+      <button class="sm danger" type="submit" data-i18n="btn.clear_all">Clear All</button>
     </form>
   </div>
   <div class="grid-2">

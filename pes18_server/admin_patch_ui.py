@@ -39,6 +39,7 @@ def _render_entry_row(e: dict[str, Any]) -> str:
     toggle_lbl = "Disable" if enabled else "Enable"
     toggle_cls = "sm warn" if enabled else "sm primary"
     del_confirm = html.escape(f"Hapus entri '{name}' dari katalog? File .cpk di folder dlc/ TIDAK akan dihapus.")
+    del_args = html.escape(json.dumps({"name": name}))
     return (
         f"<tr>"
         f"<td><b><code>{esc_name}</code></b><div class='mt-xs'>{en_badge}{req_badge}{disk_badge}</div></td>"
@@ -59,7 +60,8 @@ def _render_entry_row(e: dict[str, Any]) -> str:
         f"<form method='POST' action='/admin/patches/rehash' class='inline-form'>"
         f"<input type='hidden' name='name' value='{esc_name}'>"
         f"<button type='submit' class='sm'>Rehash</button></form>"
-        f"<form method='POST' action='/admin/patches/delete' class='inline-form' data-confirm='{del_confirm}'>"
+        f"<form method='POST' action='/admin/patches/delete' class='inline-form' "
+        f"data-confirm='{del_confirm}' data-i18n-confirm='confirm.remove_patch' data-i18n-args='{del_args}'>"
         f"<input type='hidden' name='name' value='{esc_name}'>"
         f"<button type='submit' class='sm danger'>Remove</button></form>"
         f"</div></td></tr>"
@@ -106,7 +108,7 @@ function resetPatchForm() {
 
 def _render_patch_form(cpk_options: str) -> str:
     return f"""<div class="card" id="patch-editor-card">
-  <div class="card-head"><h2 id="patch-editor-title">Add / Edit Catalog Entry</h2></div>
+  <div class="card-head"><h2 id="patch-editor-title" data-i18n="sec.patch_editor">Add / Edit Catalog Entry</h2></div>
   <form id="patch-form" method="POST" action="/admin/patches/save">
     <input type="hidden" name="_form_submit" value="1">
     <div class="grid">
@@ -132,8 +134,8 @@ def _render_patch_form(cpk_options: str) -> str:
       <label><input type="checkbox" name="enabled" id="p_enabled" value="1" checked> Enabled in patch_manifest.json</label>
     </div>
     <div class="actions">
-      <button type="submit" class="primary" id="btn-save-patch">Save &amp; Update Manifest</button>
-      <button type="button" onclick="resetPatchForm()">Reset Form</button>
+      <button type="submit" class="primary" id="btn-save-patch" data-i18n="btn.save_patch">Save &amp; Update Manifest</button>
+      <button type="button" onclick="resetPatchForm()" data-i18n="btn.reset_form">Reset Form</button>
     </div>
   </form>
 </div>"""
@@ -149,14 +151,14 @@ def render_patch_catalog_section(summary: dict[str, Any] | None) -> tuple[str, s
         f"<button type='button' class='sm' onclick='prefillPatch({html.escape(json.dumps(u['name']))})'>"
         f"+ {html.escape(u['name'])} ({_fmt_bytes(u['size'])})</button>"
         for u in unreg
-    ) or "<span class='muted'>Tidak ada file .cpk baru yang belum terdaftar di folder dlc/.</span>"
+    ) or "<span class='muted' data-i18n='empty.unreg_cpk'>Tidak ada file .cpk baru yang belum terdaftar di folder dlc/.</span>"
 
     cpk_options = "".join(
         f"<option value='{html.escape(f['name'])}'>{html.escape(f['name'])} ({_fmt_bytes(f['size'])})</option>"
         for f in disk_files
     )
     rows_html = "".join(_render_entry_row(e) for e in entries) or (
-        '<tr data-empty-row="1"><td colspan="5" class="muted">Belum ada entri katalog patch — letakkan file .cpk di folder dlc/ lalu tambahkan di form bawah.</td></tr>'
+        '<tr data-empty-row="1"><td colspan="5" class="muted" data-i18n="empty.patches">Belum ada entri katalog patch — letakkan file .cpk di folder dlc/ lalu tambahkan di form bawah.</td></tr>'
     )
     entries_map = {str(e["name"]): e for e in entries}
     safe_json = json.dumps(entries_map).replace("</", "<\\/")
@@ -172,15 +174,15 @@ def render_patch_catalog_section(summary: dict[str, Any] | None) -> tuple[str, s
       </p>
     </div>
     <form method="POST" action="/admin/patches/rehash" class="inline-form">
-      <button type="submit" class="sm">Rehash All CPKs</button>
+      <button type="submit" class="sm" data-i18n="btn.rehash_all">Rehash All CPKs</button>
     </form>
   </div>
   <div class="subcard mb-md">
-    <div class="subcard-title">Unregistered CPKs on Disk</div>
+    <div class="subcard-title" data-i18n="sec.patch_unreg">Unregistered CPKs on Disk</div>
     <div class="actions">{unreg_html}</div>
   </div>
   <div class="table-toolbar">
-    <div class="search-group"><input type="search" class="table-search" data-search-target="tbl-patches" placeholder="Cari nama CPK, judul, kategori, versi..."></div>
+    <div class="search-group"><input type="search" class="table-search" data-search-target="tbl-patches" data-i18n-ph="ph.search_patches" placeholder="Cari nama CPK, judul, kategori, versi..."></div>
     <span class="table-count" data-search-count="tbl-patches"></span>
   </div>
   <div class="table-wrap"><table id="tbl-patches">

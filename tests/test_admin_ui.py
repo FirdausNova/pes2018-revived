@@ -68,6 +68,7 @@ class AdminUiRevampTest(unittest.IsolatedAsyncioTestCase):
         expected = (
             ("/admin/assets/admin.css", "text/css", b"@font-face"),
             ("/admin/assets/admin.js", "application/javascript", b"pes18_admin_active_tab"),
+            ("/admin/assets/admin_i18n.js", "application/javascript", b"pes18_admin_lang"),
             ("/admin/assets/barlow-body.woff2", "font/woff2", b"wOF2"),
             ("/admin/assets/barlow-display.woff2", "font/woff2", b"wOF2"),
         )
@@ -83,11 +84,15 @@ class AdminUiRevampTest(unittest.IsolatedAsyncioTestCase):
             st, _, _ = await _http_get(port, bad)
             self.assertEqual(st, 404)
 
-        # Shared CSS has no external CDN references
+        # Shared CSS has no external CDN references; i18n has both ID and EN global warnings
         _, _, css_raw = await _http_get(port, "/admin/assets/admin.css")
         css_text = css_raw.decode("utf-8")
         for forbidden in ("fonts.googleapis.com", "fonts.gstatic.com", "cdnjs.", "unpkg.com", "jsdelivr"):
             self.assertNotIn(forbidden, css_text)
+        _, _, i18n_raw = await _http_get(port, "/admin/assets/admin_i18n.js")
+        i18n_text = i18n_raw.decode("utf-8")
+        self.assertIn("SEMUA pemain", i18n_text)
+        self.assertIn("ALL players", i18n_text)
 
     async def test_sidebar_sections_searchable_tables_and_confirmations(self) -> None:
         port = self.http.bound_port
@@ -99,9 +104,14 @@ class AdminUiRevampTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(st, 200)
         page = raw.decode("utf-8")
 
-        # Shared CSS & JS linked; no embedded <style> tags or inline style="..."
+        # Shared CSS & JS linked; language switcher & CPK fallback hint present; zero inline styles
         self.assertIn('href="/admin/assets/admin.css"', page)
+        self.assertIn('src="/admin/assets/admin_i18n.js"', page)
         self.assertIn('src="/admin/assets/admin.js"', page)
+        self.assertIn('data-lang-btn="id"', page)
+        self.assertIn('data-lang-btn="en"', page)
+        self.assertIn('id="mc-cpk-warn"', page)
+        self.assertIn('id="lf-cpk-warn"', page)
         self.assertNotIn("<style", page.lower())
         self.assertIsNone(re.search(r"""\sstyle\s*=\s*['"]""", page, flags=re.IGNORECASE))
 
@@ -133,11 +143,11 @@ class AdminUiRevampTest(unittest.IsolatedAsyncioTestCase):
 
         # Global-impact confirmation warnings for Logout & Create New Account and Use This Account
         self.assertIn('action="/admin/new_account"', page)
-        new_acc_block = page[page.index('action="/admin/new_account"') : page.index('action="/admin/new_account"') + 320]
+        new_acc_block = page[page.index('action="/admin/new_account"') : page.index('action="/admin/new_account"') + 520]
         self.assertIn("SEMUA pemain", new_acc_block)
         self.assertIn("danger", new_acc_block)
 
-        switch_block = page[page.index("action='/admin/switch'") : page.index("action='/admin/switch'") + 360]
+        switch_block = page[page.index("action='/admin/switch'") : page.index("action='/admin/switch'") + 520]
         self.assertIn("SEMUA pemain", switch_block)
         self.assertIn("danger", switch_block)
 
@@ -173,6 +183,9 @@ class AdminUiRevampTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(st_login, 200)
         login_html = login_raw.decode("utf-8")
         self.assertIn('href="/admin/assets/admin.css"', login_html)
+        self.assertIn('src="/admin/assets/admin_i18n.js"', login_html)
+        self.assertIn('data-lang-btn="id"', login_html)
+        self.assertIn('data-lang-btn="en"', login_html)
         self.assertNotIn("<style", login_html.lower())
         self.assertNotIn(xss, login_html)
         self.assertIn("&lt;script&gt;", login_html)

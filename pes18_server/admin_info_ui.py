@@ -53,6 +53,7 @@ def _render_info_row(item: dict[str, Any]) -> str:
     dt_str = datetime.datetime.fromtimestamp(int(item.get("published_at") or 0)).strftime("%Y-%m-%d %H:%M")
     preview = str(item.get("body_text") or "").replace("\n", " ")[:110]
     del_confirm = html.escape(f"Hapus pengumuman #{aid}?")
+    del_args = html.escape(json.dumps({"id": aid}))
     return (
         f"<tr>"
         f"<td><b>#{aid}</b> {badge}<div class='muted mt-xs'>{html.escape(dt_str)}</div></td>"
@@ -60,7 +61,8 @@ def _render_info_row(item: dict[str, Any]) -> str:
         f"<td class='muted'>{html.escape(preview)}</td>"
         f"<td class='cell-actions'><div class='action-stack'>"
         f"<button type='button' class='sm primary' onclick='editInfo({aid})'>Edit</button>"
-        f"<form method='POST' action='/admin/info/delete' class='inline-form' data-confirm='{del_confirm}'>"
+        f"<form method='POST' action='/admin/info/delete' class='inline-form' "
+        f"data-confirm='{del_confirm}' data-i18n-confirm='confirm.delete_info' data-i18n-args='{del_args}'>"
         f"<input type='hidden' name='announce_id' value='{aid}'>"
         f"<button type='submit' class='sm danger'>Delete</button></form>"
         f"</div></td></tr>"
@@ -73,7 +75,7 @@ def _render_announcement_editor(items: list[dict[str, Any]]) -> str:
         for t in VALID_ANNOUNCE_TYPES
     )
     rows = "".join(_render_info_row(it) for it in items) or (
-        '<tr data-empty-row="1"><td colspan="4" class="muted">Belum ada pengumuman.</td></tr>'
+        '<tr data-empty-row="1"><td colspan="4" class="muted" data-i18n="empty.info">Belum ada pengumuman.</td></tr>'
     )
     return f"""<div class="card" id="info-editor-card">
   <div class="card-head">
@@ -92,12 +94,12 @@ def _render_announcement_editor(items: list[dict[str, Any]]) -> str:
     <div class="field mt-sm"><label>Body Text *</label><textarea name="body_text" id="f_info_body" rows="5" maxlength="4000" required placeholder="Tulis isi pengumuman yang tampil di Online Information..."></textarea></div>
     <div class="checks"><label><input type="checkbox" name="enabled" id="f_info_enabled" value="1" checked> Active (Visible in-game)</label></div>
     <div class="actions mb-md">
-      <button type="submit" class="primary" id="btn-submit-info">+ Publish Announcement</button>
-      <button type="button" id="btn-cancel-info" class="hidden" onclick="resetInfoEditor()">Cancel Edit</button>
+      <button type="submit" class="primary" id="btn-submit-info" data-i18n="btn.publish_info">+ Publish Announcement</button>
+      <button type="button" id="btn-cancel-info" class="hidden" onclick="resetInfoEditor()" data-i18n="btn.cancel_edit">Cancel Edit</button>
     </div>
   </form>
   <div class="table-toolbar">
-    <div class="search-group"><input type="search" class="table-search" data-search-target="tbl-info" placeholder="Cari judul, tipe, atau isi pengumuman..."></div>
+    <div class="search-group"><input type="search" class="table-search" data-search-target="tbl-info" data-i18n-ph="ph.search_info" placeholder="Cari judul, tipe, atau isi pengumuman..."></div>
   </div>
   <div class="table-wrap"><table id="tbl-info">
     <thead><tr><th>ID / Date</th><th>Title &amp; Type</th><th>Preview</th><th>Actions</th></tr></thead>
@@ -120,8 +122,8 @@ def _render_eula_editor(db: Database, public_host: str) -> str:
       <textarea name="content" rows="7" class="mono">{html.escape(active_text)}</textarea>
     </div>
     <div class="actions mt-sm">
-      <button type="submit" class="primary sm">Save Privacy Policy</button>
-      <button type="submit" name="reset" value="1" class="sm danger" data-confirm="{reset_confirm}">Reset to Default</button>
+      <button type="submit" class="primary sm" data-i18n="btn.save_eula">Save Privacy Policy</button>
+      <button type="submit" name="reset" value="1" class="sm danger" data-confirm="{reset_confirm}" data-i18n-confirm="confirm.reset_eula" data-i18n="btn.reset_eula">Reset to Default</button>
     </div>
   </form>
 </div>"""

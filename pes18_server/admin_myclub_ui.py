@@ -77,6 +77,7 @@ def _render_agent_row(ag: dict[str, Any]) -> str:
             filters.append(f"Negara={html.escape(str(get_nation_name(int(ag['nation_id']))))}")
     lim = f"Max {int(ag['limit_count'])}x" if int(ag.get("limit_count") or 0) > 0 else "Unlimited"
     del_confirm = html.escape(f"Hapus Special Agent #{aid} ({ag['name']})?")
+    del_args = html.escape(json.dumps({"id": aid, "name": str(ag["name"])}))
     return (
         f"<tr><td><b>#{aid}</b> {status}<div class='muted mt-xs'>Lv.{int(ag['target_level'])} &middot; {lim} &middot; BGM {int(ag['bgm_id'])}</div></td>"
         f"<td><b>{html.escape(str(ag['name']))}</b><div class='muted mt-xs'>{int(ag['gp']):,} GP / {int(ag['pes_point']):,} Coins</div></td>"
@@ -84,7 +85,8 @@ def _render_agent_row(ag: dict[str, Any]) -> str:
         f"(Black {cnts[4]} [{pct_blk:.1f}%] &middot; Gold {cnts[3]} [{pct_gld:.1f}%] &middot; Silver {cnts[2]} &middot; Bronze {cnts[1]} &middot; White {cnts[0]})</div></td>"
         f"<td class='cell-actions'><div class='action-stack'>"
         f"<button type='button' class='sm primary' onclick='editMyClubAgent({aid})'>Edit</button>"
-        f"<form method='POST' action='/admin/myclub/agent/delete' class='inline-form' data-confirm='{del_confirm}'>"
+        f"<form method='POST' action='/admin/myclub/agent/delete' class='inline-form' "
+        f"data-confirm='{del_confirm}' data-i18n-confirm='confirm.delete_agent' data-i18n-args='{del_args}'>"
         f"<input type='hidden' name='agent_id' value='{aid}'>"
         f"<button type='submit' class='sm danger'>Delete</button></form></div></td></tr>"
     )
@@ -110,12 +112,12 @@ def _render_topup_bar(db: Database) -> str:
         return "<div class='subcard'><p class='muted'>Belum ada profil myClub — buka mode myClub di dalam game sekali terlebih dahulu.</p></div>"
     return (
         "<div class='subcard'>"
-        "  <div class='subcard-title'>Quick Top-Up GP / myClub Coins</div>"
+        "  <div class='subcard-title' data-i18n='sec.mc_topup'>Quick Top-Up GP / myClub Coins</div>"
         "  <form method='POST' action='/admin/myclub/topup' class='form-bar'>"
         f"    <select name='pid' class='grow' aria-label='Pilih profil myClub'>{opts}</select>"
         "    <label class='row muted'>GP <input type='number' name='delta_gp' value='100000' step='10000' class='w-sm' title='GP delta'></label>"
         "    <label class='row muted'>Coins <input type='number' name='delta_coins' value='1000' step='100' class='w-xs' title='Coins delta'></label>"
-        "    <button type='submit' class='primary sm'>+ Grant GP/Coins</button>"
+        "    <button type='submit' class='primary sm' data-i18n='btn.grant_topup'>+ Grant GP/Coins</button>"
         "  </form>"
         "</div>"
     )
@@ -224,12 +226,12 @@ def render_myclub_admin_section(db: Database) -> tuple[str, str]:
 {_render_picker_boxes(league_cbs)}
     <div class="checks"><label><input type="checkbox" name="enabled" id="f_mc_en" value="1" checked> Enabled in myClub</label></div>
     <div class="actions">
-      <button type="submit" class="primary" id="btn-mc-submit">+ Create Special Agent</button>
-      <button type="button" id="btn-mc-cancel" class="hidden" onclick="resetMyClubAgent()">Cancel Edit</button>
+      <button type="submit" class="primary" id="btn-mc-submit" data-i18n="btn.create_agent">+ Create Special Agent</button>
+      <button type="button" id="btn-mc-cancel" class="hidden" onclick="resetMyClubAgent()" data-i18n="btn.cancel_edit">Cancel Edit</button>
     </div>
   </form>
   <div class="table-toolbar mt-md">
-    <div class="search-group"><input type="search" class="table-search" data-search-target="tbl-mc-agents" placeholder="Cari nama agent, ID, liga, atau klub..."></div>
+    <div class="search-group"><input type="search" class="table-search" data-search-target="tbl-mc-agents" data-i18n-ph="ph.search_agents" placeholder="Cari nama agent, ID, liga, atau klub..."></div>
     <span class="table-count" data-search-count="tbl-mc-agents"></span>
   </div>
   <div class="table-wrap"><table id="tbl-mc-agents">

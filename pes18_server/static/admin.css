@@ -1295,7 +1295,7 @@ tbody tr:last-child td {
     grid-template-columns: 1fr;
   }
 
-  .topbar-meta {
+  .topbar-meta .badge {
     display: none;
   }
 }

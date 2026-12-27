@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import json
 import urllib.parse
 from typing import Any
 
@@ -46,8 +47,10 @@ def render_account_rows(accounts: list[dict[str, Any]]) -> str:
         sid = str(a.get("steam_id") or "")
         sid_esc = html.escape(sid)
         unlink_confirm = html.escape(f"Putuskan tautan SteamID64 dari akun #{acc_id} ({uname})?")
+        unlink_args = html.escape(json.dumps({"id": acc_id, "name": uname}))
         unlink_btn = (
-            f"<form method='POST' action='/admin/account/steam_link' class='inline-form' data-confirm='{unlink_confirm}'>"
+            f"<form method='POST' action='/admin/account/steam_link' class='inline-form' "
+            f"data-confirm='{unlink_confirm}' data-i18n-confirm='confirm.unlink_steam' data-i18n-args='{unlink_args}'>"
             f"<input type='hidden' name='account_id' value='{acc_id}'>"
             f"<input type='hidden' name='steam_id' value=''>"
             f"<button type='submit' class='sm danger'>Unlink</button></form>"
@@ -74,11 +77,12 @@ def render_account_rows(accounts: list[dict[str, Any]]) -> str:
             f"<td>{html.escape(str(a['player_name'] or '(no player yet)'))}</td>"
             f"<td>{a['gp'] if a['gp'] is not None else '-'}</td>"
             f"<td class='muted'>{html.escape(av)}</td>"
-            f"<td class='cell-actions'><form method='POST' action='/admin/switch' class='inline-form' data-confirm='{switch_confirm}'>"
+            f"<td class='cell-actions'><form method='POST' action='/admin/switch' class='inline-form' "
+            f"data-confirm='{switch_confirm}' data-i18n-confirm='confirm.use_account' data-i18n-args='{unlink_args}'>"
             f"<input type='hidden' name='account_id' value='{acc_id}'>"
-            f"<button type='submit' class='sm danger'>Use This Account</button></form></td></tr>"
+            f"<button type='submit' class='sm danger' data-i18n='btn.use_account'>Use This Account</button></form></td></tr>"
         )
-    return "".join(rows) or '<tr data-empty-row="1"><td colspan="7" class="muted">Belum ada akun tersimpan.</td></tr>'
+    return "".join(rows) or '<tr data-empty-row="1"><td colspan="7" class="muted" data-i18n="empty.accounts">Belum ada akun tersimpan.</td></tr>'
 
 
 def _render_asset_cells(cid: int, c: dict[str, Any]) -> str:
@@ -89,11 +93,13 @@ def _render_asset_cells(cid: int, c: dict[str, Any]) -> str:
             fn = html.escape(str(meta["filename"]))
             kb = meta["size"] / 1024.0
             reset_confirm = html.escape(f"Reset {kind} untuk kompetisi #{cid} ke bawaan PES 2018?")
+            reset_args = html.escape(json.dumps({"id": cid, "kind": kind}))
             preview = (
                 f"<div class='mb-sm'>"
                 f"<img src='{endpoint}?fname={urllib.parse.quote(str(meta['filename']))}' class='preview-img' alt='{kind}'>"
                 f"<span class='muted'>{fn} ({kb:.1f} KB)</span></div>"
-                f"<form method='POST' action='/admin/delete_banner' class='inline-form' data-confirm='{reset_confirm}'>"
+                f"<form method='POST' action='/admin/delete_banner' class='inline-form' "
+                f"data-confirm='{reset_confirm}' data-i18n-confirm='confirm.reset_asset' data-i18n-args='{reset_args}'>"
                 f"<input type='hidden' name='compe_id' value='{cid}'>"
                 f"<input type='hidden' name='kind' value='{kind}'>"
                 f"<button type='submit' class='sm danger'>Reset</button></form>"
@@ -120,8 +126,10 @@ def _render_playoff_controls(cid: int, c: dict[str, Any]) -> tuple[str, str]:
             else "<span class='badge purple'>FINISHED</span>"
         )
         confirm = html.escape(f"[Test Only] Kembalikan cup #{cid} ke fase Qualifier?")
+        cargs = html.escape(json.dumps({"id": cid}))
         btn = (
-            f"<form method='POST' action='/admin/cup/playoff' class='inline-form' data-confirm='{confirm}'>"
+            f"<form method='POST' action='/admin/cup/playoff' class='inline-form' "
+            f"data-confirm='{confirm}' data-i18n-confirm='confirm.playoff_reset' data-i18n-args='{cargs}'>"
             f"<input type='hidden' name='compe_id' value='{cid}'>"
             f"<input type='hidden' name='action' value='reset'>"
             f"<button type='submit' class='sm' title='Testing only: restore Qualifier phase without altering cup catalog'>"
@@ -130,8 +138,10 @@ def _render_playoff_controls(cid: int, c: dict[str, Any]) -> tuple[str, str]:
     else:
         badge = "<span class='badge blue'>QUALIFIER</span>"
         confirm = html.escape(f"[Test Only] Mulai Knockout Playoff untuk cup #{cid} sekarang?")
+        cargs = html.escape(json.dumps({"id": cid}))
         btn = (
-            f"<form method='POST' action='/admin/cup/playoff' class='inline-form' data-confirm='{confirm}'>"
+            f"<form method='POST' action='/admin/cup/playoff' class='inline-form' "
+            f"data-confirm='{confirm}' data-i18n-confirm='confirm.playoff_start' data-i18n-args='{cargs}'>"
             f"<input type='hidden' name='compe_id' value='{cid}'>"
             f"<input type='hidden' name='action' value='start'>"
             f"<button type='submit' class='warn sm' title='Testing only: immediately seed entered players into Knockout Playoff'>"
@@ -162,6 +172,7 @@ def render_cup_row(c: dict[str, Any]) -> str:
     asset_cells = _render_asset_cells(cid, c)
     reset_confirm = html.escape(f"Reset countdown timer untuk cup #{cid} ({cname})?")
     del_confirm = html.escape(f"Hapus cup #{cid} ({cname}) secara permanen?")
+    cup_args = html.escape(json.dumps({"id": cid, "name": cname}))
     return (
         f"<tr>"
         f"<td><b>#{cid} {html.escape(cname)}</b> {status_badge} {phase_badge}"
@@ -177,11 +188,13 @@ def render_cup_row(c: dict[str, Any]) -> str:
         f"{asset_cells}"
         f"<td><div class='action-stack'>"
         f"<button type='button' class='primary sm' onclick='editCup({cid})'>Edit</button>"
-        f"<form method='POST' action='/admin/cup/reset_timer' class='inline-form' data-confirm='{reset_confirm}'>"
+        f"<form method='POST' action='/admin/cup/reset_timer' class='inline-form' "
+        f"data-confirm='{reset_confirm}' data-i18n-confirm='confirm.reset_timer' data-i18n-args='{cup_args}'>"
         f"<input type='hidden' name='compe_id' value='{cid}'>"
         f"<button type='submit' class='sm'>Reset Timer</button></form>"
         f"{playoff_btn}"
-        f"<form method='POST' action='/admin/cup/delete' class='inline-form' data-confirm='{del_confirm}'>"
+        f"<form method='POST' action='/admin/cup/delete' class='inline-form' "
+        f"data-confirm='{del_confirm}' data-i18n-confirm='confirm.delete_cup' data-i18n-args='{cup_args}'>"
         f"<input type='hidden' name='compe_id' value='{cid}'>"
         f"<button type='submit' class='danger sm'>Delete</button></form>"
         f"</div></td></tr>"

@@ -15,6 +15,7 @@ _STATIC_DIR = Path(__file__).resolve().parent / "static"
 _ADMIN_ASSETS: dict[str, tuple[str, str, str]] = {
     "/admin/assets/admin.css": ("admin.css", "text/css; charset=utf-8", "public, max-age=300"),
     "/admin/assets/admin.js": ("admin.js", "application/javascript; charset=utf-8", "public, max-age=300"),
+    "/admin/assets/admin_i18n.js": ("admin_i18n.js", "application/javascript; charset=utf-8", "public, max-age=300"),
     "/admin/assets/barlow-body.woff2": ("barlow-body.woff2", "font/woff2", "public, max-age=86400"),
     "/admin/assets/barlow-display.woff2": ("barlow-display.woff2", "font/woff2", "public, max-age=86400"),
 }

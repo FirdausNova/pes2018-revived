@@ -55,9 +55,10 @@ def _render_alert(kind: str, tag: str, text: str) -> str:
     if not text:
         return ""
     role = "alert" if kind == "err" else "status"
+    tag_key = "tag.err" if kind == "err" else "tag.ok"
     return (
         f'<div class="alert {kind}" role="{role}">'
-        f'<div class="alert-body"><span class="alert-tag">{tag}</span><span>{html.escape(text)}</span></div>'
+        f'<div class="alert-body"><span class="alert-tag" data-i18n="{tag_key}">{tag}</span><span>{html.escape(text)}</span></div>'
         '<button type="button" class="alert-close" data-dismiss-alert aria-label="Tutup">&times;</button>'
         "</div>"
     )
@@ -75,7 +76,7 @@ def _render_sidebar(counts: dict[str, str]) -> str:
     )
     nav_html = "".join(
         f'<button type="button" class="nav-btn" data-tab="{tid}">'
-        f'{_NAV_ICONS[tid]}<span class="nav-label">{label}</span>'
+        f'{_NAV_ICONS[tid]}<span class="nav-label" data-i18n="nav.{tid}">{label}</span>'
         f'<span class="nav-count">{html.escape(cnt)}</span></button>'
         for tid, label, cnt in items
     )
@@ -85,12 +86,12 @@ def _render_sidebar(counts: dict[str, str]) -> str:
         '    <div>'
         '      <div class="brand-kicker">PES 2018 REVIVED</div>'
         '      <div class="brand-title">Admin Console</div>'
-        '      <div class="brand-sub">Panel Server &amp; Katalog</div>'
+        '      <div class="brand-sub" data-i18n="brand.sub">Panel Server &amp; Katalog</div>'
         '    </div>'
         '    <button type="button" class="drawer-close" id="nav-close" aria-label="Tutup menu">&times;</button>'
         "  </div>"
         f'  <nav class="side-nav">{nav_html}</nav>'
-        '  <div class="sidebar-foot"><span class="status-dot">Server Online</span></div>'
+        '  <div class="sidebar-foot"><span class="status-dot" data-i18n="status.online">Server Online</span></div>'
         "</aside>"
     )
 
@@ -104,7 +105,7 @@ def _render_overview_panel(
     patch_summary: dict[str, Any],
 ) -> str:
     lu_val = f"v{int(dlc_meta['dlc_version'])}" if (dlc_meta and dlc_meta.get("enabled")) else "OFF"
-    lu_sub = html.escape(str(dlc_meta["filename"])) if dlc_meta else "Belum ada CPK"
+    lu_sub = html.escape(str(dlc_meta["filename"])) if dlc_meta else '<span data-i18n="metric.liveupdate_empty">Belum ada CPK</span>'
     patch_en = int(patch_summary.get("enabled_count", 0))
     patch_tot = int(patch_summary.get("total_count", 0))
     lf_cnt = int(liveform_summary.get("player_count", 0))
@@ -114,37 +115,37 @@ def _render_overview_panel(
         f"<td>{html.escape(str(s['account_id']))}</td>"
         f"<td><code>{html.escape(str(s['current_pid']))}</code></td></tr>"
         for s in sessions
-    ) or '<tr data-empty-row="1"><td colspan="4" class="muted">Belum ada sesi online aktif saat ini.</td></tr>'
+    ) or '<tr data-empty-row="1"><td colspan="4" class="muted" data-i18n="empty.sessions">Belum ada sesi online aktif saat ini.</td></tr>'
     logout_confirm = "Putuskan semua sesi pemain yang sedang online sekarang?"
     new_acc_confirm = (
         "PERINGATAN: Aksi ini berlaku untuk SEMUA pemain! "
         "Semua sesi aktif akan diputus dan login berikutnya akan membuat akun baru. Lanjutkan?"
     )
     return f"""<div class="metrics-grid">
-  <div class="metric-card"><div class="metric-val">{len(sessions)}</div><div class="metric-label">Sesi Online Aktif</div><div class="metric-sub">Koneksi TCP game saat ini</div></div>
-  <div class="metric-card"><div class="metric-val">{len(accounts)}</div><div class="metric-label">Akun Tersimpan</div><div class="metric-sub">Database pemain &amp; SteamID</div></div>
-  <div class="metric-card"><div class="metric-val">{len(cups)}</div><div class="metric-label">Turnamen</div><div class="metric-sub">Kompetisi online &amp; custom cup</div></div>
-  <div class="metric-card"><div class="metric-val">{lu_val}</div><div class="metric-label">LiveUpdate</div><div class="metric-sub">{lu_sub}</div></div>
-  <div class="metric-card"><div class="metric-val">{patch_en}/{patch_tot}</div><div class="metric-label">Patch Launcher</div><div class="metric-sub">CPK aktif di patch_manifest.json</div></div>
-  <div class="metric-card"><div class="metric-val">{lf_cnt}</div><div class="metric-label">Weekly Form</div><div class="metric-sub">Pemain kondisi A&ndash;E</div></div>
+  <div class="metric-card"><div class="metric-val">{len(sessions)}</div><div class="metric-label" data-i18n="metric.sessions">Sesi Online Aktif</div><div class="metric-sub" data-i18n="metric.sessions_sub">Koneksi TCP game saat ini</div></div>
+  <div class="metric-card"><div class="metric-val">{len(accounts)}</div><div class="metric-label" data-i18n="metric.accounts">Akun Tersimpan</div><div class="metric-sub" data-i18n="metric.accounts_sub">Database pemain &amp; SteamID</div></div>
+  <div class="metric-card"><div class="metric-val">{len(cups)}</div><div class="metric-label" data-i18n="metric.cups">Turnamen</div><div class="metric-sub" data-i18n="metric.cups_sub">Kompetisi online &amp; custom cup</div></div>
+  <div class="metric-card"><div class="metric-val">{lu_val}</div><div class="metric-label" data-i18n="metric.liveupdate">LiveUpdate</div><div class="metric-sub">{lu_sub}</div></div>
+  <div class="metric-card"><div class="metric-val">{patch_en}/{patch_tot}</div><div class="metric-label" data-i18n="metric.patch">Patch Launcher</div><div class="metric-sub" data-i18n="metric.patch_sub">CPK aktif di patch_manifest.json</div></div>
+  <div class="metric-card"><div class="metric-val">{lf_cnt}</div><div class="metric-label" data-i18n="metric.liveform">Weekly Form</div><div class="metric-sub" data-i18n="metric.liveform_sub">Pemain kondisi A&ndash;E</div></div>
 </div>
 <div class="card">
   <div class="card-head">
-    <div><h2>Kontrol Sesi Global</h2><p class="card-head-sub">Peringatan: kedua tombol di bawah memutus sesi seluruh pemain yang sedang terhubung.</p></div>
+    <div><h2 data-i18n="sec.global_ctrl">Kontrol Sesi Global</h2><p class="card-head-sub" data-i18n="sec.global_ctrl_sub">Peringatan: kedua tombol di bawah memutus sesi seluruh pemain yang sedang terhubung.</p></div>
     <div class="actions">
-      <form method="POST" action="/admin/logout" class="inline-form" data-confirm="{html.escape(logout_confirm)}">
-        <button class="danger" type="submit">Logout Active Session</button>
+      <form method="POST" action="/admin/logout" class="inline-form" data-confirm="{html.escape(logout_confirm)}" data-i18n-confirm="confirm.logout">
+        <button class="danger" type="submit" data-i18n="btn.logout_all">Logout Active Session</button>
       </form>
-      <form method="POST" action="/admin/new_account" class="inline-form" data-confirm="{html.escape(new_acc_confirm)}">
-        <button class="danger" type="submit">Logout &amp; Create New Account</button>
+      <form method="POST" action="/admin/new_account" class="inline-form" data-confirm="{html.escape(new_acc_confirm)}" data-i18n-confirm="confirm.new_account">
+        <button class="danger" type="submit" data-i18n="btn.logout_new">Logout &amp; Create New Account</button>
       </form>
     </div>
   </div>
 </div>
 <div class="card">
-  <div class="card-head"><h2>Active Online Sessions</h2><span class="table-count" data-search-count="tbl-sessions"></span></div>
+  <div class="card-head"><h2 data-i18n="sec.active_sessions">Active Online Sessions</h2><span class="table-count" data-search-count="tbl-sessions"></span></div>
   <div class="table-toolbar">
-    <div class="search-group"><input type="search" class="table-search" data-search-target="tbl-sessions" placeholder="Cari peer, username, account ID, PID..."></div>
+    <div class="search-group"><input type="search" class="table-search" data-search-target="tbl-sessions" data-i18n-ph="ph.search_sessions" placeholder="Cari peer, username, account ID, PID..."></div>
   </div>
   <div class="table-wrap"><table id="tbl-sessions">
     <thead><tr><th>Peer</th><th>Username</th><th>Account ID</th><th>Player PID</th></tr></thead>
@@ -160,7 +161,7 @@ def _render_cup_editor_panel() -> str:
     cond_opts = _options_html(VALID_CONDITIONS, "NORMAL")
     gt_opts = _options_html(VALID_GAMETIMES, "TIME_10", _GAMETIME_LABELS)
     return f"""<div class="card" id="cup-editor-card">
-  <div class="card-head"><h2 id="editor-title">Create Custom Cup</h2></div>
+  <div class="card-head"><h2 id="editor-title" data-i18n="sec.cup_editor">Create Custom Cup</h2></div>
   <form id="cup-form" method="POST" action="/admin/cup/create">
     <input type="hidden" name="_form_submit" value="1">
     <input type="hidden" name="compe_id" id="f_compe_id" value="">
@@ -187,8 +188,8 @@ def _render_cup_editor_panel() -> str:
       <label><input type="checkbox" name="enabled" id="f_enabled" value="1" checked> Active (Visible in-game)</label>
     </div>
     <div class="actions">
-      <button type="submit" class="primary" id="btn-submit-cup">+ Create Custom Cup</button>
-      <button type="button" id="btn-cancel-edit" class="hidden" onclick="resetEditor()">Cancel Edit</button>
+      <button type="submit" class="primary" id="btn-submit-cup" data-i18n="btn.create_cup">+ Create Custom Cup</button>
+      <button type="button" id="btn-cancel-edit" class="hidden" onclick="resetEditor()" data-i18n="btn.cancel_edit">Cancel Edit</button>
     </div>
   </form>
 </div>"""
@@ -196,15 +197,15 @@ def _render_cup_editor_panel() -> str:
 
 def _render_competitions_panel(cups: list[dict[str, Any]]) -> str:
     cup_rows = "".join(render_cup_row(c) for c in cups) or (
-        '<tr data-empty-row="1"><td colspan="5" class="muted">Belum ada kompetisi — buat baru di form atas.</td></tr>'
+        '<tr data-empty-row="1"><td colspan="5" class="muted" data-i18n="empty.cups">Belum ada kompetisi — buat baru di form atas.</td></tr>'
     )
     return f"""<div class="card">
   <div class="card-head">
-    <h2>Online Competitions &amp; Custom Banners / Logos</h2>
+    <h2 data-i18n="sec.cups">Online Competitions &amp; Custom Banners / Logos</h2>
     <span class="table-count" data-search-count="tbl-cups"></span>
   </div>
   <details class="guide-details">
-    <summary>Panduan Ukuran Gambar Banner &amp; Logo (PES 2018 UtilDlImg / libpng)</summary>
+    <summary data-i18n="sec.guide_summary">Panduan Ukuran Gambar Banner &amp; Logo (PES 2018 UtilDlImg / libpng)</summary>
     <ul class="guide-list">
       <li><b>Banner (<code>BANNER</code>)</b>: Rekomendasi <b>1000 &times; 100 px</b> (rasio 10:1; alternatif 960&times;96 / 1024&times;100 px) &mdash; Format <b>PNG</b>, maks <b>256 KB</b>.</li>
       <li><b>Logo (<code>LOGO</code>)</b>: Rekomendasi <b>256 &times; 256 px</b> (rasio 1:1, transparan didukung) &mdash; Format <b>PNG</b>, maks <b>256 KB</b>.</li>
@@ -213,7 +214,7 @@ def _render_competitions_panel(cups: list[dict[str, Any]]) -> str:
     </ul>
   </details>
   <div class="table-toolbar">
-    <div class="search-group"><input type="search" class="table-search" data-search-target="tbl-cups" placeholder="Cari nama cup, ID, mode, atau status..."></div>
+    <div class="search-group"><input type="search" class="table-search" data-search-target="tbl-cups" data-i18n-ph="ph.search_cups" placeholder="Cari nama cup, ID, mode, atau status..."></div>
   </div>
   <div class="table-wrap"><table id="tbl-cups">
     <thead><tr>
@@ -244,8 +245,8 @@ def _render_dlc_panel(dlc_meta: dict[str, Any] | None) -> str:
             f"<form method='POST' action='/admin/dlc/toggle' class='inline-form'>"
             f"<input type='hidden' name='enabled' value='{next_en}'>"
             f"<button class='{toggle_cls}' type='submit'>{toggle_label}</button></form>"
-            f"<form method='POST' action='/admin/dlc/delete' class='inline-form' data-confirm='Hapus LiveUpdate CPK yang aktif?'>"
-            f"<button class='sm danger' type='submit'>Delete CPK</button></form></div>"
+            f"<form method='POST' action='/admin/dlc/delete' class='inline-form' data-confirm='Hapus LiveUpdate CPK yang aktif?' data-i18n-confirm='confirm.delete_dlc'>"
+            f"<button class='sm danger' type='submit' data-i18n='btn.delete_cpk'>Delete CPK</button></form></div>"
         )
     else:
         next_ver = 100
@@ -256,7 +257,7 @@ def _render_dlc_panel(dlc_meta: dict[str, Any] | None) -> str:
   <div class="form-bar">
     <input type="file" id="f_dlc_cpk" accept=".cpk">
     <label class="row">Version: <input type="number" id="f_dlc_ver" value="{next_ver}" min="1" max="999999" class="w-xs"></label>
-    <button type="button" class="primary sm" onclick="uploadLiveUpdate()">Upload LiveUpdate CPK (&le; 32 MB)</button>
+    <button type="button" class="primary sm" onclick="uploadLiveUpdate()" data-i18n="btn.upload_dlc">Upload LiveUpdate CPK (&le; 32 MB)</button>
   </div>
   <p class="muted mt-sm">Buat file LiveUpdate valid dengan <code>python tools/build_liveupdate_cpk.py liveupdate ...</code>. PES 2018 memuat <code>LIVE00000000</code> ke RAM pada prioritas 100 (MD5 terverifikasi).</p>
 </div>"""
@@ -267,13 +268,13 @@ def _render_accounts_panel(accounts: list[dict[str, Any]]) -> str:
     return f"""<div class="card">
   <div class="card-head">
     <div>
-      <h2>Saved Accounts &amp; Players</h2>
-      <p class="card-head-sub">Peringatan: tombol <b>Use This Account</b> mengganti akun aktif global untuk seluruh pemain dan memutus sesi aktif.</p>
+      <h2 data-i18n="sec.accounts">Saved Accounts &amp; Players</h2>
+      <p class="card-head-sub" data-i18n="sec.accounts_sub">Peringatan: tombol Use This Account mengganti akun aktif global untuk seluruh pemain dan memutus sesi aktif.</p>
     </div>
     <span class="table-count" data-search-count="tbl-accounts"></span>
   </div>
   <div class="table-toolbar">
-    <div class="search-group"><input type="search" class="table-search" data-search-target="tbl-accounts" placeholder="Cari account ID, username, SteamID64, atau nama pemain..."></div>
+    <div class="search-group"><input type="search" class="table-search" data-search-target="tbl-accounts" data-i18n-ph="ph.search_accounts" placeholder="Cari account ID, username, SteamID64, atau nama pemain..."></div>
   </div>
   <div class="table-wrap"><table id="tbl-accounts">
     <thead><tr><th>Account</th><th>Username</th><th>SteamID64</th><th>Player Name</th><th>GP</th><th>Avatar</th><th>Action</th></tr></thead>
@@ -336,6 +337,10 @@ def render_admin_page(
         </div>
       </div>
       <div class="topbar-meta">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-lang-btn="id" aria-pressed="true">ID</button>
+          <button type="button" class="lang-btn" data-lang-btn="en" aria-pressed="false">EN</button>
+        </div>
         <span class="badge lime">Host: {html.escape(str(public_host))}</span>
         <span class="badge gray">Sesi: {len(sessions)}</span>
       </div>
@@ -352,6 +357,7 @@ def render_admin_page(
     </main>
   </div>
 </div>
+<script src="/admin/assets/admin_i18n.js" defer></script>
 <script src="/admin/assets/admin.js" defer></script>
 {script_html}
 {mc_script}

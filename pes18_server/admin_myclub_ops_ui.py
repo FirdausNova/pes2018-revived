@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import json
 from typing import Any
 
 from .database import Database
@@ -11,7 +12,7 @@ from .myclub_store.recruit_catalog import get_team_name
 
 def _render_news_rows(items: list[dict[str, Any]]) -> str:
     if not items:
-        return '<tr data-empty-row="1"><td colspan="4" class="muted">Belum ada berita myClub kustom (memakai ticker bawaan).</td></tr>'
+        return '<tr data-empty-row="1"><td colspan="4" class="muted" data-i18n="empty.mc_news">Belum ada berita myClub kustom (memakai ticker bawaan).</td></tr>'
     out: list[str] = []
     for it in items:
         aid = int(it["announce_id"])
@@ -25,6 +26,7 @@ def _render_news_rows(items: list[dict[str, Any]]) -> str:
         tog_lbl = "Disable" if nxt == "0" else "Enable"
         tog_cls = "sm warn" if nxt == "0" else "sm primary"
         del_confirm = html.escape(f"Hapus berita myClub #{aid}?")
+        del_args = html.escape(json.dumps({"id": aid}))
         out.append(
             f"<tr><td><b>#{aid}</b> {badge}<div class='muted mt-xs'>{kind_lbl}</div></td>"
             f"<td><b>{title}</b><div class='muted mt-xs'>{body}</div></td>"
@@ -33,7 +35,8 @@ def _render_news_rows(items: list[dict[str, Any]]) -> str:
             f"<form method='POST' action='/admin/myclub/news/toggle' class='inline-form'>"
             f"<input type='hidden' name='announce_id' value='{aid}'><input type='hidden' name='enabled' value='{nxt}'>"
             f"<button type='submit' class='{tog_cls}'>{tog_lbl}</button></form>"
-            f"<form method='POST' action='/admin/myclub/news/delete' class='inline-form' data-confirm='{del_confirm}'>"
+            f"<form method='POST' action='/admin/myclub/news/delete' class='inline-form' "
+            f"data-confirm='{del_confirm}' data-i18n-confirm='confirm.delete_mc_news' data-i18n-args='{del_args}'>"
             f"<input type='hidden' name='announce_id' value='{aid}'>"
             f"<button type='submit' class='sm danger'>Delete</button></form></div></td></tr>"
         )
@@ -69,7 +72,7 @@ def _render_inbox_sender_box(pid_opts_inbox: str, agent_opts: str) -> str:
         <label class="muted">Item:</label>
         <select name="item_sub_type"><option value="EXTEND_PLAYER">Contract Renewal Ticket</option><option value="RECOVERY_ALL">Stamina Recovery</option><option value="TACTICS_TRAINING">Tactical Training</option><option value="IMPROVE_MANAGEMENT">Management Skills Boost</option></select>
       </div>
-      <div class="actions mt-sm"><button type="submit" class="primary sm">+ Send to Inbox</button></div>
+      <div class="actions mt-sm"><button type="submit" class="primary sm" data-i18n="btn.send_inbox">+ Send to Inbox</button></div>
     </form>
   </div>"""
 
@@ -107,7 +110,7 @@ def render_myclub_ops_section(db: Database) -> str:
         f"<div class='field'><label>New Club Name (opt)</label><input type='text' name='team_name' placeholder='New Club Name' maxlength='24'></div>"
         f"<div class='field'><label>Short Tag (3-char, opt)</label><input type='text' name='team_name_short' placeholder='ABC' maxlength='3'></div>"
         f"<div class='field'><label>Base Club ID (opt)</label><input type='number' name='base_team_id' placeholder='e.g. 108' min='1'></div>"
-        f"</div><div class='actions mt-sm'><button type='submit' class='primary sm'>Save Club</button></div></form>"
+        f"</div><div class='actions mt-sm'><button type='submit' class='primary sm' data-i18n='btn.save_club'>Save Club</button></div></form>"
         if pid_opts_single
         else "<p class='muted'>Belum ada profil myClub.</p>"
     )
@@ -123,10 +126,10 @@ def render_myclub_ops_section(db: Database) -> str:
         <div class="field"><label>Headline *</label><input type="text" name="title" required maxlength="120" placeholder="Headline / Campaign Title"></div>
       </div>
       <div class="field mt-sm"><label>Body *</label><textarea name="body" rows="2" required maxlength="2000" placeholder="Isi pengumuman untuk ticker bawah atau popup modal..."></textarea></div>
-      <div class="actions mt-sm"><button type="submit" class="primary sm">+ Publish myClub News</button></div>
+      <div class="actions mt-sm"><button type="submit" class="primary sm" data-i18n="btn.publish_mc_news">+ Publish myClub News</button></div>
     </form>
     <div class="table-toolbar mt-md">
-      <div class="search-group"><input type="search" class="table-search" data-search-target="tbl-mc-news" placeholder="Cari judul, kategori, atau isi berita myClub..."></div>
+      <div class="search-group"><input type="search" class="table-search" data-search-target="tbl-mc-news" data-i18n-ph="ph.search_mc_news" placeholder="Cari judul, kategori, atau isi berita myClub..."></div>
       <span class="table-count" data-search-count="tbl-mc-news"></span>
     </div>
     <div class="table-wrap"><table id="tbl-mc-news">

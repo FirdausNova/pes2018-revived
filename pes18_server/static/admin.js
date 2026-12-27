@@ -23,8 +23,25 @@
     if (btn) btn.setAttribute("aria-expanded", "false");
   }
 
+  let activeTabId = "ringkasan";
+
+  function tr(key, args, fallback) {
+    if (typeof window.pesAdminT === "function") return window.pesAdminT(key, args);
+    return fallback !== undefined ? fallback : key;
+  }
+
+  function updateTopbarMeta(target) {
+    const meta = TAB_META[target];
+    if (!meta) return;
+    const titleEl = document.getElementById("active-page-title");
+    const subEl = document.getElementById("active-page-sub");
+    if (titleEl) titleEl.textContent = tr(`tab.${target}.title`, null, meta[0]);
+    if (subEl) subEl.textContent = tr(`tab.${target}.sub`, null, meta[1]);
+  }
+
   function activateTab(tabId, updateHash) {
     const target = validTab(tabId) ? tabId : "ringkasan";
+    activeTabId = target;
     document.querySelectorAll(".tab-panel[data-panel]").forEach((p) => {
       p.classList.toggle("active", p.dataset.panel === target);
     });
@@ -34,13 +51,7 @@
       if (on) b.setAttribute("aria-current", "page");
       else b.removeAttribute("aria-current");
     });
-    const meta = TAB_META[target];
-    if (meta) {
-      const titleEl = document.getElementById("active-page-title");
-      const subEl = document.getElementById("active-page-sub");
-      if (titleEl) titleEl.textContent = meta[0];
-      if (subEl) subEl.textContent = meta[1];
-    }
+    updateTopbarMeta(target);
     try {
       sessionStorage.setItem(TAB_KEY, target);
     } catch (_err) {}
@@ -84,9 +95,10 @@
         noMatch = document.createElement("tr");
         noMatch.dataset.noMatchRow = "1";
         const cols = tbl.tHead && tbl.tHead.rows[0] ? tbl.tHead.rows[0].cells.length : 5;
-        noMatch.innerHTML = `<td colspan="${cols}" class="muted">Tidak ada data yang cocok dengan pencarian.</td>`;
+        noMatch.innerHTML = `<td colspan="${cols}" class="muted"></td>`;
         tbody.appendChild(noMatch);
       }
+      noMatch.cells[0].textContent = tr("empty.no_match", null, "Tidak ada data yang cocok dengan pencarian.");
       noMatch.classList.remove("hidden");
     } else if (noMatch) {
       noMatch.classList.add("hidden");
@@ -94,7 +106,12 @@
 
     const badge = document.querySelector(`[data-search-count="${tableId}"]`);
     if (badge) {
-      badge.textContent = total === 0 ? "0 baris" : (q || fVal ? `${shown} / ${total} baris` : `${total} baris`);
+      badge.textContent =
+        total === 0
+          ? tr("count.rows", { n: 0 }, "0 baris")
+          : q || fVal
+            ? tr("count.filtered", { s: shown, n: total }, `${shown} / ${total} baris`)
+            : tr("count.rows", { n: total }, `${total} baris`);
     }
   }
 
@@ -263,6 +280,13 @@
       const tid = sel.dataset.filterTarget;
       sel.addEventListener("change", () => applyTableFilter(tid));
       applyTableFilter(tid);
+    });
+
+    document.addEventListener("pes-admin-lang-change", () => {
+      updateTopbarMeta(activeTabId);
+      document.querySelectorAll("[data-search-target]").forEach((inp) => {
+        applyTableFilter(inp.dataset.searchTarget);
+      });
     });
 
     document.addEventListener("click", (e) => {

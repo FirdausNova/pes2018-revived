@@ -19,6 +19,7 @@ _LOOPBACK_IPS = frozenset({"127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost"})
 _PUBLIC_ADMIN_ASSETS = frozenset({
     "/admin/assets/admin.css",
     "/admin/assets/admin.js",
+    "/admin/assets/admin_i18n.js",
     "/admin/assets/barlow-body.woff2",
     "/admin/assets/barlow-display.woff2",
 })
@@ -144,7 +145,7 @@ def _extract_cookie(headers: dict[str, str], name: str) -> str:
 def _render_login_page(error: str = "") -> bytes:
     err_html = (
         f'<div class="alert err mt-sm" role="alert"><div class="alert-body">'
-        f'<span class="alert-tag">Gagal</span><span>{html.escape(error)}</span></div></div>'
+        f'<span class="alert-tag" data-i18n="tag.err">Gagal</span><span>{html.escape(error)}</span></div></div>'
         if error
         else ""
     )
@@ -156,18 +157,27 @@ def _render_login_page(error: str = "") -> bytes:
 <link rel="stylesheet" href="/admin/assets/admin.css">
 </head><body class="login-body">
 <div class="login-card">
-  <div class="brand-kicker">PES 2018 REVIVED</div>
-  <h1 class="brand-title">Admin Panel Login</h1>
-  <p class="brand-sub">Masuk dengan <code>admin_token</code> server untuk mengelola layanan.</p>
+  <div class="login-head">
+    <div>
+      <div class="brand-kicker">PES 2018 REVIVED</div>
+      <h1 class="brand-title" data-i18n="login.title">Admin Panel Login</h1>
+    </div>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button type="button" class="lang-btn active" data-lang-btn="id" aria-pressed="true">ID</button>
+      <button type="button" class="lang-btn" data-lang-btn="en" aria-pressed="false">EN</button>
+    </div>
+  </div>
+  <p class="brand-sub" data-i18n="login.sub">Masuk dengan admin_token server untuk mengelola layanan.</p>
   {err_html}
   <form method="POST" action="/admin/login" class="mt-md">
     <div class="field">
-      <label for="admin-token-input">Admin Token</label>
-      <input id="admin-token-input" type="password" name="token" autofocus required placeholder="Masukkan admin_token">
+      <label for="admin-token-input" data-i18n="login.label">Admin Token</label>
+      <input id="admin-token-input" type="password" name="token" autofocus required data-i18n-ph="ph.login_token" placeholder="Masukkan admin_token">
     </div>
-    <button type="submit" class="primary login-submit">Sign In</button>
+    <button type="submit" class="primary login-submit" data-i18n="login.submit">Sign In</button>
   </form>
 </div>
+<script src="/admin/assets/admin_i18n.js" defer></script>
 </body></html>"""
     return body.encode("utf-8")
 
