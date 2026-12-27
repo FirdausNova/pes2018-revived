@@ -154,6 +154,17 @@ def _render_picker_boxes(league_cbs: str) -> str:
     )
 
 
+def _render_cpk_warn(club_count: int) -> str:
+    if club_count > 0:
+        return ""
+    return (
+        '  <div class="alert warn mb-md" id="mc-cpk-warn">'
+        '<div class="alert-body"><span class="alert-tag" data-i18n="tag.info">Info</span>'
+        '<span data-i18n="cpk.missing_hint">Katalog CPK game lokal belum termuat, sehingga nama tampil sebagai Player #... / Club #.... '
+        'Isi pes_game_dir di config.json lalu restart run_server.py atau klik Rescan Local CPK.</span></div></div>\n'
+    )
+
+
 def render_myclub_admin_section(db: Database) -> tuple[str, str]:
     """Return (html_block, script_block) for the /admin myClub Special Agent Editor card."""
     status = get_catalog_status()
@@ -173,8 +184,9 @@ def render_myclub_admin_section(db: Database) -> tuple[str, str]:
         for n in list_catalog_nations(limit=250)
     )
     rows_html = "".join(_render_agent_row(a) for a in agents) or (
-        '<tr data-empty-row="1"><td colspan="4" class="muted">Belum ada Special Agent yang dikonfigurasi.</td></tr>'
+        '<tr data-empty-row="1"><td colspan="4" class="muted" data-i18n="empty.agents">Belum ada Special Agent yang dikonfigurasi.</td></tr>'
     )
+    cpk_warn = _render_cpk_warn(int(status.get("club_count", 0)))
     html_block = f"""<div class="card" id="mc-agent-card">
   <div class="card-head">
     <div>
@@ -188,10 +200,10 @@ def render_myclub_admin_section(db: Database) -> tuple[str, str]:
       </p>
     </div>
     <form method="POST" action="/admin/myclub/rescan" class="inline-form">
-      <button type="submit" class="sm">Rescan Local CPK</button>
+      <button type="submit" class="sm" data-i18n="btn.rescan_cpk">Rescan Local CPK</button>
     </form>
   </div>
-  <form id="mc-agent-form" method="POST" action="/admin/myclub/agent/create">
+{cpk_warn}  <form id="mc-agent-form" method="POST" action="/admin/myclub/agent/create">
     <input type="hidden" name="_form_submit" value="1">
     <input type="hidden" name="agent_id" id="f_mc_aid" value="">
     <input type="hidden" name="league_filter" id="f_mc_leagues" value="">

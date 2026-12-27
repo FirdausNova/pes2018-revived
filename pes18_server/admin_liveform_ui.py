@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 from typing import Any
 
-from .myclub_store.recruit_catalog import list_catalog_teams
+from .myclub_store.recruit_catalog import get_catalog_status, list_catalog_teams
 
 _COND_CLASS = {
     "A": "cond-a",
@@ -86,6 +86,16 @@ def render_liveform_section(summary: dict[str, Any], next_version: int = 100) ->
         f"<option value='{int(t['id'])}'>{html.escape(str(t['name']))} (#{int(t['id'])})</option>"
         for t in list_catalog_teams(limit=200)
     ]
+    cpk_warn = ""
+    if int(get_catalog_status().get("club_count", 0)) == 0:
+        cpk_warn = (
+            '<div class="alert warn mb-md" id="lf-cpk-warn">'
+            '<div class="alert-body"><span class="alert-tag" data-i18n="tag.info">Info</span>'
+            '<span data-i18n="cpk.missing_hint">Katalog CPK game lokal belum termuat, sehingga nama tampil sebagai Player #... / Club #.... '
+            'Isi pes_game_dir di config.json lalu restart run_server.py atau klik Rescan Local CPK.</span></div>'
+            '<form method="POST" action="/admin/myclub/rescan" class="inline-form">'
+            '<button type="submit" class="sm primary" data-i18n="btn.rescan_cpk">Rescan Local CPK</button></form></div>'
+        )
     return f"""<div class="card">
   <div class="card-head">
     <div>
@@ -93,6 +103,7 @@ def render_liveform_section(summary: dict[str, Any], next_version: int = 100) ->
       <p class="card-head-sub">Configured: <b>{int(summary.get('player_count', 0))}</b> players &middot; <b>{int(summary.get('team_count', 0))}</b> clubs &nbsp;|&nbsp; {pills}</p>
     </div>
   </div>
+  {cpk_warn}
   <div class="actions mb-md">
     <form method="POST" action="/admin/liveform/simulate" class="inline-form">
       <input type="number" name="limit" value="200" min="10" max="2000" class="w-xs" aria-label="Jumlah pemain simulasi">
