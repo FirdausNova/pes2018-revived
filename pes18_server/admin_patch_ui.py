@@ -70,11 +70,42 @@ def _render_entry_row(e: dict[str, Any]) -> str:
 
 _PATCH_SCRIPT = """<script>
 const PATCH_ENTRIES = __PATCH_JSON__;
+function patchReqNoneLabel() {
+  return window.pesAdminT ? window.pesAdminT('patch.req_none') : 'Tidak ada';
+}
+function syncPatchRequires() {
+  const hidden = document.getElementById('p_requires');
+  const summary = document.getElementById('p_requires_summary');
+  if (!hidden || !summary) return;
+  const chosen = [];
+  document.querySelectorAll('#p_requires_list .req-item:not(.hidden) .p-req-cb:checked').forEach(cb => {
+    chosen.push(cb.value);
+  });
+  hidden.value = chosen.join(', ');
+  const label = chosen.length ? chosen.join(', ') : patchReqNoneLabel();
+  summary.textContent = label;
+  summary.title = label;
+}
+function refreshPatchRequiresList(currentName) {
+  const cur = String(currentName || '').trim().toLowerCase();
+  let visible = 0;
+  document.querySelectorAll('#p_requires_list .req-item').forEach(item => {
+    const isSelf = !!cur && item.dataset.cpk === cur;
+    item.classList.toggle('hidden', isSelf);
+    const cb = item.querySelector('.p-req-cb');
+    if (isSelf && cb) cb.checked = false;
+    if (!isSelf) visible += 1;
+  });
+  const emptyNote = document.getElementById('p_requires_empty');
+  if (emptyNote) emptyNote.classList.toggle('hidden', visible > 0);
+  syncPatchRequires();
+}
 function prefillPatch(name) {
   resetPatchForm();
   document.getElementById('p_name').value = name;
   document.getElementById('p_title').value = name.replace(/\\.cpk$/i, '');
   document.getElementById('patch-editor-title').textContent = 'Add Catalog Entry — ' + name;
+  refreshPatchRequiresList(name);
   document.getElementById('p_title').focus();
 }
 function editPatch(name) {
@@ -89,7 +120,14 @@ function editPatch(name) {
   document.getElementById('p_order').value = e.order ?? 0;
   document.getElementById('p_dp_ver').value = e.dp_ver ?? 400;
   document.getElementById('p_exe_ver').value = e.exe_ver ?? 10500;
-  document.getElementById('p_requires').value = (e.requires || []).join(', ');
+  refreshPatchRequiresList(e.name || '');
+  const wanted = new Set((e.requires || []).map(r => String(r).toLowerCase()));
+  document.querySelectorAll('#p_requires_list .req-item:not(.hidden) .p-req-cb').forEach(cb => {
+    cb.checked = wanted.has(cb.value.toLowerCase());
+  });
+  syncPatchRequires();
+  const det = document.getElementById('p_requires_details');
+  if (det) det.open = false;
   document.getElementById('p_url').value = e.url || '';
   document.getElementById('p_mirrors').value = (e.mirrors || []).join(', ');
   document.getElementById('p_description').value = e.description || '';
@@ -99,14 +137,47 @@ function editPatch(name) {
   document.getElementById('patch-editor-card').scrollIntoView({ behavior: 'smooth' });
 }
 function resetPatchForm() {
-  document.getElementById('patch-editor-title').textContent = 'Add / Edit Catalog Entry';
+  document.getElementById('patch-editor-title').textContent = window.pesAdminT ? window.pesAdminT('sec.patch_editor') : 'Add / Edit Catalog Entry';
   document.getElementById('patch-form').reset();
   document.getElementById('p_enabled').checked = true;
+  document.querySelectorAll('#p_requires_list .p-req-cb').forEach(cb => { cb.checked = false; });
+  const det = document.getElementById('p_requires_details');
+  if (det) det.open = false;
+  refreshPatchRequiresList('');
 }
+document.addEventListener('DOMContentLoaded', () => {
+  const nameInput = document.getElementById('p_name');
+  if (nameInput) {
+    nameInput.addEventListener('input', () => refreshPatchRequiresList(nameInput.value));
+    nameInput.addEventListener('change', () => refreshPatchRequiresList(nameInput.value));
+  }
+  refreshPatchRequiresList(nameInput ? nameInput.value : '');
+});
+document.addEventListener('pes-admin-lang-change', syncPatchRequires);
 </script>"""
 
 
-def _render_patch_form(cpk_options: str) -> str:
+def _render_requires_picker(entries: list[dict[str, Any]]) -> str:
+    items = "".join(
+        f"<label class='req-item' data-cpk='{html.escape(str(e['name']).lower())}'>"
+        f"<input type='checkbox' class='p-req-cb' value='{html.escape(str(e['name']))}' onchange='syncPatchRequires()'>"
+        f"<span><code>{html.escape(str(e['name']))}</code>"
+        f" <span class='muted'>{html.escape(str(e.get('title') or ''))}</span></span></label>"
+        for e in entries
+    )
+    empty_cls = "muted req-empty hidden" if entries else "muted req-empty"
+    return (
+        "<input type='hidden' name='requires' id='p_requires' value=''>"
+        "<details class='req-picker' id='p_requires_details'>"
+        "<summary id='p_requires_summary'>Tidak ada</summary>"
+        f"<div class='req-list' id='p_requires_list'>{items}"
+        f"<div class='{empty_cls}' id='p_requires_empty' data-i18n='patch.req_empty'>Belum ada CPK lain di katalog.</div>"
+        "</div></details>"
+    )
+
+
+def _render_patch_form(cpk_options: str, entries: list[dict[str, Any]]) -> str:
+    req_picker = _render_requires_picker(entries)
     return f"""<div class="card" id="patch-editor-card">
   <div class="card-head"><h2 id="patch-editor-title" data-i18n="sec.patch_editor">Add / Edit Catalog Entry</h2></div>
   <form id="patch-form" method="POST" action="/admin/patches/save">
@@ -123,7 +194,7 @@ def _render_patch_form(cpk_options: str) -> str:
       <div class="field"><label>Load Order (0&ndash;99999)</label><input type="number" name="order" id="p_order" min="0" max="99999" value="10"></div>
       <div class="field"><label>DP Ver (0&ndash;400)</label><input type="number" name="dp_ver" id="p_dp_ver" min="0" max="400" value="400"></div>
       <div class="field"><label>EXE Ver (0&ndash;10502)</label><input type="number" name="exe_ver" id="p_exe_ver" min="0" max="10502" value="10500"></div>
-      <div class="field"><label>Requires (comma-separated CPKs)</label><input type="text" name="requires" id="p_requires" placeholder="revived_base.cpk"></div>
+      <div class="field"><label>Requires</label>{req_picker}</div>
       <div class="field"><label>Custom URL (optional)</label><input type="text" name="url" id="p_url" maxlength="2048" placeholder="Leave empty for /dlc/&lt;name&gt;"></div>
       <div class="field"><label>Mirrors (comma/newline, max 8)</label><input type="text" name="mirrors" id="p_mirrors" placeholder="https://cdn.example.org/patch.cpk"></div>
       <div class="field"><label>Description (max 500)</label><input type="text" name="description" id="p_description" maxlength="500"></div>
@@ -190,5 +261,5 @@ def render_patch_catalog_section(summary: dict[str, Any] | None) -> tuple[str, s
     <tbody>{rows_html}</tbody>
   </table></div>
 </div>
-{_render_patch_form(cpk_options)}"""
+{_render_patch_form(cpk_options, entries)}"""
     return html_out, _PATCH_SCRIPT.replace("__PATCH_JSON__", safe_json)

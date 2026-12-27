@@ -190,6 +190,32 @@ class AdminUiRevampTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(xss, login_html)
         self.assertIn("&lt;script&gt;", login_html)
 
+    async def test_patch_requires_details_checkbox_picker(self) -> None:
+        port = self.http.bound_port
+        dlc_dir = Path(self.cfg.dlc_dir)
+        dlc_dir.mkdir(parents=True, exist_ok=True)
+        for fname in ("revived_base.cpk", "revived_kits.cpk"):
+            (dlc_dir / fname).write_bytes(b"CPK " + b"\x00" * 128)
+        ok1, _ = self.http.patch_catalog.save_entry({"name": "revived_base.cpk", "title": "Base Pack", "order": "10"})
+        ok2, _ = self.http.patch_catalog.save_entry(
+            {"name": "revived_kits.cpk", "title": "Kits Pack", "order": "20", "requires": "revived_base.cpk"}
+        )
+        self.assertTrue(ok1 and ok2)
+
+        st, _, raw = await _http_get(port, "/admin")
+        self.assertEqual(st, 200)
+        page = raw.decode("utf-8")
+
+        self.assertNotIn('type="text" name="requires"', page)
+        self.assertIn("name='requires' id='p_requires'", page)
+        self.assertIn("<details class='req-picker' id='p_requires_details'>", page)
+        self.assertIn("<summary id='p_requires_summary'>Tidak ada</summary>", page)
+        self.assertIn("class='p-req-cb' value='revived_base.cpk'", page)
+        self.assertIn("class='p-req-cb' value='revived_kits.cpk'", page)
+        self.assertIn("refreshPatchRequiresList", page)
+        self.assertIn("syncPatchRequires", page)
+        self.assertIsNone(re.search(r"""\sstyle\s*=\s*['"]""", page, flags=re.IGNORECASE))
+
 
 if __name__ == "__main__":
     unittest.main()
