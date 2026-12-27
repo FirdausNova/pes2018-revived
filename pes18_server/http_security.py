@@ -12,8 +12,62 @@ import urllib.parse
 from collections import deque
 from typing import Any
 
+from .web_security import is_trusted_proxy
+
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _LOOPBACK_IPS = frozenset({"127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost"})
+
+
+def is_same_origin_admin_request(
+    peer_ip: str, headers: dict[str, str], cfg: Any, bound_port: int
+) -> bool:
+    """Allow requests without Origin; if Origin is present, require exact match with this server."""
+    if "origin" not in headers:
+        return True
+    origin = str(headers.get("origin") or "").strip()
+    if not origin or origin.lower() == "null":
+        return False
+    try:
+        parsed = urllib.parse.urlsplit(origin)
+        origin_port = parsed.port
+    except ValueError:
+        return False
+    if (
+        parsed.scheme.lower() not in ("http", "https")
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.path
+        or parsed.query
+        or parsed.fragment
+    ):
+        return False
+    trusted = getattr(cfg, "trusted_proxies", []) or []
+    behind_proxy = is_trusted_proxy(peer_ip, trusted)
+    expected_scheme = (
+        "https"
+        if (behind_proxy and str(headers.get("x-forwarded-proto") or "").strip().lower() == "https")
+        else "http"
+    )
+    if parsed.scheme.lower() != expected_scheme:
+        return False
+    default_port = 443 if expected_scheme == "https" else 80
+    o_host = parsed.hostname.lower()
+    o_port = origin_port if origin_port is not None else default_port
+
+    host_hdr = str(headers.get("host") or "").strip()
+    if host_hdr:
+        try:
+            hp = urllib.parse.urlsplit(f"{expected_scheme}://{host_hdr}")
+            h_port = hp.port
+        except ValueError:
+            return False
+        if not hp.hostname or hp.path or hp.query or hp.fragment or hp.username or hp.password:
+            return False
+        return o_host == hp.hostname.lower() and o_port == (h_port if h_port is not None else default_port)
+
+    pub = str(getattr(cfg, "public_host", "127.0.0.1") or "127.0.0.1").strip().lower()
+    return o_host in {pub, "127.0.0.1", "localhost", "::1"} and o_port == int(bound_port)
 
 
 def validate_png_image(
@@ -130,12 +184,16 @@ class SecurityHttpMixin:
         return bool(cookie_val) and hmac.compare_digest(cookie_val, expected)
 
     def _check_http_security(
-        self, peer_ip: str, path: str, headers: dict[str, str]
+        self, peer_ip: str, path: str, headers: dict[str, str], method: str = "GET"
     ) -> tuple[int, str, bytes] | None:
         ok, retry_after = self._rate_limiter.allow(peer_ip)
         if not ok:
             hdr = f"application/json; charset=utf-8\r\nRetry-After: {retry_after}"
             return 429, hdr, json.dumps({"ok": False, "error": "Rate limit exceeded"}).encode("utf-8")
+        if method == "POST" and (path == "/admin" or path.startswith("/admin/")):
+            port = int(getattr(self, "bound_port", getattr(self.cfg, "http_port", 8080)))
+            if not is_same_origin_admin_request(peer_ip, headers, self.cfg, port):
+                return 403, "text/plain; charset=utf-8", b"Forbidden: Cross-origin admin POST rejected"
         if not self._is_protected_path(path):
             return None
         if getattr(self.cfg, "admin_localhost_only", False) and peer_ip not in _LOOPBACK_IPS:

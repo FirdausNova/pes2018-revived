@@ -159,7 +159,7 @@ class Pes18HttpServer(
                 await self._send_response(writer, 413, "text/plain", b"Payload too large")
                 return
             parsed_path = urllib.parse.urlsplit(target).path
-            blocked = self._check_http_security(peer_ip, parsed_path, headers)
+            blocked = self._check_http_security(peer_ip, parsed_path, headers, method=method)
             if blocked is not None:
                 await self._send_response(writer, *blocked)
                 return
