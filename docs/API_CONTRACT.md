@@ -674,13 +674,13 @@ Returns enabled online competitions, their current qualifier/playoff/finished st
 
 ### 5.16 Leaderboards — `GET /api/web/v1/leaderboards`
 
-Returns multi-category leaderboard entries from existing DB tables (`players` and `NORMAL_END` non-`VSCOM` `matches`).
+Returns multi-category leaderboard entries from existing DB tables (`players`, `NORMAL_END` non-`VSCOM` `matches`, and `match_events`).
 
 - **Auth:** Public (none). Shares the `public` rate limit (`60 / 60s` per resolved `client_ip`).
 - **Request:** Optional query `?limit=10` (`1`–`50` per category, default `10`).
-- **Response (`200 OK`):** `{"ok": true, "items": [{"metric", "name", "detail", "value", "teamId"?, "image"?}, ...]}`
-  - Stage 1 categories: `active`, `goals`, `defence` (min 5 matches), `teams` (includes `teamId` + `image`).
-  - `scorers` and `assists` will be added in Stage 2 (`match_goal_events`).
+- **Response (`200 OK`):** `{"ok": true, "items": [{"metric", "name", "detail", "value", "teamId"?, "playerId"?, "image"?}, ...]}`
+  - Categories: `active`, `goals`, `defence` (min 5 matches), `teams` (includes `teamId` + `image`), `scorers`, and `assists`.
+  - `scorers` and `assists`: aggregated from `match_events` joined with `matches` using the same match filter (`gameend_reason = 'NORMAL_END'` and `UPPER(match_category) != 'VSCOM'`). Own goals (`is_own_goal = 1`) and penalty shootout kicks are excluded. Each entry includes `name`, `detail` (catalog club name if available, otherwise `""`), `value`, `playerId`, and `image` (`/api/web/v1/assets/player/<id>.png`). Footballers not present in the active catalog are skipped (never emitted as `Player #<id>`).
 - **Errors:** `400` (`INVALID_PARAM`), `403`, `405`, `429`.
 
 ### 5.17 myClub PvP Rankings — `GET /api/web/v1/myclub/pvp`
