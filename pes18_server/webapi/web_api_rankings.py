@@ -32,6 +32,58 @@ def _club_info_for_pid(db: Any, pid: int) -> tuple[str, int]:
     return _resolve_public_player_name(db, "", pid), 0
 
 
+def _resolve_leaderboard_footballer(gpid: int) -> tuple[str, str] | None:
+    """Return (name, team_detail) for a catalog footballer, or None if unknown."""
+    if gpid <= 0:
+        return None
+    summary = get_player_summary(gpid)
+    name = str(summary.get("name") or "").strip()
+    if not name or name == f"Player #{gpid}":
+        return None
+    team_id = int(summary.get("team_id") or 0)
+    raw_team = str(summary.get("team_name") or "").strip()
+    if not raw_team or raw_team == f"Club #{team_id}" or raw_team == "Free Agent":
+        detail = ""
+    else:
+        detail = raw_team
+    return name, detail
+
+
+def _leaderboard_event_metrics(db: Any, metric: str, id_col: str, top_n: int) -> list[dict[str, Any]]:
+    """Aggregate scorers or assists from match_events on NORMAL_END non-VSCOM matches."""
+    rows = db._conn.execute(
+        f"""
+        SELECT e.{id_col} AS gpid, COUNT(*) AS cnt
+          FROM match_events e
+          JOIN matches m ON m.id = e.match_row_id
+         WHERE m.gameend_reason = 'NORMAL_END'
+           AND UPPER(m.match_category) != 'VSCOM'
+           AND e.is_own_goal = 0
+           AND e.{id_col} > 0
+         GROUP BY e.{id_col}
+         ORDER BY cnt DESC, e.{id_col} ASC
+        """
+    ).fetchall()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        gpid = int(r["gpid"] or 0)
+        resolved = _resolve_leaderboard_footballer(gpid)
+        if resolved is None:
+            continue
+        name, detail = resolved
+        out.append({
+            "metric": metric,
+            "name": name,
+            "detail": detail,
+            "value": int(r["cnt"]),
+            "playerId": gpid,
+            "image": player_asset_url(gpid),
+        })
+        if len(out) >= top_n:
+            break
+    return out
+
+
 def build_leaderboards_payload(db: Any, *, limit: int = DEFAULT_LEADERBOARD_LIMIT) -> dict[str, Any]:
     top_n = _clamp(limit, DEFAULT_LEADERBOARD_LIMIT, MAX_RANKING_LIMIT)
     items: list[dict[str, Any]] = []
@@ -90,6 +142,8 @@ def build_leaderboards_payload(db: Any, *, limit: int = DEFAULT_LEADERBOARD_LIMI
             "teamId": tid,
             "image": club_asset_url(tid),
         })
+    items.extend(_leaderboard_event_metrics(db, "scorers", "goal_gameplayer_id", top_n))
+    items.extend(_leaderboard_event_metrics(db, "assists", "assist_gameplayer_id", top_n))
     return {"ok": True, "items": items}
 
 
