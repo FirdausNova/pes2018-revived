@@ -374,7 +374,7 @@ class CoopMatchingHandlersMixin:
         vrm = self.db.get_room_for_player(pid)
         if rm is not None:
             rm.is_game, rm.room_phase, rm.is_myclub_mode = "YES", "GAME", is_myclub
-            rm.goals.clear(); rm.pk_goals.clear(); rm.phases.clear(); rm.shootout_gtimer = None; rm.verdict_pushed = False; rm.verdict_body = None
+            rm.goals.clear(); rm.pk_goals.clear(); rm.goal_events.clear(); rm.phase_timers.clear(); rm.phases.clear(); rm.shootout_gtimer = None; rm.verdict_pushed = False; rm.verdict_body = None
             self.db.quickmatch_relay_checks.pop(-rm.room_id, None)
             self.db.myclub_coop_elected.pop(rm.room_id, None)
         if vrm is not None:

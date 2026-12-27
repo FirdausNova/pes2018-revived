@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from .match_events import GoalTelemetry
+
 
 @dataclass
 class AccountRecord:
@@ -106,6 +108,8 @@ class RoomRecord:
     teams: dict[int, int] = field(default_factory=dict)
     goals: set[tuple[int, str]] = field(default_factory=set)
     pk_goals: set[tuple[int, str]] = field(default_factory=set)
+    goal_events: list[GoalTelemetry] = field(default_factory=list)
+    phase_timers: dict[str, int] = field(default_factory=dict)
     shootout_gtimer: int | None = None
     verdict_pushed: bool = False
     verdict_body: dict[str, Any] | None = None
@@ -132,6 +136,8 @@ class RoomRecord:
         self.teams.clear()
         self.goals.clear()
         self.pk_goals.clear()
+        self.goal_events.clear()
+        self.phase_timers.clear()
         self.shootout_gtimer = None
         self.verdict_pushed = False
         self.verdict_body = None

@@ -48,6 +48,8 @@ class CoopRoomRecord:
     is_myclub_mode: bool = False
     goals: set[tuple[int, str]] = field(default_factory=set)
     pk_goals: set[tuple[int, str]] = field(default_factory=set)
+    goal_events: list[Any] = field(default_factory=list)
+    phase_timers: dict[str, int] = field(default_factory=dict)
     phases: dict[int, str] = field(default_factory=dict)
     shootout_gtimer: int | None = None
     verdict_pushed: bool = False
@@ -78,7 +80,6 @@ class CoopStoreMixin(CoopSocialStoreMixin):
                 match_data TEXT NOT NULL DEFAULT '',
                 match_data_size INTEGER NOT NULL DEFAULT 0
             );
-
             CREATE TABLE IF NOT EXISTS clans (
                 clan_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 owner_pid INTEGER UNIQUE NOT NULL,
@@ -87,7 +88,6 @@ class CoopStoreMixin(CoopSocialStoreMixin):
                 enable_request TEXT NOT NULL DEFAULT 'YES',
                 created_at INTEGER NOT NULL
             );
-
             CREATE TABLE IF NOT EXISTS clan_members (
                 clan_id INTEGER NOT NULL,
                 pid INTEGER NOT NULL,
