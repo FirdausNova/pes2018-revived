@@ -8,10 +8,10 @@ import logging
 import time
 from typing import Any
 
-from .config import RESULT_OK, ServerConfig
-from .store.dlc_store import DlcStore
-from .store.info_store import default_eula_text
-from .portal_ui import render_portal_page
+from ..config import RESULT_OK, ServerConfig
+from ..store.dlc_store import DlcStore
+from ..store.info_store import default_eula_text
+from ..portal_ui import render_portal_page
 
 log = logging.getLogger("pes18.http")
 

@@ -7,7 +7,7 @@ import json
 import struct
 import unittest
 
-from pes18_server.http_security import PNG_SIGNATURE, SlidingWindowRateLimiter, validate_png_image
+from pes18_server.httpd.http_security import PNG_SIGNATURE, SlidingWindowRateLimiter, validate_png_image
 from tests.helpers import ServerTestCase
 
 

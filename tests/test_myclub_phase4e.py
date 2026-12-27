@@ -116,7 +116,7 @@ class TestMyClubPhase4e(unittest.TestCase):
 
     def test_unlock_modes_online_challenge_wdl_and_store_flow(self) -> None:
         import json as _json
-        from pes18_server.http_server import Pes18HttpServer
+        from pes18_server.httpd.http_server import Pes18HttpServer
         from pes18_server.myclub_store.compev_banners import get_compev_default_asset
 
         # 1. Main menu unlocks Friendly Match (all 3 enable flags YES) + Competitions + Online Challenge Cup
@@ -279,7 +279,7 @@ class TestMyClubPhase4e(unittest.TestCase):
 
     def test_web_rest_api_club_switch_custom_inbox_and_custom_news(self) -> None:
         import json as _json
-        from pes18_server.http_server import Pes18HttpServer
+        from pes18_server.httpd.http_server import Pes18HttpServer
 
         http = Pes18HttpServer(self.cfg, self.db)
 

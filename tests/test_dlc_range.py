@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from pes18_server import http_portal
+from pes18_server.httpd import http_portal
 from tests.helpers import ServerTestCase
 from tests.test_web_api_public import _http_req
 

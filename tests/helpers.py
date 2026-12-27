@@ -11,7 +11,7 @@ from pes18_server.config import LobbyConfig, ServerConfig
 from pes18_server.crypto import NclCryptBlowfish
 from pes18_server.database import Database
 from pes18_server.handlers import CommandDispatcher
-from pes18_server.http_server import Pes18HttpServer
+from pes18_server.httpd.http_server import Pes18HttpServer
 from pes18_server.mio import (
     MioMessageAssembler,
     encode_message_frames,

@@ -6,14 +6,14 @@ import json
 import urllib.parse
 from typing import Any
 
-from .myclub_store.recruit_catalog import (
+from ..myclub_store.recruit_catalog import (
     activate_local_cpk_catalog,
     get_player_summary,
     list_catalog_nations,
     list_catalog_teams,
     search_catalog_players,
 )
-from .myclub_store.recruit_pool import compute_rate_info, filter_players_for_agent
+from ..myclub_store.recruit_pool import compute_rate_info, filter_players_for_agent
 
 
 class AdminMyClubHttpMixin:

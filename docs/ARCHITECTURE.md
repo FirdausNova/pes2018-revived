@@ -52,17 +52,17 @@ Key ideas:
 | File | Responsibility |
 |---|---|
 | `pes18_server/tcp_server.py` | Asyncio TCP gate server (port 10000). Connection loop, frame assembly, dispatch, push delivery |
-| `pes18_server/http_server.py` | Asyncio HTTP server: `GateInfo.php`, `CMD_AUTH_STEAM`, `/avatar`, `/flow` (`CMD_GET_DLC_FILELIST`), `/division_rank*`, `/rank*`, `/banner`, `/logo`, `/adfile`, `/info/`, `/health`, plus `/` & `/downloads` (portal) and `/dlc/<file>` (chunked streaming) |
-| `pes18_server/http_portal.py` | `PortalHttpHandlersMixin`: public player portal (`GET /`, `GET /downloads`) and 1 MB chunked disk streaming for `GET/HEAD /dlc/<file>` |
-| `pes18_server/http_web_api.py` | `WebApiHttpMixin`: `/api/web/v1/*` JSON endpoints (Bearer-only auth, CORS allowlist, HTTPS proxy enforcement, per-endpoint rate limits) |
+| `pes18_server/httpd/http_server.py` | Asyncio HTTP server: `GateInfo.php`, `CMD_AUTH_STEAM`, `/avatar`, `/flow` (`CMD_GET_DLC_FILELIST`), `/division_rank*`, `/rank*`, `/banner`, `/logo`, `/adfile`, `/info/`, `/health`, plus `/` & `/downloads` (portal) and `/dlc/<file>` (chunked streaming) |
+| `pes18_server/httpd/http_portal.py` | `PortalHttpHandlersMixin`: public player portal (`GET /`, `GET /downloads`) and 1 MB chunked disk streaming for `GET/HEAD /dlc/<file>` |
+| `pes18_server/httpd/http_web_api.py` | `WebApiHttpMixin`: `/api/web/v1/*` JSON endpoints (Bearer-only auth, CORS allowlist, HTTPS proxy enforcement, per-endpoint rate limits) |
 | `pes18_server/webapi/web_security.py` | Proxy-aware client IP resolution, HTTPS check, exact CORS matching, and multi-bucket sliding-window rate limiter for `/api/web/v1/*` |
 | `pes18_server/webapi/web_api_public.py` | Public `/api/web/v1/*` payload builders (`status`, `launcher`, `modes`, `changelog`) |
 | `pes18_server/webapi/web_api_player.py` | Authenticated `/api/web/v1/me/*` payload builders (`profile`, `stats`) |
 | `pes18_server/portal_ui.py` | HTML renderer for the public Player Portal (server status, `hosts` guide, active LiveUpdate status, optional license patch manifest downloads) |
 | `pes18_server/store/dlc_store.py` | LiveUpdate CPK hosting store (`dlc/liveupdate.json`, `patch_manifest.json` reader, safe `/dlc/` path resolution, MD5/SHA-256 verification) |
 | `pes18_server/cpk.py` | Pure-Python CRIWARE CPK v7.14 reader/writer (`@UTF`, `TOC `, `ETOC`) and 3,080-byte `DpFileList.bin` codec |
-| `pes18_server/http_admin.py` | `AdminHttpHandlersMixin`: `/admin` routes for session management, LiveUpdate CPK upload/toggle/delete, custom Online Information / Privacy Policy CRUD, custom cup CRUD, banner/logo upload, and `[Test Only]` Playoff start/reset |
-| `pes18_server/http_admin_myclub.py` | `AdminMyClubHttpMixin`: `/admin/myclub/*` routes for Special Agent CRUD, atomic GP/Coins Top-Up, local CPK rescan, and JSON search/preview endpoints |
+| `pes18_server/httpd/http_admin.py` | `AdminHttpHandlersMixin`: `/admin` routes for session management, LiveUpdate CPK upload/toggle/delete, custom Online Information / Privacy Policy CRUD, custom cup CRUD, banner/logo upload, and `[Test Only]` Playoff start/reset |
+| `pes18_server/httpd/http_admin_myclub.py` | `AdminMyClubHttpMixin`: `/admin/myclub/*` routes for Special Agent CRUD, atomic GP/Coins Top-Up, local CPK rescan, and JSON search/preview endpoints |
 | `pes18_server/admin/admin_ui.py` | HTML page layout, styles, Custom Cup Editor form & JS for `/admin` |
 | `pes18_server/admin/admin_myclub_ui.py` | HTML panel renderer for the `/admin` visual myClub Special Agent Editor (league checkboxes, club/player pickers, live preview, GP/Coins Top-Up) |
 | `pes18_server/admin/admin_myclub_js.py` | Client-side JavaScript for `/admin` club/player search pickers, chip tags, and live pool/odds preview |
@@ -185,7 +185,7 @@ run_server.py
 | A new `CMD_*` for scores, verdicts, or match history | `handlers/results.py` |
 | A whole new feature (PES LEAGUE, myClub, Team Play 11v11) | A new `handlers/<feature>.py` mixin, plus a `*_store.py` mixin if it needs persistence |
 | A new SQLite table | A new `*_store.py` mixin with its own `_init_*_schema()`, called from `Database.__init__` |
-| A new HTTP endpoint or `/admin` control | `http_server.py` (route tables) + `admin/admin_ui.py` (HTML rendering) |
+| A new HTTP endpoint or `/admin` control | `httpd/http_server.py` (route tables) + `admin/admin_ui.py` (HTML rendering) |
 | A new constant verified from the binary | `config.py`, with the virtual address in a comment |
 
 ### Recipe: add a new command

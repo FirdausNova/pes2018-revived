@@ -15,8 +15,8 @@ import logging
 import time
 from typing import Any
 
-from .config import RESULT_OK
-from .handlers.myclub_store_shop import STORE_COIN_PRODUCTS, credit_store_product_coins
+from ..config import RESULT_OK
+from ..handlers.myclub_store_shop import STORE_COIN_PRODUCTS, credit_store_product_coins
 
 log = logging.getLogger("pes18.http.store")
 

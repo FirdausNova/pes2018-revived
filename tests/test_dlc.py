@@ -21,7 +21,7 @@ from pes18_server.cpk import (
 from pes18_server.database import Database
 from pes18_server.store.dlc_store import DlcStore, format_wu_version_str, sanitize_dlc_filename
 from pes18_server.handlers import ClientSession, CommandDispatcher
-from pes18_server.http_server import Pes18HttpServer
+from pes18_server.httpd.http_server import Pes18HttpServer
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:

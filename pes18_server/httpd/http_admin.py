@@ -7,11 +7,11 @@ import urllib.parse
 from pathlib import Path
 from typing import Any
 
-from .admin.admin_ui import render_admin_page
-from .database import Database
+from ..admin.admin_ui import render_admin_page
+from ..database import Database
 from .http_security import validate_png_image
 
-_STATIC_DIR = Path(__file__).resolve().parent / "static"
+_STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 _ADMIN_ASSETS: dict[str, tuple[str, str, str]] = {
     "/admin/assets/admin.css": ("admin.css", "text/css; charset=utf-8", "public, max-age=300"),
     "/admin/assets/admin.js": ("admin.js", "application/javascript; charset=utf-8", "public, max-age=300"),

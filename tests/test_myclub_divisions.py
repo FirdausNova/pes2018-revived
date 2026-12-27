@@ -11,7 +11,7 @@ from typing import Any
 from pes18_server.config import RESULT_OK, ServerConfig
 from pes18_server.database import Database
 from pes18_server.handlers import ClientSession, CommandDispatcher
-from pes18_server.http_server import Pes18HttpServer
+from pes18_server.httpd.http_server import Pes18HttpServer
 from pes18_server.msgpack_codec import packb, unpackb
 from pes18_server.myclub_store import MYCLUB_SCHEMA_VERSION
 
