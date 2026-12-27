@@ -55,9 +55,9 @@ Key ideas:
 | `pes18_server/http_server.py` | Asyncio HTTP server: `GateInfo.php`, `CMD_AUTH_STEAM`, `/avatar`, `/flow` (`CMD_GET_DLC_FILELIST`), `/division_rank*`, `/rank*`, `/banner`, `/logo`, `/adfile`, `/info/`, `/health`, plus `/` & `/downloads` (portal) and `/dlc/<file>` (chunked streaming) |
 | `pes18_server/http_portal.py` | `PortalHttpHandlersMixin`: public player portal (`GET /`, `GET /downloads`) and 1 MB chunked disk streaming for `GET/HEAD /dlc/<file>` |
 | `pes18_server/http_web_api.py` | `WebApiHttpMixin`: `/api/web/v1/*` JSON endpoints (Bearer-only auth, CORS allowlist, HTTPS proxy enforcement, per-endpoint rate limits) |
-| `pes18_server/web_security.py` | Proxy-aware client IP resolution, HTTPS check, exact CORS matching, and multi-bucket sliding-window rate limiter for `/api/web/v1/*` |
-| `pes18_server/web_api_public.py` | Public `/api/web/v1/*` payload builders (`status`, `launcher`, `modes`, `changelog`) |
-| `pes18_server/web_api_player.py` | Authenticated `/api/web/v1/me/*` payload builders (`profile`, `stats`) |
+| `pes18_server/webapi/web_security.py` | Proxy-aware client IP resolution, HTTPS check, exact CORS matching, and multi-bucket sliding-window rate limiter for `/api/web/v1/*` |
+| `pes18_server/webapi/web_api_public.py` | Public `/api/web/v1/*` payload builders (`status`, `launcher`, `modes`, `changelog`) |
+| `pes18_server/webapi/web_api_player.py` | Authenticated `/api/web/v1/me/*` payload builders (`profile`, `stats`) |
 | `pes18_server/portal_ui.py` | HTML renderer for the public Player Portal (server status, `hosts` guide, active LiveUpdate status, optional license patch manifest downloads) |
 | `pes18_server/dlc_store.py` | LiveUpdate CPK hosting store (`dlc/liveupdate.json`, `patch_manifest.json` reader, safe `/dlc/` path resolution, MD5/SHA-256 verification) |
 | `pes18_server/cpk.py` | Pure-Python CRIWARE CPK v7.14 reader/writer (`@UTF`, `TOC `, `ETOC`) and 3,080-byte `DpFileList.bin` codec |

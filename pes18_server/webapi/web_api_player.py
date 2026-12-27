@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from .player_name import is_player_name_taken
+from ..player_name import is_player_name_taken
 from .web_api_public import iso_utc
 
 VALID_MATCH_CATEGORIES: frozenset[str] = frozenset(

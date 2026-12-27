@@ -12,7 +12,7 @@ import urllib.parse
 from collections import deque
 from typing import Any
 
-from .web_security import is_trusted_proxy
+from .webapi.web_security import is_trusted_proxy
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _LOOPBACK_IPS = frozenset({"127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost"})

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .myclub_store.recruit_catalog import get_player_summary, get_team_name
+from ..myclub_store.recruit_catalog import get_player_summary, get_team_name
 from .web_api_feeds import (
     _resolve_public_player_name,
     club_asset_url,
