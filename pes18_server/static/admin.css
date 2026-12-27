@@ -136,6 +136,26 @@ p {
   padding: 18px 18px 14px;
   border-bottom: 1px solid var(--border);
   background: linear-gradient(180deg, #132534 0%, var(--rail) 100%);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.drawer-close {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: var(--btn-sec);
+  color: var(--text);
+  font-size: 20px;
+  line-height: 1;
+  flex-shrink: 0;
 }
 
 .brand-kicker {
@@ -315,9 +335,12 @@ p {
 .menu-toggle svg {
   width: 20px;
   height: 20px;
+  display: block;
+  flex-shrink: 0;
   stroke: currentColor;
   fill: none;
-  stroke-width: 2;
+  stroke-width: 2.2;
+  stroke-linecap: round;
 }
 
 .page-title {
@@ -439,7 +462,7 @@ p {
 /* Cards & Metrics */
 .metrics-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -731,6 +754,12 @@ button.warn:hover,
 .btn.warn:hover {
   background: var(--warn-hover);
   border-color: var(--warn-hover);
+}
+
+button.menu-toggle,
+button.drawer-close,
+button.alert-close {
+  padding: 0;
 }
 
 /* Badges */
@@ -1136,12 +1165,22 @@ tbody tr:last-child td {
   }
 }
 
+@media (max-width: 1200px) {
+  .metrics-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 960px) {
   .app-shell {
     grid-template-columns: 1fr;
   }
 
   .menu-toggle {
+    display: inline-flex;
+  }
+
+  .drawer-close {
     display: inline-flex;
   }
 

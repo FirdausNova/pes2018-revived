@@ -82,9 +82,12 @@ def _render_sidebar(counts: dict[str, str]) -> str:
     return (
         '<aside class="sidebar" id="admin-sidebar" aria-label="Menu Admin">'
         '  <div class="brand">'
-        '    <div class="brand-kicker">PES 2018 REVIVED</div>'
-        '    <div class="brand-title">Admin Console</div>'
-        '    <div class="brand-sub">Panel Server &amp; Katalog</div>'
+        '    <div>'
+        '      <div class="brand-kicker">PES 2018 REVIVED</div>'
+        '      <div class="brand-title">Admin Console</div>'
+        '      <div class="brand-sub">Panel Server &amp; Katalog</div>'
+        '    </div>'
+        '    <button type="button" class="drawer-close" id="nav-close" aria-label="Tutup menu">&times;</button>'
         "  </div>"
         f'  <nav class="side-nav">{nav_html}</nav>'
         '  <div class="sidebar-foot"><span class="status-dot">Server Online</span></div>'

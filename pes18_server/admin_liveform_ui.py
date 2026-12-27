@@ -61,21 +61,21 @@ def _render_liveform_table(summary: dict[str, Any]) -> str:
     )
     body = "".join(rows_html) or '<tr data-empty-row="1"><td colspan="5" class="muted">Belum ada rating kondisi mingguan yang diatur.</td></tr>'
     return (
-        "<div class='table-toolbar mt-md'>"
-        "  <div class='search-group'>"
-        "    <input type='search' class='table-search' data-search-target='tbl-liveform' placeholder='Cari nama pemain, ID, atau klub...'>"
-        "    <select data-filter-target='tbl-liveform' data-filter-col='0' aria-label='Filter form'>"
-        "      <option value=''>Semua Form (A-E)</option>"
-        "      <option value='A'>Form A</option><option value='B'>Form B</option>"
-        "      <option value='C'>Form C</option><option value='D'>Form D</option>"
-        "      <option value='E'>Form E</option>"
-        "    </select>"
-        "  </div>"
-        "  <span class='table-count' data-search-count='tbl-liveform'></span>"
-        "</div>"
-        "<div class='table-wrap table-tall'><table id='tbl-liveform'>"
-        "<thead><tr><th>Form</th><th>Player</th><th>OVR</th><th>Club</th><th>Action</th></tr></thead>"
-        f"<tbody>{body}</tbody></table></div>{extra_note}"
+        '<div class="table-toolbar mt-md">'
+        '  <div class="search-group">'
+        '    <input type="search" class="table-search" data-search-target="tbl-liveform" placeholder="Cari nama pemain, ID, atau klub...">'
+        '    <select data-filter-target="tbl-liveform" data-filter-col="0" aria-label="Filter form">'
+        '      <option value="">Semua Form (A-E)</option>'
+        '      <option value="A">Form A</option><option value="B">Form B</option>'
+        '      <option value="C">Form C</option><option value="D">Form D</option>'
+        '      <option value="E">Form E</option>'
+        '    </select>'
+        '  </div>'
+        '  <span class="table-count" data-search-count="tbl-liveform"></span>'
+        '</div>'
+        '<div class="table-wrap table-tall"><table id="tbl-liveform">'
+        '<thead><tr><th>Form</th><th>Player</th><th>OVR</th><th>Club</th><th>Action</th></tr></thead>'
+        f'<tbody>{body}</tbody></table></div>{extra_note}'
     )
 
 

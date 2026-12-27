@@ -229,6 +229,7 @@
     });
 
     const toggle = document.getElementById("nav-toggle");
+    const closeBtn = document.getElementById("nav-close");
     const sidebar = document.getElementById("admin-sidebar");
     const backdrop = document.getElementById("nav-backdrop");
     if (toggle && sidebar && backdrop) {
@@ -238,6 +239,7 @@
         backdrop.classList.toggle("open", open);
         toggle.setAttribute("aria-expanded", open ? "true" : "false");
       });
+      if (closeBtn) closeBtn.addEventListener("click", closeDrawer);
       backdrop.addEventListener("click", closeDrawer);
       document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") closeDrawer();
