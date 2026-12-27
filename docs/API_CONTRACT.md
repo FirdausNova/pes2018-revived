@@ -563,7 +563,7 @@ Returns recent completed or interrupted matches from the `matches` table ordered
     - `type`: always `"goal"`.
     - `side`: `"home"` or `"away"` (team awarded the goal).
     - `minute`: estimated integer match minute derived from `gtimer` + `CMD_CHANGE_GAMEPHASE` checkpoints, clamped to `45` (1st half), `90` (2nd half), `105` (ET 1st), and `120` (ET 2nd). Stoppage `added` is omitted because `PES2018.exe` does not transmit stoppage-time boundaries.
-    - `player_name`: optional plain footballer name resolved from the active CPK/DP4 catalog (`"<Name> (OG)"` for own goals where `goal_side != goal_player_side`), omitted when the scorer ID cannot be verified. Assist metadata is stored in SQLite (`match_goal_events`) but not yet exposed in the public API.
+    - `player_name`: optional plain footballer name resolved from the active CPK/DP4 catalog (`"<Name> (OG)"` for own goals where `goal_side != goal_player_side`), omitted when the scorer ID cannot be verified. Assist metadata is stored in SQLite (`match_events`) but not yet exposed in the public API.
   - `status`: `"final"` when `gameend_reason == "NORMAL_END"`, otherwise `"interrupted"`.
   - `playedAt`: ISO-8601 UTC string from `played_at` (`null` if unset).
   - Real DB data only (`items: []` when no matches exist). Never exposes `pid`, `account_id`, `steam_id`, IP addresses, internal `vscom_<pid>_*` IDs, or `Player<pid>` fallbacks (blank names fall back to the player's current name, `"COM"` for CPU `pid == 0`, or `"Unknown"`).

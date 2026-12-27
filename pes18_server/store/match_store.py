@@ -71,7 +71,7 @@ class MatchStoreMixin:
             CREATE INDEX IF NOT EXISTS idx_matches_home_pid ON matches(home_pid, id DESC);
             CREATE INDEX IF NOT EXISTS idx_matches_away_pid ON matches(away_pid, id DESC);
 
-            CREATE TABLE IF NOT EXISTS match_goal_events (
+            CREATE TABLE IF NOT EXISTS match_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 match_row_id INTEGER NOT NULL,
                 seq INTEGER NOT NULL DEFAULT 0,
@@ -88,8 +88,8 @@ class MatchStoreMixin:
                 FOREIGN KEY (match_row_id) REFERENCES matches(id) ON DELETE CASCADE
             );
 
-            CREATE INDEX IF NOT EXISTS idx_match_goal_events_match
-                ON match_goal_events(match_row_id, minute ASC, seq ASC, id ASC);
+            CREATE INDEX IF NOT EXISTS idx_match_events_match
+                ON match_events(match_row_id, minute ASC, seq ASC, id ASC);
             """
         )
         self._conn.commit()
@@ -215,7 +215,7 @@ class MatchStoreMixin:
             return
         self._conn.executemany(
             """
-            INSERT INTO match_goal_events (
+            INSERT INTO match_events (
                 match_row_id, seq, side, minute, gtimer,
                 goal_gameplayer_id, goal_player_side, is_own_goal, player_name,
                 assist_gameplayer_id, assist_player_side, assist_name
@@ -235,7 +235,7 @@ class MatchStoreMixin:
             SELECT match_row_id, seq, side, minute, gtimer,
                    goal_gameplayer_id, goal_player_side, is_own_goal, player_name,
                    assist_gameplayer_id, assist_player_side, assist_name
-              FROM match_goal_events
+              FROM match_events
              WHERE match_row_id IN ({placeholders})
              ORDER BY match_row_id ASC, minute ASC, seq ASC, id ASC
             """,

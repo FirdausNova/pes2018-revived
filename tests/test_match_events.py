@@ -183,6 +183,19 @@ class TestMatchEventsPersistenceAndApi(unittest.TestCase):
                 match_id, room_id, played_at, home_pid, away_pid, home_name, away_name,
                 home_team_id, away_team_id, home_score, away_score, winner_side
             ) VALUES ('100101', 1, 1735000000, 1, 2, 'Alpha', 'Beta', 109, 102, 2, 1, 'WINNER_HOME');
+            -- Also simulate an unrelated legacy match_goal_events table from older experiments
+            CREATE TABLE match_goal_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                match_id TEXT,
+                mode_group TEXT,
+                event_type TEXT,
+                owner_pid INTEGER,
+                club_name TEXT,
+                team_id INTEGER,
+                gameplayer_id INTEGER,
+                gtimer INTEGER,
+                played_at INTEGER
+            );
             """
         )
         conn.commit()
