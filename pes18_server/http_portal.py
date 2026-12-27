@@ -18,6 +18,40 @@ log = logging.getLogger("pes18.http")
 STREAM_CHUNK_BYTES = 1024 * 1024
 
 
+def _parse_byte_range(range_header: str, total_size: int) -> tuple[int, int] | None:
+    """Parse a single RFC 9110 `Range: bytes=...` header, or return None for 416."""
+    raw = str(range_header or "").strip()
+    if total_size <= 0 or not raw.lower().startswith("bytes="):
+        return None
+    spec = raw[6:].strip()
+    if not spec or "," in spec or "-" not in spec:
+        return None
+    start_s, end_s = spec.split("-", 1)
+    start_s, end_s = start_s.strip(), end_s.strip()
+    if not start_s and not end_s:
+        return None
+    if not start_s:
+        if not end_s.isdigit():
+            return None
+        suffix = int(end_s)
+        if suffix <= 0:
+            return None
+        return max(0, total_size - suffix), total_size - 1
+    if not start_s.isdigit():
+        return None
+    start = int(start_s)
+    if start >= total_size:
+        return None
+    if not end_s:
+        return start, total_size - 1
+    if not end_s.isdigit():
+        return None
+    end = int(end_s)
+    if end < start:
+        return None
+    return start, min(end, total_size - 1)
+
+
 class PortalHttpHandlersMixin:
     """Public player portal and chunked DLC download mixin for Pes18HttpServer.
 
@@ -52,8 +86,9 @@ class PortalHttpHandlersMixin:
         writer: asyncio.StreamWriter,
         method: str,
         path: str,
+        headers: dict[str, str] | None = None,
     ) -> bool:
-        """Stream GET/HEAD /dlc/<filename> directly from disk in 1 MB chunks."""
+        """Stream GET/HEAD /dlc/<filename> from disk in chunks with RFC 9110 Range support."""
         if method not in ("GET", "HEAD") or not path.startswith("/dlc/"):
             return False
         filename = path[len("/dlc/") :]
@@ -64,25 +99,56 @@ class PortalHttpHandlersMixin:
             return True
 
         size = fpath.stat().st_size
-        ctype = "application/json" if fpath.suffix.lower() == ".json" else "application/octet-stream"
+        is_json = fpath.suffix.lower() == ".json"
+        ctype = "application/json" if is_json else "application/octet-stream"
+        range_hdr = str((headers or {}).get("range", "") or "").strip()
+        start, end, status_line = 0, size - 1, "200 OK"
+        extra_hdrs: list[str] = ["Accept-Ranges: bytes"]
+        if is_json:
+            extra_hdrs.append("Cache-Control: no-store")
+        if range_hdr:
+            parsed = _parse_byte_range(range_hdr, size)
+            if parsed is None:
+                resp = (
+                    f"HTTP/1.1 416 Range Not Satisfiable\r\n"
+                    f"Accept-Ranges: bytes\r\n"
+                    f"Content-Range: bytes */{size}\r\n"
+                    f"Content-Length: 0\r\n"
+                    f"Connection: close\r\n\r\n"
+                ).encode("latin1")
+                writer.write(resp)
+                await writer.drain()
+                log.info("HTTP %s /dlc/%s Range=%r -> 416", method, filename, range_hdr)
+                return True
+            start, end = parsed
+            status_line = "206 Partial Content"
+            extra_hdrs.append(f"Content-Range: bytes {start}-{end}/{size}")
+
+        content_len = (end - start + 1) if size > 0 else 0
+        hdr_block = "".join(f"{h}\r\n" for h in extra_hdrs)
         header = (
-            f"HTTP/1.1 200 OK\r\n"
+            f"HTTP/1.1 {status_line}\r\n"
             f"Content-Type: {ctype}\r\n"
-            f"Content-Length: {size}\r\n"
+            f"{hdr_block}"
+            f"Content-Length: {content_len}\r\n"
             f"Connection: close\r\n"
             f"\r\n"
         ).encode("latin1")
         writer.write(header)
         await writer.drain()
-        if method == "GET":
+        if method == "GET" and content_len > 0:
+            remaining = content_len
             with open(fpath, "rb") as f:
-                while True:
-                    chunk = f.read(STREAM_CHUNK_BYTES)
+                if start > 0:
+                    f.seek(start)
+                while remaining > 0:
+                    chunk = f.read(min(STREAM_CHUNK_BYTES, remaining))
                     if not chunk:
                         break
                     writer.write(chunk)
                     await writer.drain()
-        log.info("HTTP %s /dlc/%s -> 200 streamed (%d bytes)", method, filename, size)
+                    remaining -= len(chunk)
+        log.info("HTTP %s /dlc/%s -> %s (%d bytes)", method, filename, status_line[:3], content_len)
         return True
 
     def _handle_myclub_ranking(self, params: dict[str, str]) -> tuple[int, str, bytes]:

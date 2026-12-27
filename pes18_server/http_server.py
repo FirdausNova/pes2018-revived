@@ -163,7 +163,7 @@ class Pes18HttpServer(
             if blocked is not None:
                 await self._send_response(writer, *blocked)
                 return
-            if content_len == 0 and await self._try_stream_dlc(writer, method, parsed_path):
+            if await self._try_stream_dlc(writer, method, parsed_path, headers):
                 return
             body = await asyncio.wait_for(reader.readexactly(content_len), timeout=HTTP_READ_TIMEOUT) if content_len > 0 else b""
             status, ctype, resp_body = self._route(method, target, body)
@@ -195,7 +195,8 @@ class Pes18HttpServer(
             log.info("HTTP POST /admin/dlc/upload params=%s bytes=%d", params, len(body))
             return self._handle_admin_dlc_upload(params, body)
         if method in ("GET", "HEAD") and path.startswith("/dlc/"):
-            return self._handle_dlc_download(path[len("/dlc/") :], head_only=(method == "HEAD"))
+            data = self.dlc_store.read_dlc_file(path[len("/dlc/") :])
+            return (200, "application/octet-stream", b"" if method == "HEAD" else data) if data is not None else (404, "text/plain", b"DLC File Not Found")
 
         self._parse_request_body(body, params)
 
@@ -270,14 +271,6 @@ class Pes18HttpServer(
             resp["dlcfile_list_count"],
         )
         return 200, "application/json", json.dumps(resp).encode("utf-8")
-
-    def _handle_dlc_download(self, filename: str, head_only: bool = False) -> tuple[int, str, bytes]:
-        data = self.dlc_store.read_dlc_file(filename)
-        if data is None:
-            log.info("HTTP /dlc/%s -> 404 Not Found", filename)
-            return 404, "text/plain", b"DLC File Not Found"
-        log.info("HTTP /dlc/%s -> 200 (%d bytes)", filename, len(data))
-        return 200, "application/octet-stream", (b"" if head_only else data)
 
     @staticmethod
     def _format_ranking_entry(rank_no: int, p: Any, is_division: bool) -> dict[str, Any]:
