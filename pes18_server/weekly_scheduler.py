@@ -19,8 +19,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from .dlc_store import DlcStore
-from .liveform_store import LiveFormStore
+from .store.dlc_store import DlcStore
+from .store.liveform_store import LiveFormStore
 from .liveupdate_delta import MAX_PLAYER_WEEKLY
 
 log = logging.getLogger("pes18.weekly_auto")

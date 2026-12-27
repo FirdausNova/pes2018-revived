@@ -18,7 +18,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from pes18_server.cpk import build_dpfilelist, extract_cpk_files, read_cpk, write_cpk
-from pes18_server.dlc_store import DlcStore
+from pes18_server.store.dlc_store import DlcStore
 
 # Exact 14 LiveUpdate root .bin files opened by LiveDataSetFlow (sub_141D1E290 @ 0x14264A0D0)
 # Tuple: (filename, record_size from sub_141D1E130, max_records in v123 sub_141D21BB0:L391-431)

@@ -11,7 +11,7 @@ import urllib.parse
 from pathlib import Path
 from unittest import mock
 
-from pes18_server import patch_catalog_store
+from pes18_server.store import patch_catalog_store
 from tests.helpers import ServerTestCase
 from tests.test_web_api_public import _http_req
 

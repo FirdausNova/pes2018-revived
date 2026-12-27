@@ -19,7 +19,7 @@ from pes18_server.cpk import (
     write_cpk,
 )
 from pes18_server.database import Database
-from pes18_server.dlc_store import DlcStore, format_wu_version_str, sanitize_dlc_filename
+from pes18_server.store.dlc_store import DlcStore, format_wu_version_str, sanitize_dlc_filename
 from pes18_server.handlers import ClientSession, CommandDispatcher
 from pes18_server.http_server import Pes18HttpServer
 

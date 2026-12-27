@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .dlc_store import DlcStore
-from .liveupdate_delta import (
+from ..liveupdate_delta import (
     CODE_TO_CONDITION,
     MAX_PLAYER_WEEKLY,
     MAX_TEAM_WEEKLY,
@@ -17,7 +17,7 @@ from .liveupdate_delta import (
     normalize_condition,
     simulate_weekly_forms,
 )
-from .myclub_store.recruit_catalog import (
+from ..myclub_store.recruit_catalog import (
     get_active_recruit_players,
     get_player_summary,
     get_team_name,

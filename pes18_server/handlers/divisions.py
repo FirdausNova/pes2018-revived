@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from ..division_store import DIVISION_RULES, SEASON_MATCH_LIMIT, division_rules_for
+from ..store.division_store import DIVISION_RULES, SEASON_MATCH_LIMIT, division_rules_for
 from ..msgpack_codec import packb
 from .session import ClientSession
 

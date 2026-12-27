@@ -11,9 +11,9 @@ from unittest.mock import patch
 
 from pes18_server.config import ServerConfig
 from pes18_server.database import Database
-from pes18_server.dlc_store import DlcStore, MAX_LIVEUPDATE_BYTES
+from pes18_server.store.dlc_store import DlcStore, MAX_LIVEUPDATE_BYTES
 from pes18_server.http_server import Pes18HttpServer
-from pes18_server.liveform_store import LiveFormStore
+from pes18_server.store.liveform_store import LiveFormStore
 from pes18_server.liveupdate_delta import (
     MAX_PLAYER_WEEKLY,
     MAX_TEAM_WEEKLY,

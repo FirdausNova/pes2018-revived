@@ -11,7 +11,7 @@ from pathlib import Path
 
 from pes18_server.config import BUILD_ID, ServerConfig
 from pes18_server.database import Database
-from pes18_server.dlc_store import DlcStore
+from pes18_server.store.dlc_store import DlcStore
 from pes18_server.gamerelay_server import Pes18GameRelayServer
 from pes18_server.handlers import CommandDispatcher
 from pes18_server.http_server import Pes18HttpServer

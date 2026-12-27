@@ -5,19 +5,19 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from .account_store import AccountStoreMixin
+from .store.account_store import AccountStoreMixin
 from .competition_store import CompetitionStoreMixin
-from .coop_store import CoopStoreMixin
-from .division_store import DivisionStoreMixin
-from .info_store import InfoStoreMixin
-from .match_store import MatchStoreMixin
+from .store.coop_store import CoopStoreMixin
+from .store.division_store import DivisionStoreMixin
+from .store.info_store import InfoStoreMixin
+from .store.match_store import MatchStoreMixin
 from .models import AccountRecord, MatchRecord, PlayerRecord, RoomRecord
 from .myclub_store import MyClubStoreMixin
 from .pesleague_store import PesLeagueStoreMixin
-from .room_store import RoomStoreMixin
+from .store.room_store import RoomStoreMixin
 from .steam_id import SteamLinkStoreMixin
-from .teamplay_store import TeamPlayStoreMixin
-from .web_auth_store import WebAuthStoreMixin
+from .store.teamplay_store import TeamPlayStoreMixin
+from .store.web_auth_store import WebAuthStoreMixin
 
 __all__ = ["AccountRecord", "MatchRecord", "PlayerRecord", "RoomRecord", "Database"]
 

@@ -473,7 +473,7 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
     - `PlayerWeekly.bin` record (`12` bytes, little-endian `<III`): `player_id` (`+0`), reserved `0` (`+4`), `condition_code & 7` (`+8`).
     - `TeamWeekly.bin` record (`8` bytes, little-endian `<II`): `team_id` (`+0`), `condition_code & 7` (`+4`).
     - **Condition Rating enum** (verified in `sub_141D1FAE0`, `sub_140BF4620`, `sub_141E06950`): `4 = A` (`ratingUpdate_0`, Green), `3 = B` (`ratingUpdate_1`, Light Green), `2 = C` (`ratingUpdate_2`, Yellow / Neutral), `1 = D` (`ratingUpdate_3`, Orange), `0 = E` (`ratingUpdate_4`, Red), `5 / -1 = ratingUpdate_none`.
-  - Implemented in `pes18_server/liveupdate_delta.py`, `liveform_store.py`, `admin/admin_liveform_ui.py`, and `http_liveform.py`.
+  - Implemented in `pes18_server/liveupdate_delta.py`, `store/liveform_store.py`, `admin/admin_liveform_ui.py`, and `http_liveform.py`.
 
 ---
 

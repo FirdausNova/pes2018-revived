@@ -19,7 +19,7 @@ from .webapi.web_api_player import (
     rename_web_player,
 )
 from .webapi.web_api_public import build_launcher_payload, build_modes_payload, build_status_payload, iso_utc
-from .web_auth_store import WEB_LOGIN_CODE_TTL
+from .store.web_auth_store import WEB_LOGIN_CODE_TTL
 from .webapi.web_security import (
     WebRateLimiter,
     check_web_https,

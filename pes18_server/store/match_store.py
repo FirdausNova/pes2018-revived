@@ -6,7 +6,7 @@ import sqlite3
 import time
 from typing import Any
 
-from .models import MatchRecord
+from ..models import MatchRecord
 
 ELO_K = 32
 ELO_MIN_RATING = 100

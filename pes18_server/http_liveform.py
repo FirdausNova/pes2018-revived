@@ -7,8 +7,8 @@ import json
 import urllib.parse
 from typing import Any
 
-from .dlc_store import DlcStore
-from .liveform_store import LiveFormStore
+from .store.dlc_store import DlcStore
+from .store.liveform_store import LiveFormStore
 from .weekly_scheduler import WeeklyLiveUpdateScheduler
 
 

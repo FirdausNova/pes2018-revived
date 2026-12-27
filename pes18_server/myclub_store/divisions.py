@@ -6,7 +6,7 @@ import sqlite3
 import time
 from typing import Any
 
-from ..match_store import compute_elo
+from ..store.match_store import compute_elo
 
 MYCLUB_SEASON_MATCH_LIMIT = 10
 
