@@ -40,7 +40,7 @@ Key ideas:
 | File | Responsibility |
 |---|---|
 | `run_server.py` | Launcher. Builds `Database`, `CommandDispatcher`, and the TCP/HTTP/STUN/GameRelay servers, handles Ctrl+C |
-| `config.json` | Host, ports, version strings, lobby definitions |
+| `config.example.json` | Sample server config (copy to gitignored `config.json` for local host, ports, `pes_game_dir`, and lobby definitions) |
 | `tools/bot_opponent.py` | Test client (`simulate` and `host` modes) for lobby/room verification without a second PC |
 | `tools/build_liveupdate_cpk.py` | CLI builder for PES 2018 LiveUpdate CPKs (`LIVE00000000`, 14 root `.bin` + `version_wu.bin`) and 3,080-byte `DpFileList.bin` |
 | `tools/install_patch.py` | Universal license/DLC CPK installer & HTTP sync tool (`install`, `make-manifest`, `uninstall`) with automatic `DpFileList.bin` backup |

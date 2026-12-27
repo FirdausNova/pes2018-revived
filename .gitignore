@@ -5,7 +5,8 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 
-# Local runtime state, databases, and DLC/CPK assets
+# Local runtime state, databases, local config, and DLC/CPK assets
+config.json
 *.db
 *.db-journal
 *.db-wal

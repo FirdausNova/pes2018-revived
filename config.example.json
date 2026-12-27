@@ -5,10 +5,13 @@
     "gate_tcp_port": 10000,
     "http_port": 8080,
     "stun_udp_port": 3478,
+    "gamerelay_udp_port": 15000,
     "db_path": "pes18_revived.db",
+    "pes_game_dir": "",
     "log_level": "INFO",
     "admin_token": "",
-    "admin_localhost_only": true
+    "admin_localhost_only": true,
+    "web_cors_origins": []
   },
   "game": {
     "version": "1.05.00",
