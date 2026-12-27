@@ -7,22 +7,21 @@ from typing import Any
 
 from .myclub_store.recruit_catalog import list_catalog_teams
 
-_COND_STYLE = {
-    "A": "background:#16a34a;color:#fff",
-    "B": "background:#65a30d;color:#fff",
-    "C": "background:#eab308;color:#111",
-    "D": "background:#f97316;color:#fff",
-    "E": "background:#dc2626;color:#fff",
+_COND_CLASS = {
+    "A": "cond-a",
+    "B": "cond-b",
+    "C": "cond-c",
+    "D": "cond-d",
+    "E": "cond-e",
 }
 
 
 def _cond_badge(letter: str) -> str:
-    st = _COND_STYLE.get(letter, "background:#94a3b8;color:#fff")
-    return f"<span class='badge' style='{st};min-width:18px;text-align:center'>{html.escape(letter)}</span>"
+    cls = _COND_CLASS.get(letter, "cond-x")
+    return f"<span class='badge cond-badge {cls}'>{html.escape(letter)}</span>"
 
 
 def _cond_select(name: str = "condition", default: str = "A") -> str:
-    opts = []
     labels = {
         "A": "A — Best (Green)",
         "B": "B — Good (Light Green)",
@@ -30,79 +29,105 @@ def _cond_select(name: str = "condition", default: str = "A") -> str:
         "D": "D — Poor (Orange)",
         "E": "E — Worst (Red)",
     }
-    for k, lbl in labels.items():
-        sel = " selected" if k == default else ""
-        opts.append(f"<option value='{k}'{sel}>{html.escape(lbl)}</option>")
+    opts = [
+        f"<option value='{k}'{' selected' if k == default else ''}>{html.escape(lbl)}</option>"
+        for k, lbl in labels.items()
+    ]
     return f"<select name='{name}'>{''.join(opts)}</select>"
 
 
 def _render_liveform_table(summary: dict[str, Any]) -> str:
-    rows_html = []
-    for r in (summary.get("players") or [])[:25]:
+    rows_html: list[str] = []
+    players = list(summary.get("players") or [])
+    for r in players[:200]:
         pid = int(r["player_id"])
+        pname = str(r["name"])
+        rem_confirm = html.escape(f"Hapus pemain #{pid} ({pname}) dari daftar kondisi mingguan?")
         rows_html.append(
             f"<tr><td>{_cond_badge(str(r['condition']))}</td>"
-            f"<td><b>{html.escape(str(r['name']))}</b> <small style='color:#666'>#{pid}</small></td>"
-            f"<td>{int(r['ovr'])}</td><td>{html.escape(str(r['team_name']))}</td>"
-            f"<td><form method='POST' action='/admin/liveform/remove' style='margin:0'>"
+            f"<td><b>{html.escape(pname)}</b> <span class='muted'>#{pid}</span></td>"
+            f"<td><b>{int(r['ovr'])}</b></td>"
+            f"<td>{html.escape(str(r['team_name']))}</td>"
+            f"<td class='cell-actions'><form method='POST' action='/admin/liveform/remove' class='inline-form' data-confirm='{rem_confirm}'>"
             f"<input type='hidden' name='player_id' value='{pid}'>"
             f"<button class='sm danger' type='submit'>Remove</button></form></td></tr>"
         )
     extra = int(summary.get("player_count", 0)) - len(rows_html)
-    if extra > 0:
-        rows_html.append(f"<tr><td colspan='5' style='color:#555;font-size:12px'>... and {extra} more players configured (see <code>GET /api/liveupdate/forms</code>).</td></tr>")
-    body = "".join(rows_html) or "<tr><td colspan='5' style='color:#666'>No weekly condition ratings configured yet.</td></tr>"
-    return f"<table style='margin-bottom:4px'><tr><th>Form</th><th>Player</th><th>OVR</th><th>Club</th><th>Action</th></tr>{body}</table>"
+    extra_note = (
+        f"<p class='muted mt-xs'>Menampilkan {len(rows_html)} dari {int(summary.get('player_count', 0))} pemain "
+        f"(+{extra} lainnya tersedia lewat <code>GET /api/liveupdate/forms</code>).</p>"
+        if extra > 0
+        else ""
+    )
+    body = "".join(rows_html) or '<tr data-empty-row="1"><td colspan="5" class="muted">Belum ada rating kondisi mingguan yang diatur.</td></tr>'
+    return (
+        "<div class='table-toolbar mt-md'>"
+        "  <div class='search-group'>"
+        "    <input type='search' class='table-search' data-search-target='tbl-liveform' placeholder='Cari nama pemain, ID, atau klub...'>"
+        "    <select data-filter-target='tbl-liveform' data-filter-col='0' aria-label='Filter form'>"
+        "      <option value=''>Semua Form (A-E)</option>"
+        "      <option value='A'>Form A</option><option value='B'>Form B</option>"
+        "      <option value='C'>Form C</option><option value='D'>Form D</option>"
+        "      <option value='E'>Form E</option>"
+        "    </select>"
+        "  </div>"
+        "  <span class='table-count' data-search-count='tbl-liveform'></span>"
+        "</div>"
+        "<div class='table-wrap table-tall'><table id='tbl-liveform'>"
+        "<thead><tr><th>Form</th><th>Player</th><th>OVR</th><th>Club</th><th>Action</th></tr></thead>"
+        f"<tbody>{body}</tbody></table></div>{extra_note}"
+    )
 
 
 def render_liveform_section(summary: dict[str, Any], next_version: int = 100) -> str:
     counts = summary.get("counts") or {}
     pills = " ".join(f"{_cond_badge(k)} <b>{int(counts.get(k, 0))}</b>" for k in ("A", "B", "C", "D", "E"))
-    club_opts = ["<option value=''>-- Choose Club --</option>"] + [
+    club_opts = ["<option value=''>-- Pilih Klub --</option>"] + [
         f"<option value='{int(t['id'])}'>{html.escape(str(t['name']))} (#{int(t['id'])})</option>"
         for t in list_catalog_teams(limit=200)
     ]
-    return f"""<div class='card'>
-  <h2 style='margin-top:0'>LiveUpdate Weekly Condition Ratings (<code>PlayerWeekly.bin</code> A&ndash;E Form)</h2>
-  <p style='margin:0 0 10px;font-size:13px'>
-    Configured: <b>{int(summary.get('player_count', 0))}</b> players &middot; <b>{int(summary.get('team_count', 0))}</b> clubs
-    &nbsp;|&nbsp; {pills}
-  </p>
-  <div class='actions' style='margin-bottom:12px'>
-    <form method='POST' action='/admin/liveform/simulate' style='display:flex;gap:6px;align-items:center'>
-      <input type='number' name='limit' value='200' min='10' max='2000' style='width:74px;padding:4px 6px'>
-      <button class='sm' type='submit'>Auto-Simulate Top Players (A&ndash;E)</button>
+    return f"""<div class="card">
+  <div class="card-head">
+    <div>
+      <h2>LiveUpdate Weekly Condition Ratings (<code>PlayerWeekly.bin</code> A&ndash;E Form)</h2>
+      <p class="card-head-sub">Configured: <b>{int(summary.get('player_count', 0))}</b> players &middot; <b>{int(summary.get('team_count', 0))}</b> clubs &nbsp;|&nbsp; {pills}</p>
+    </div>
+  </div>
+  <div class="actions mb-md">
+    <form method="POST" action="/admin/liveform/simulate" class="inline-form">
+      <input type="number" name="limit" value="200" min="10" max="2000" class="w-xs" aria-label="Jumlah pemain simulasi">
+      <button class="sm" type="submit">Auto-Simulate Top Players (A&ndash;E)</button>
     </form>
-    <form method='POST' action='/admin/liveform/publish' style='display:flex;gap:6px;align-items:center'>
-      <label style='font-size:12px'>v<input type='number' name='version' value='{int(next_version)}' min='1' max='999999' style='width:72px;padding:4px 6px'></label>
-      <button class='sm primary' type='submit'>Build &amp; Publish LIVE00000000.cpk</button>
+    <form method="POST" action="/admin/liveform/publish" class="inline-form">
+      <label class="row">v<input type="number" name="version" value="{int(next_version)}" min="1" max="999999" class="w-xs"></label>
+      <button class="sm primary" type="submit">Build &amp; Publish LIVE00000000.cpk</button>
     </form>
-    <form method='POST' action='/admin/liveform/clear' onsubmit="return confirm('Clear all weekly form ratings?')">
-      <button class='sm danger' type='submit'>Clear All</button>
+    <form method="POST" action="/admin/liveform/clear" class="inline-form" data-confirm="Hapus seluruh rating kondisi mingguan (A-E)?">
+      <button class="sm danger" type="submit">Clear All</button>
     </form>
   </div>
-  <div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-bottom:12px'>
-    <form method='POST' action='/admin/liveform/set_player' style='padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px'>
-      <div style='font-weight:600;font-size:13px;margin-bottom:6px'>Set Single Player Condition</div>
-      <div style='display:flex;gap:6px;flex-wrap:wrap;align-items:center'>
-        <input type='text' id='lf_search' placeholder='Search player name...' style='width:150px;padding:5px' oninput='lfSearchPlayers(this.value)'>
-        <select id='lf_pid_pick' style='max-width:170px;padding:5px' onchange="if(this.value) document.getElementById('lf_pid').value=this.value"><option value=''>-- Matches --</option></select>
-        <input type='number' name='player_id' id='lf_pid' placeholder='Player ID' required style='width:92px;padding:5px'>
+  <div class="grid-2">
+    <form method="POST" action="/admin/liveform/set_player" class="subcard">
+      <div class="subcard-title">Set Single Player Condition</div>
+      <div class="form-bar">
+        <input type="text" id="lf_search" placeholder="Cari nama pemain..." class="grow" oninput="lfSearchPlayers(this.value)">
+        <select id="lf_pid_pick" class="w-md" onchange="if(this.value) document.getElementById('lf_pid').value=this.value"><option value="">-- Matches --</option></select>
+        <input type="number" name="player_id" id="lf_pid" placeholder="Player ID" required class="w-sm">
         {_cond_select('condition', 'A')}
-        <button class='sm primary' type='submit'>Set Player</button>
+        <button class="sm primary" type="submit">Set Player</button>
       </div>
     </form>
-    <form method='POST' action='/admin/liveform/set_club' style='padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px'>
-      <div style='font-weight:600;font-size:13px;margin-bottom:6px'>Set Whole Club Condition</div>
-      <div style='display:flex;gap:6px;flex-wrap:wrap;align-items:center'>
-        <select name='team_id' required style='max-width:210px;padding:5px'>{''.join(club_opts)}</select>
+    <form method="POST" action="/admin/liveform/set_club" class="subcard">
+      <div class="subcard-title">Set Whole Club Condition</div>
+      <div class="form-bar">
+        <select name="team_id" required class="grow">{''.join(club_opts)}</select>
         {_cond_select('condition', 'A')}
-        <button class='sm primary' type='submit'>Set Club</button>
+        <button class="sm primary" type="submit">Set Club</button>
       </div>
     </form>
   </div>
   {_render_liveform_table(summary)}
-  <p style='margin:6px 0 0;font-size:12px;color:#555'>After publishing, PES 2018 automatically downloads the new <code>LIVE00000000.cpk</code> version on next login / Apply Live Update and displays the A&ndash;E icons in-game.</p>
+  <p class="muted mt-sm">Setelah dipublikasikan, PES 2018 otomatis mengunduh <code>LIVE00000000.cpk</code> baru pada login / Apply Live Update berikutnya.</p>
   <script>
   let _lfTimer = null;
   function lfSearchPlayers(q) {{
@@ -112,7 +137,7 @@ def render_liveform_section(summary: dict[str, Any], next_version: int = 100) ->
       const r = await fetch('/api/catalog/players?q=' + encodeURIComponent(q.trim()) + '&limit=25');
       const d = await r.json();
       const sel = document.getElementById('lf_pid_pick');
-      sel.innerHTML = '<option value="">-- Select (' + (d.count || 0) + ') --</option>';
+      sel.innerHTML = '<option value="">-- Pilih (' + (d.count || 0) + ') --</option>';
       (d.players || []).forEach(p => {{
         const opt = document.createElement('option');
         opt.value = p.id;
