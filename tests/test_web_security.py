@@ -9,8 +9,8 @@ from pathlib import Path
 
 from pes18_server.config import ServerConfig
 from pes18_server.database import Database
-from pes18_server.web_auth_store import WEB_LOGIN_CODE_TTL, WEB_SESSION_TTL, sha256_hex
-from pes18_server.web_security import (
+from pes18_server.store.web_auth_store import WEB_LOGIN_CODE_TTL, WEB_SESSION_TTL, sha256_hex
+from pes18_server.webapi.web_security import (
     WebRateLimiter,
     check_web_https,
     is_loopback_ip,

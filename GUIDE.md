@@ -9,7 +9,7 @@ A step-by-step guide to setting up and running the **PES 2018 Revived** private 
 ## Quick Overview (5 Steps)
 
 1. Install **Python 3.10+** and download this repository.
-2. Set `"public_host"` in `config.json` to your server's IP address.
+2. Copy `config.example.json` to `config.json` and set `"public_host"` to your server's IP address.
 3. Start `run_server.py` (ports `80`, `10000`, `3478`, `15000`).
 4. Allow those 4 ports in your Firewall *(only needed for LAN or VPS)*.
 5. Point the 8 Konami domains in each player's `hosts` file to your server IP, then launch PES 2018.
@@ -39,7 +39,9 @@ Pick whichever method you prefer:
 
 ---
 
-## Step 2 — Choose Your Setup Mode & Edit `config.json`
+## Step 2 — Create & Edit `config.json`
+
+Copy `config.example.json` to `config.json` (on Windows PowerShell: `Copy-Item config.example.json config.json`; on Linux/macOS: `cp config.example.json config.json`). `config.json` is listed in `.gitignore` so your local IP, tokens, and `pes_game_dir` stay private.
 
 Open `config.json` in Notepad or VS Code. The only two settings you really need to check are **`public_host`** and **`http_port`**:
 

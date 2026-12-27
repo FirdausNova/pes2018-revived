@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from ..coop_store import CoopRoomRecord
+from ..store.coop_store import CoopRoomRecord
 from ..msgpack_codec import packb, unpackb
 from .session import ClientSession
 

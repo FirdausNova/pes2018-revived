@@ -40,7 +40,7 @@ Key ideas:
 | File | Responsibility |
 |---|---|
 | `run_server.py` | Launcher. Builds `Database`, `CommandDispatcher`, and the TCP/HTTP/STUN/GameRelay servers, handles Ctrl+C |
-| `config.json` | Host, ports, version strings, lobby definitions |
+| `config.example.json` | Sample server config (copy to gitignored `config.json` for local host, ports, `pes_game_dir`, and lobby definitions) |
 | `tools/bot_opponent.py` | Test client (`simulate` and `host` modes) for lobby/room verification without a second PC |
 | `tools/build_liveupdate_cpk.py` | CLI builder for PES 2018 LiveUpdate CPKs (`LIVE00000000`, 14 root `.bin` + `version_wu.bin`) and 3,080-byte `DpFileList.bin` |
 | `tools/install_patch.py` | Universal license/DLC CPK installer & HTTP sync tool (`install`, `make-manifest`, `uninstall`) with automatic `DpFileList.bin` backup |
@@ -52,22 +52,22 @@ Key ideas:
 | File | Responsibility |
 |---|---|
 | `pes18_server/tcp_server.py` | Asyncio TCP gate server (port 10000). Connection loop, frame assembly, dispatch, push delivery |
-| `pes18_server/http_server.py` | Asyncio HTTP server: `GateInfo.php`, `CMD_AUTH_STEAM`, `/avatar`, `/flow` (`CMD_GET_DLC_FILELIST`), `/division_rank*`, `/rank*`, `/banner`, `/logo`, `/adfile`, `/info/`, `/health`, plus `/` & `/downloads` (portal) and `/dlc/<file>` (chunked streaming) |
-| `pes18_server/http_portal.py` | `PortalHttpHandlersMixin`: public player portal (`GET /`, `GET /downloads`) and 1 MB chunked disk streaming for `GET/HEAD /dlc/<file>` |
-| `pes18_server/http_web_api.py` | `WebApiHttpMixin`: `/api/web/v1/*` JSON endpoints (Bearer-only auth, CORS allowlist, HTTPS proxy enforcement, per-endpoint rate limits) |
-| `pes18_server/web_security.py` | Proxy-aware client IP resolution, HTTPS check, exact CORS matching, and multi-bucket sliding-window rate limiter for `/api/web/v1/*` |
-| `pes18_server/web_api_public.py` | Public `/api/web/v1/*` payload builders (`status`, `launcher`, `modes`, `changelog`) |
-| `pes18_server/web_api_player.py` | Authenticated `/api/web/v1/me/*` payload builders (`profile`, `stats`) |
+| `pes18_server/httpd/http_server.py` | Asyncio HTTP server: `GateInfo.php`, `CMD_AUTH_STEAM`, `/avatar`, `/flow` (`CMD_GET_DLC_FILELIST`), `/division_rank*`, `/rank*`, `/banner`, `/logo`, `/adfile`, `/info/`, `/health`, plus `/` & `/downloads` (portal) and `/dlc/<file>` (chunked streaming) |
+| `pes18_server/httpd/http_portal.py` | `PortalHttpHandlersMixin`: public player portal (`GET /`, `GET /downloads`) and 1 MB chunked disk streaming for `GET/HEAD /dlc/<file>` |
+| `pes18_server/httpd/http_web_api.py` | `WebApiHttpMixin`: `/api/web/v1/*` JSON endpoints (Bearer-only auth, CORS allowlist, HTTPS proxy enforcement, per-endpoint rate limits) |
+| `pes18_server/webapi/web_security.py` | Proxy-aware client IP resolution, HTTPS check, exact CORS matching, and multi-bucket sliding-window rate limiter for `/api/web/v1/*` |
+| `pes18_server/webapi/web_api_public.py` | Public `/api/web/v1/*` payload builders (`status`, `launcher`, `modes`, `changelog`) |
+| `pes18_server/webapi/web_api_player.py` | Authenticated `/api/web/v1/me/*` payload builders (`profile`, `stats`) |
 | `pes18_server/portal_ui.py` | HTML renderer for the public Player Portal (server status, `hosts` guide, active LiveUpdate status, optional license patch manifest downloads) |
-| `pes18_server/dlc_store.py` | LiveUpdate CPK hosting store (`dlc/liveupdate.json`, `patch_manifest.json` reader, safe `/dlc/` path resolution, MD5/SHA-256 verification) |
+| `pes18_server/store/dlc_store.py` | LiveUpdate CPK hosting store (`dlc/liveupdate.json`, `patch_manifest.json` reader, safe `/dlc/` path resolution, MD5/SHA-256 verification) |
 | `pes18_server/cpk.py` | Pure-Python CRIWARE CPK v7.14 reader/writer (`@UTF`, `TOC `, `ETOC`) and 3,080-byte `DpFileList.bin` codec |
-| `pes18_server/http_admin.py` | `AdminHttpHandlersMixin`: `/admin` routes for session management, LiveUpdate CPK upload/toggle/delete, custom Online Information / Privacy Policy CRUD, custom cup CRUD, banner/logo upload, and `[Test Only]` Playoff start/reset |
-| `pes18_server/http_admin_myclub.py` | `AdminMyClubHttpMixin`: `/admin/myclub/*` routes for Special Agent CRUD, atomic GP/Coins Top-Up, local CPK rescan, and JSON search/preview endpoints |
-| `pes18_server/admin_ui.py` | HTML page layout, styles, Custom Cup Editor form & JS for `/admin` |
-| `pes18_server/admin_myclub_ui.py` | HTML panel renderer for the `/admin` visual myClub Special Agent Editor (league checkboxes, club/player pickers, live preview, GP/Coins Top-Up) |
-| `pes18_server/admin_myclub_js.py` | Client-side JavaScript for `/admin` club/player search pickers, chip tags, and live pool/odds preview |
-| `pes18_server/admin_cup_ui.py` | Row renderers for `/admin` accounts, cup table, PNG asset uploaders, and `[Test Only]` Playoff controls |
-| `pes18_server/admin_info_ui.py` | HTML/JS renderer for the `/admin` Custom Online Information (News) and Privacy Policy (`EULA_PES`) editor |
+| `pes18_server/httpd/http_admin.py` | `AdminHttpHandlersMixin`: `/admin` routes for session management, LiveUpdate CPK upload/toggle/delete, custom Online Information / Privacy Policy CRUD, custom cup CRUD, banner/logo upload, and `[Test Only]` Playoff start/reset |
+| `pes18_server/httpd/http_admin_myclub.py` | `AdminMyClubHttpMixin`: `/admin/myclub/*` routes for Special Agent CRUD, atomic GP/Coins Top-Up, local CPK rescan, and JSON search/preview endpoints |
+| `pes18_server/admin/admin_ui.py` | HTML page layout, styles, Custom Cup Editor form & JS for `/admin` |
+| `pes18_server/admin/admin_myclub_ui.py` | HTML panel renderer for the `/admin` visual myClub Special Agent Editor (league checkboxes, club/player pickers, live preview, GP/Coins Top-Up) |
+| `pes18_server/admin/admin_myclub_js.py` | Client-side JavaScript for `/admin` club/player search pickers, chip tags, and live pool/odds preview |
+| `pes18_server/admin/admin_cup_ui.py` | Row renderers for `/admin` accounts, cup table, PNG asset uploaders, and `[Test Only]` Playoff controls |
+| `pes18_server/admin/admin_info_ui.py` | HTML/JS renderer for the `/admin` Custom Online Information (News) and Privacy Policy (`EULA_PES`) editor |
 | `pes18_server/stun_server.py` | RFC 5389 UDP STUN binding responses (port 3478) |
 | `pes18_server/gamerelay/` | Modular asyncio UDP GameRelay (`SC` / `Lltcp` `MODE_CS`) package (port 15000): `constants.py`, `crypto.py` (RC4/RC4-CBC/RFC 1071/outer envelope), `packets.py` (Middle/Inner Lltcp chunks, `ch=5` roster, 2B CS envelopes, Msp sniffer), `cs_routing.py` (Mode 0/1/2/3 & `ch=9` lockstep routing, TX-unlock), `state.py` (per-peer/channel reliable seq & RETX), `control.py` (`ch=0`/`ch=1`), `peers.py` (registry, handshake, roster push, delivery), `protocol.py` (`_GameRelayProtocol` & `Pes18GameRelayServer`). Re-exported via `gamerelay_server.py` & `gamerelay_cs.py` shims |
 | `pes18_server/mio.py` | `NclMio` / `NclEnhancedMio` framing, bounded reassembly, capped zlib decompression |
@@ -123,20 +123,20 @@ Key ideas:
 |---|---|
 | `pes18_server/models.py` | Dataclasses: `AccountRecord`, `PlayerRecord`, `MatchRecord`, `RoomRecord` |
 | `pes18_server/database.py` | `Database` class composing store mixins + core SQLite DDL (`accounts`, `players`, `account_bindings`, `player_gameplans`) |
-| `pes18_server/account_store.py` | `AccountStoreMixin`. Accounts, login bindings / account switching, player profiles, avatars, GP/achievements, and saved game plans |
+| `pes18_server/store/account_store.py` | `AccountStoreMixin`. Accounts, login bindings / account switching, player profiles, avatars, GP/achievements, and saved game plans |
 | `pes18_server/steam_id.py` | `SteamLinkStoreMixin` & `LoginIpLeaseTracker`. SteamID64 15-hex / 17-dec parsing, safe non-overwrite linkage, admin unlink/relink, and unambiguous backfill |
-| `pes18_server/web_auth_store.py` | `WebAuthStoreMixin`. SQLite `web_login_codes` (60s single-use SHA-256) and `web_sessions` (1-hour Bearer-only SHA-256) |
-| `pes18_server/match_store.py` | `MatchStoreMixin`. `matches` table, Elo (`compute_elo`), atomic match recording & history queries |
-| `pes18_server/division_store.py` | `DivisionStoreMixin`. `division_seasons` table, promotion/relegation rules, and HTTP leaderboard queries |
+| `pes18_server/store/web_auth_store.py` | `WebAuthStoreMixin`. SQLite `web_login_codes` (60s single-use SHA-256) and `web_sessions` (1-hour Bearer-only SHA-256) |
+| `pes18_server/store/match_store.py` | `MatchStoreMixin`. `matches` table, Elo (`compute_elo`), atomic match recording & history queries |
+| `pes18_server/store/division_store.py` | `DivisionStoreMixin`. `division_seasons` table, promotion/relegation rules, and HTTP leaderboard queries |
 | `pes18_server/competition_store/` | `CompetitionStoreMixin` package (`constants.py`, `schema.py`, `catalog.py`, `assets.py`, `standings.py`, `playoff.py`). `competitions`, `comp_entries`, `comp_matches`, `comp_assets`, `comp_playoffs` tables; rolling `< 99:59` windows; Top-16 knockout bracket engine with BYE cascade; custom cup CRUD; extensionless asset filename migration; `NO_LICENSE` override for custom logos |
 | `pes18_server/pesleague_store/` | `PesLeagueStoreMixin` package (`schema.py`, `catalog.py`, `standings.py`). `pesleague_competitions`, `pesleague_entries`, `pesleague_profiles` tables; seeded 1v1 events; dynamic default PNG banner generation; points/W-D-L/goal-diff rankings |
-| `pes18_server/coop_store.py` | `CoopStoreMixin`. SQLite `coop_profiles` / `coop_clans` + in-memory Co-op rooms & Casual Match groups |
-| `pes18_server/coop_social_store.py` | `CoopSocialStoreMixin`. SQLite Clan join/invite requests, follow/lock lists, and Co-op reject lists |
-| `pes18_server/coop_stats_store.py` | `CoopStatsStoreMixin`. SQLite Clan division/rating stats (`ONLINE`/`MYCLUB`), HTTP `CLAN_RANKING`, and idempotent Co-op Level XP |
-| `pes18_server/teamplay_store.py` | `TeamPlayStoreMixin`. SQLite `player_position_ratings` (13 position slots + 6 role best-player buckets for Team Play Lobby 11v11) |
-| `pes18_server/info_store.py` | `InfoStoreMixin`. SQLite `online_announcements` & `eula_documents` for custom in-game News and Privacy Policy / EULA text |
+| `pes18_server/store/coop_store.py` | `CoopStoreMixin`. SQLite `coop_profiles` / `coop_clans` + in-memory Co-op rooms & Casual Match groups |
+| `pes18_server/store/coop_social_store.py` | `CoopSocialStoreMixin`. SQLite Clan join/invite requests, follow/lock lists, and Co-op reject lists |
+| `pes18_server/store/coop_stats_store.py` | `CoopStatsStoreMixin`. SQLite Clan division/rating stats (`ONLINE`/`MYCLUB`), HTTP `CLAN_RANKING`, and idempotent Co-op Level XP |
+| `pes18_server/store/teamplay_store.py` | `TeamPlayStoreMixin`. SQLite `player_position_ratings` (13 position slots + 6 role best-player buckets for Team Play Lobby 11v11) |
+| `pes18_server/store/info_store.py` | `InfoStoreMixin`. SQLite `online_announcements` & `eula_documents` for custom in-game News and Privacy Policy / EULA text |
 | `pes18_server/myclub_store/` | `MyClubStoreMixin` package (`constants.py`, `schema.py`, `schema_ddl.py`, `economy.py`, `squad.py`, `actions.py`, `training.py`, `agents.py`, `auctions.py`, `auction_lists.py`, `custom_agents.py`, `vscom.py`, `progression.py`, `compev.py`, `compev_banners.py`, `divisions.py`, `achievements.py`, `recruit_pool.py`, `recruit_serializers.py`, `cpk_scanner.py`, `recruit_catalog.py`, `serializers.py`). Versioned SQLite schema (`myclub_schema_version` v11), transactional GP/Coins ledger & inbox, deterministic 22-player starter roster, contracts, releases, EXP trainers, Agents/Scouts/Managers/Loans/Auctions, custom Special Agents, VS COM state/ladder/bonuses, atomic post-match progression + `myclub_match_dedup` idempotency, VS COM Challenge Cup (`COMPEV`) catalog/entries/rewards + PNG banners, myClub Divisions (Online 1v1 & SIM) seasons/matches/ratings/rankings, live Achievements/Records & coach/training/wishlist polish, and optional runtime SmokePatch/DP4 CPK scanner |
-| `pes18_server/room_store.py` | `RoomStoreMixin`. **In-memory** lobby membership, active rooms, NTL endpoints |
+| `pes18_server/store/room_store.py` | `RoomStoreMixin`. **In-memory** lobby membership, active rooms, NTL endpoints |
 
 ### Persistent vs. transient state
 
@@ -185,7 +185,7 @@ run_server.py
 | A new `CMD_*` for scores, verdicts, or match history | `handlers/results.py` |
 | A whole new feature (PES LEAGUE, myClub, Team Play 11v11) | A new `handlers/<feature>.py` mixin, plus a `*_store.py` mixin if it needs persistence |
 | A new SQLite table | A new `*_store.py` mixin with its own `_init_*_schema()`, called from `Database.__init__` |
-| A new HTTP endpoint or `/admin` control | `http_server.py` (route tables) + `admin_ui.py` (HTML rendering) |
+| A new HTTP endpoint or `/admin` control | `httpd/http_server.py` (route tables) + `admin/admin_ui.py` (HTML rendering) |
 | A new constant verified from the binary | `config.py`, with the virtual address in a comment |
 
 ### Recipe: add a new command

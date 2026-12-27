@@ -7,7 +7,7 @@ can migrate this to composition (`self.rooms = RoomStore()`).
 
 from __future__ import annotations
 
-from .models import QuickMatchEntry, QuickMatchOption, RoomRecord
+from ..models import QuickMatchEntry, QuickMatchOption, RoomRecord
 
 
 class RoomStoreMixin:

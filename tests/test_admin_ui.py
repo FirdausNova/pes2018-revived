@@ -11,8 +11,8 @@ from pathlib import Path
 
 from pes18_server.config import ServerConfig
 from pes18_server.database import Database
-from pes18_server.dlc_store import DlcStore
-from pes18_server.http_server import Pes18HttpServer
+from pes18_server.store.dlc_store import DlcStore
+from pes18_server.httpd.http_server import Pes18HttpServer
 
 
 async def _http_get(

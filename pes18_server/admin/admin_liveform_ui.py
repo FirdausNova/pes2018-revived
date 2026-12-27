@@ -6,8 +6,8 @@ import html
 import json
 from typing import Any
 
-from .liveupdate_delta import MAX_PLAYER_WEEKLY
-from .myclub_store.recruit_catalog import get_catalog_status, list_catalog_teams
+from ..liveupdate_delta import MAX_PLAYER_WEEKLY
+from ..myclub_store.recruit_catalog import get_catalog_status, list_catalog_teams
 
 _COND_CLASS = {
     "A": "cond-a",

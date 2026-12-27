@@ -16,9 +16,9 @@ import time
 import urllib.parse
 from typing import Any
 
-from .config import RESULT_OK, ServerConfig
-from .database import Database
-from .dlc_store import DlcStore, MAX_LIVEUPDATE_BYTES
+from ..config import RESULT_OK, ServerConfig
+from ..database import Database
+from ..store.dlc_store import DlcStore, MAX_LIVEUPDATE_BYTES
 from .http_admin import AdminHttpHandlersMixin
 from .http_admin_myclub import AdminMyClubHttpMixin
 from .http_api import ApiHttpHandlersMixin
@@ -28,10 +28,10 @@ from .http_portal import PortalHttpHandlersMixin
 from .http_security import SecurityHttpMixin, SlidingWindowRateLimiter
 from .http_store import StoreHttpHandlersMixin
 from .http_web_api import WebApiHttpMixin
-from .liveform_store import LiveFormStore
-from .myclub_store.compev_banners import get_compev_default_asset
-from .patch_catalog_store import PatchCatalogStore
-from .weekly_scheduler import WeeklyLiveUpdateScheduler
+from ..store.liveform_store import LiveFormStore
+from ..myclub_store.compev_banners import get_compev_default_asset
+from ..store.patch_catalog_store import PatchCatalogStore
+from ..weekly_scheduler import WeeklyLiveUpdateScheduler
 
 log = logging.getLogger("pes18.http")
 

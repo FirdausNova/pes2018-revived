@@ -7,8 +7,8 @@ import html
 import json
 from typing import Any
 
-from .database import Database
-from .info_store import VALID_ANNOUNCE_TYPES, default_eula_text
+from ..database import Database
+from ..store.info_store import VALID_ANNOUNCE_TYPES, default_eula_text
 
 _ANNOUNCE_LABELS = {
     "NO_BANNER_INFO": "Standard News (NO_BANNER_INFO)",

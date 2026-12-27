@@ -6,9 +6,9 @@ import json
 import sqlite3
 import time
 
-from .gp_achievements import diff_new_achievements, normalize_achievement_bits
-from .models import AccountRecord, PlayerRecord
-from .player_name import is_player_name_taken, validate_player_name
+from ..gp_achievements import diff_new_achievements, normalize_achievement_bits
+from ..models import AccountRecord, PlayerRecord
+from ..player_name import is_player_name_taken, validate_player_name
 
 
 def _parse_achievement_bits(raw: str | None) -> list[int]:

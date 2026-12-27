@@ -95,7 +95,7 @@ class TestMemoryHygiene(ServerTestCase):
         self.assertIs(first[0], second[0])
 
     async def test_http_server_reaps_stalled_connection(self) -> None:
-        import pes18_server.http_server as http_mod
+        import pes18_server.httpd.http_server as http_mod
 
         orig_timeout = http_mod.HTTP_READ_TIMEOUT
         http_mod.HTTP_READ_TIMEOUT = 0.2

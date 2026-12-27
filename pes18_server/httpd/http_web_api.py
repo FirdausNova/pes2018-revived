@@ -8,19 +8,19 @@ import logging
 import urllib.parse
 from typing import Any
 
-from .cpk_assets import CpkAssetStore, WEB_ASSET_RE, lookup_web_asset
-from .player_name import validate_player_name
-from .steam_id import parse_decimal_steam_id64
-from .web_api_community import get_public_feed_spec
-from .web_api_player import (
+from ..cpk_assets import CpkAssetStore, WEB_ASSET_RE, lookup_web_asset
+from ..player_name import validate_player_name
+from ..steam_id import parse_decimal_steam_id64
+from ..webapi.web_api_community import get_public_feed_spec
+from ..webapi.web_api_player import (
     VALID_MATCH_CATEGORIES,
     build_profile_payload,
     build_stats_payload,
     rename_web_player,
 )
-from .web_api_public import build_launcher_payload, build_modes_payload, build_status_payload, iso_utc
-from .web_auth_store import WEB_LOGIN_CODE_TTL
-from .web_security import (
+from ..webapi.web_api_public import build_launcher_payload, build_modes_payload, build_status_payload, iso_utc
+from ..store.web_auth_store import WEB_LOGIN_CODE_TTL
+from ..webapi.web_security import (
     WebRateLimiter,
     check_web_https,
     encode_web_http_response,

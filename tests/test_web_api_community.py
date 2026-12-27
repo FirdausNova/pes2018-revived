@@ -7,7 +7,7 @@ import time
 import unittest
 
 from pes18_server.config import LobbyConfig
-from pes18_server.coop_store import CoopRoomRecord
+from pes18_server.store.coop_store import CoopRoomRecord
 from tests.helpers import ServerTestCase
 from tests.test_web_api_public import _http_req
 

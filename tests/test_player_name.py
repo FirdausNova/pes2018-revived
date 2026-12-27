@@ -8,7 +8,7 @@ import unittest
 
 from pes18_server.config import RESULT_OK
 from pes18_server.player_name import validate_player_name
-from pes18_server.web_security import WebRateLimiter
+from pes18_server.webapi.web_security import WebRateLimiter
 from tests.helpers import ServerTestCase
 
 

@@ -7,15 +7,15 @@ import json
 from typing import Any
 
 from .admin_myclub_js import MYCLUB_ADMIN_SCRIPT
-from .database import Database
-from .myclub_store.recruit_catalog import (
+from ..database import Database
+from ..myclub_store.recruit_catalog import (
     get_catalog_status,
     get_nation_name,
     get_player_summary,
     get_team_name,
     list_catalog_nations,
 )
-from .myclub_store.recruit_pool import compute_rate_info, filter_players_for_agent
+from ..myclub_store.recruit_pool import compute_rate_info, filter_players_for_agent
 
 _RARITY_LABELS = (
     (0, "White (<70)"),

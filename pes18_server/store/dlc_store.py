@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .config import RESULT_OK
+from ..config import RESULT_OK
 
 MAX_LIVEUPDATE_BYTES = 32 * 1024 * 1024
 DEFAULT_PROGRAM_VERSION = 10500

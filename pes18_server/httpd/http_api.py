@@ -6,13 +6,13 @@ import json
 import urllib.parse
 from typing import Any
 
-from .myclub_store.recruit_catalog import (
+from ..myclub_store.recruit_catalog import (
     get_catalog_status,
     list_catalog_nations,
     list_catalog_teams,
     search_catalog_players,
 )
-from .myclub_store.recruit_pool import compute_rate_info, filter_players_for_agent
+from ..myclub_store.recruit_pool import compute_rate_info, filter_players_for_agent
 
 
 def _json_resp(status: int, payload: dict[str, Any]) -> tuple[int, str, bytes]:

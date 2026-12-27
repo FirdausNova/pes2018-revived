@@ -21,13 +21,14 @@ For a first match on one PC, use your own copy of **PES 2018 PC x64** with **Pat
 ```sh
 git clone https://github.com/FirdausNova/pes2018-revived.git
 cd pes2018-revived
+cp config.example.json config.json
 python -u run_server.py --http-port 80
 ```
 
-If you downloaded the ZIP, open a terminal in the extracted folder and run the last command. Use `python3` if that's how your system runs Python.
+If you downloaded the ZIP, open a terminal in the extracted folder, copy `config.example.json` to `config.json` (optional — the server uses built-in defaults if `config.json` is absent), and run the last command. Use `python3` if that's how your system runs Python.
 
 > [!IMPORTANT]
-> The game connects on HTTP port **80**. The included `config.json` uses **8080**, so the command above overrides it for this run. If port 80 is busy or requires elevated privileges, see the [setup guide](GUIDE.md).
+> The game connects on HTTP port **80**. The sample `config.example.json` uses **8080**, so the command above overrides it for this run. If port 80 is busy or requires elevated privileges, see the [setup guide](GUIDE.md).
 
 Keep the terminal open and visit the [Player Portal](http://127.0.0.1/) on the server PC. If it loads, the HTTP service is running.
 
@@ -52,7 +53,7 @@ To undo the redirect, remove the eight lines you added.
 
 ### 3. Invite players over LAN
 
-Set `server.public_host` in `config.json` to the server's LAN address (for example, `192.168.1.20`) and restart the server. On **each player's PC**, replace `<SERVER_IP>` in the eight entries above with that same address. The server uses it to tell players where to fetch banners and connect to GameRelay.
+Copy `config.example.json` to `config.json` (ignored by git so your local settings stay private), set `server.public_host` in `config.json` to the server's LAN address (for example, `192.168.1.20`), and restart the server. On **each player's PC**, replace `<SERVER_IP>` in the eight entries above with that same address. The server uses it to tell players where to fetch banners and connect to GameRelay.
 
 Allow **TCP 80** (HTTP), **TCP 10000** (game gateway), **UDP 3478** (STUN), and **UDP 15000** (GameRelay) through the server firewall for your LAN. See the [full guide](GUIDE.md) for firewall rules, public hosting, and troubleshooting.
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .myclub_store.recruit_catalog import get_team_name
+from ..myclub_store.recruit_catalog import get_team_name
 from .web_api_feeds import (
     DEFAULT_FEED_LIMIT,
     MAX_FEED_LIMIT,

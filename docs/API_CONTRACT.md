@@ -15,13 +15,13 @@ This contract documents the `/api/web/v1/*` surface and `accounts.steam_id` link
 
 All web and launcher endpoints live under **`/api/web/v1/*`**.
 
-Existing routes verified on `main` (`pes18_server/http_server.py`, `http_portal.py`, `http_admin.py`, `http_admin_myclub.py`, `http_api.py`, `http_liveform.py`, `http_security.py`, `http_store.py`) MUST remain untouched and backwards-compatible:
+Existing routes verified on `main` (`pes18_server/httpd/http_server.py`, `http_portal.py`, `http_admin.py`, `http_admin_myclub.py`, `http_api.py`, `http_liveform.py`, `http_security.py`, `http_store.py`) MUST remain untouched and backwards-compatible:
 - **Game HTTP endpoints:** `/ntl/api/GateInfo.php`, `/pes18/auth_steam`, `/pes18/avatar`, `/pes18/banner`, `/pes18/logo`, `/pes18/adfile`, `/pes18/eula`, `/pes18/flow`, `/pes18/division_rank*`, `/pes18/myclub_rank*`, `/pes18/clan_rank*`, `/pes18/rank*`, `/pes18/steam_*`, `/pes18/storelink`, `/XME998-E1/info/*`, `/pes18_trial_pc/trial/get_trial_url_list.php`
-- **Public portal & downloads:** `GET /`, `GET /downloads`, `GET /health`, `GET`/`HEAD /dlc/<file>` (1 MB chunked `200 OK` streaming in `pes18_server/http_portal.py`; note: RFC 9110 `Range` `206`/`416` and `/releases/*` are not served here)
+- **Public portal & downloads:** `GET /`, `GET /downloads`, `GET /health`, `GET`/`HEAD /dlc/<file>` (1 MB chunked `200 OK` streaming in `pes18_server/httpd/http_portal.py`; note: RFC 9110 `Range` `206`/`416` and `/releases/*` are not served here)
 - **Admin UI & operator REST API (protected by `server.admin_token` / `server.admin_localhost_only` in `http_security.py`):** `/admin*`, `/api/accounts`, `/api/account`, `/api/account/profile`, `/api/account/steam_link`, `/api/myclub/*`, `/api/info*`, `/api/catalog/*`, `/api/liveupdate/forms*`
 - **Game transport ports:** TCP Gate/Lobby (`10000`), UDP STUN (`3478`), UDP GameRelay (`15000`)
 
-`SecurityHttpMixin._is_protected_path()` (`pes18_server/http_security.py`) exempts `/api/web/v1/*` from `admin_token` / `admin_localhost_only`, because `/api/web/v1/*` enforces its own authentication, CORS, HTTPS, and rate-limit layer defined below.
+`SecurityHttpMixin._is_protected_path()` (`pes18_server/httpd/http_security.py`) exempts `/api/web/v1/*` from `admin_token` / `admin_localhost_only`, because `/api/web/v1/*` enforces its own authentication, CORS, HTTPS, and rate-limit layer defined below.
 
 ---
 
@@ -61,7 +61,7 @@ Existing routes verified on `main` (`pes18_server/http_server.py`, `http_portal.
 
 ### 3.1 HTTPS & Proxy Trust Rules (Reverse Proxy Required for Public Hosts)
 
-`Pes18HttpServer` (`pes18_server/http_server.py`) binds **plain HTTP** because `PES2018.exe` requires plain HTTP on game endpoints (`/ntl/`, `/pes18/`, `/XME998-E1/`, `/dlc/`).
+`Pes18HttpServer` (`pes18_server/httpd/http_server.py`) binds **plain HTTP** because `PES2018.exe` requires plain HTTP on game endpoints (`/ntl/`, `/pes18/`, `/XME998-E1/`, `/dlc/`).
 
 - **Production deployment:** Terminate TLS at a reverse proxy (Caddy, Nginx, etc.) in front of `/api/web/v1/*`. Never transmit one-time login codes or Bearer session tokens over plain HTTP outside loopback.
 - **`config.json` keys (`server.*`):**

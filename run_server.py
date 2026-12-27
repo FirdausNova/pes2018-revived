@@ -11,10 +11,10 @@ from pathlib import Path
 
 from pes18_server.config import BUILD_ID, ServerConfig
 from pes18_server.database import Database
-from pes18_server.dlc_store import DlcStore
+from pes18_server.store.dlc_store import DlcStore
 from pes18_server.gamerelay_server import Pes18GameRelayServer
 from pes18_server.handlers import CommandDispatcher
-from pes18_server.http_server import Pes18HttpServer
+from pes18_server.httpd.http_server import Pes18HttpServer
 from pes18_server.myclub_store.recruit_catalog import activate_local_cpk_catalog
 from pes18_server.stun_server import Pes18StunServer
 from pes18_server.tcp_server import Pes18TcpServer
