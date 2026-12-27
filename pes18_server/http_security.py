@@ -142,16 +142,33 @@ def _extract_cookie(headers: dict[str, str], name: str) -> str:
 
 
 def _render_login_page(error: str = "") -> bytes:
-    err_html = f"<p style='color:#b91c1c;background:#fee2e2;padding:8px 10px;border-radius:5px'>{html.escape(error)}</p>" if error else ""
-    body = f"""<!doctype html><html><head><meta charset="utf-8"><title>PES 2018 Revived — Admin Login</title>
-<style>body{{font-family:system-ui,sans-serif;background:#f4f6f9;display:flex;justify-content:center;padding-top:80px}}
-.box{{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:24px;width:360px;box-shadow:0 2px 6px rgba(0,0,0,.06)}}
-input{{width:100%;box-sizing:border-box;padding:8px 10px;margin:8px 0 14px;border:1px solid #c5ccd6;border-radius:4px}}
-button{{width:100%;padding:9px;background:#1a73e8;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600}}</style>
-</head><body><div class="box"><h2 style="margin-top:0">Admin Panel Login</h2>{err_html}
-<form method="POST" action="/admin/login"><label>Admin Token</label>
-<input type="password" name="token" autofocus required placeholder="Enter admin_token">
-<button type="submit">Sign In</button></form></div></body></html>"""
+    err_html = (
+        f'<div class="alert err mt-sm" role="alert"><div class="alert-body">'
+        f'<span class="alert-tag">Gagal</span><span>{html.escape(error)}</span></div></div>'
+        if error
+        else ""
+    )
+    body = f"""<!doctype html>
+<html lang="id"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PES 2018 Revived — Admin Login</title>
+<link rel="stylesheet" href="/admin/assets/admin.css">
+</head><body class="login-body">
+<div class="login-card">
+  <div class="brand-kicker">PES 2018 REVIVED</div>
+  <h1 class="brand-title">Admin Panel Login</h1>
+  <p class="brand-sub">Masuk dengan <code>admin_token</code> server untuk mengelola layanan.</p>
+  {err_html}
+  <form method="POST" action="/admin/login" class="mt-md">
+    <div class="field">
+      <label for="admin-token-input">Admin Token</label>
+      <input id="admin-token-input" type="password" name="token" autofocus required placeholder="Masukkan admin_token">
+    </div>
+    <button type="submit" class="primary login-submit">Sign In</button>
+  </form>
+</div>
+</body></html>"""
     return body.encode("utf-8")
 
 

@@ -100,6 +100,91 @@
 
   window.pesAdminActivateTab = (tabId) => activateTab(tabId, true);
 
+  window.editCup = (cid) => {
+    const c = (window.PES_CUPS || {})[cid];
+    if (!c) return;
+    activateTab("turnamen", true);
+    document.getElementById("editor-title").textContent = "Edit Cup #" + cid + " — " + c.compe_name;
+    document.getElementById("cup-form").action = "/admin/cup/update";
+    document.getElementById("f_compe_id").value = cid;
+    document.getElementById("f_compe_name").value = c.compe_name || "";
+    document.getElementById("f_compe_mode").value = c.compe_mode || "NORMAL";
+    document.getElementById("f_compe_kind").value = c.compe_kind || "WEPES_CLUB_OPEN";
+    document.getElementById("f_compe_license").value = c.compe_license || "NO_LICENSE";
+    document.getElementById("f_gametime_pre").value = c.gametime_pre || "TIME_10";
+    document.getElementById("f_gametime_playoff").value = c.gametime_playoff || "TIME_10";
+    document.getElementById("f_gametime_final").value = c.gametime_final || "TIME_10";
+    document.getElementById("f_condition").value = c.condition || "NORMAL";
+    document.getElementById("f_duration_minutes").value = c.duration_minutes || 60;
+    document.getElementById("f_player_capacity").value = c.player_capacity || 100;
+    document.getElementById("f_category").value = c.category || "";
+    document.getElementById("f_use_club").checked = c.use_club === "YES";
+    document.getElementById("f_use_national").checked = c.use_national === "YES";
+    document.getElementById("f_is_equalization").checked = c.is_equalization === "YES";
+    document.getElementById("f_is_e_sports").checked = c.is_e_sports === "YES";
+    document.getElementById("f_is_coach_mode").checked = c.is_coach_mode === "YES";
+    document.getElementById("f_is_random_selection").checked = c.is_random_selection === "YES";
+    document.getElementById("f_enabled").checked = Boolean(c.enabled);
+    document.getElementById("btn-submit-cup").textContent = "Save Cup #" + cid;
+    document.getElementById("btn-cancel-edit").classList.remove("hidden");
+    document.getElementById("cup-editor-card").scrollIntoView({ behavior: "smooth" });
+  };
+
+  window.resetEditor = () => {
+    document.getElementById("editor-title").textContent = "Create Custom Cup";
+    document.getElementById("cup-form").action = "/admin/cup/create";
+    document.getElementById("cup-form").reset();
+    document.getElementById("f_compe_id").value = "";
+    document.getElementById("f_use_club").checked = true;
+    document.getElementById("f_use_national").checked = true;
+    document.getElementById("f_enabled").checked = true;
+    document.getElementById("btn-submit-cup").textContent = "+ Create Custom Cup";
+    document.getElementById("btn-cancel-edit").classList.add("hidden");
+  };
+
+  window.uploadAsset = async (compeId, kind) => {
+    const input = document.getElementById("f_" + compeId + "_" + kind);
+    if (!input || !input.files || !input.files[0]) {
+      alert("Pilih file PNG terlebih dahulu.");
+      return;
+    }
+    const file = input.files[0];
+    if (file.size > 262144) {
+      alert("Ukuran PNG maksimal 256 KB (batas PES 2018). Ukuran saat ini: " + file.size + " bytes.");
+      return;
+    }
+    const res = await fetch("/admin/upload_banner?compe_id=" + compeId + "&kind=" + kind, {
+      method: "POST",
+      headers: { "Content-Type": "image/png" },
+      body: file,
+    });
+    const data = await res.json();
+    if (data.ok) {
+      location.href = "/admin?msg=" + encodeURIComponent("Uploaded " + kind + " (" + data.message + ")") + "#turnamen";
+    } else {
+      alert("Upload gagal: " + (data.message || res.status));
+    }
+  };
+
+  window.uploadLiveUpdate = async () => {
+    const input = document.getElementById("f_dlc_cpk");
+    const ver = document.getElementById("f_dlc_ver").value || "100";
+    if (!input || !input.files || !input.files[0]) {
+      alert("Pilih file .cpk terlebih dahulu.");
+      return;
+    }
+    const file = input.files[0];
+    if (file.size > 33554432) {
+      alert("Ukuran LiveUpdate CPK maksimal 32 MB (batas RAM).");
+      return;
+    }
+    const url = "/admin/dlc/upload?filename=" + encodeURIComponent(file.name) + "&version=" + encodeURIComponent(ver);
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
+    const data = await res.json();
+    if (data.ok) location.href = "/admin?msg=" + encodeURIComponent(data.message) + "#liveupdate";
+    else alert("Upload gagal: " + (data.message || res.status));
+  };
+
   window.mcToggleInboxFields = () => {
     const sel = document.getElementById("mc-in-type");
     if (!sel) return;
