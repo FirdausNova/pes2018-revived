@@ -11,6 +11,7 @@ from .admin_info_ui import render_info_editor_panel
 from .admin_liveform_ui import render_liveform_section
 from .admin_myclub_ops_ui import render_myclub_ops_section
 from .admin_myclub_ui import render_myclub_admin_section
+from .admin_patch_ui import render_patch_catalog_section
 from .competition_store import (
     MAX_DURATION_MINUTES,
     MIN_DURATION_MINUTES,
@@ -290,6 +291,7 @@ def render_admin_page(
     dlc_meta: dict[str, Any] | None = None,
     public_host: str = "127.0.0.1",
     liveform_summary: dict[str, Any] | None = None,
+    patch_summary: dict[str, Any] | None = None,
 ) -> str:
     accounts = db.list_accounts_summary()
     cups = db.list_competition_assets_summary()
@@ -299,6 +301,7 @@ def render_admin_page(
     error_box = f"<p class='alert err'>{html.escape(error)}</p>" if error else ""
     script_html = _ADMIN_SCRIPT.replace("__CUPS_JSON__", safe_cups_json)
     mc_html, mc_script = render_myclub_admin_section(db)
+    patch_html, patch_script = render_patch_catalog_section(patch_summary)
     next_ver = (int(dlc_meta["dlc_version"]) + 1) if dlc_meta else 100
     lf_html = render_liveform_section(liveform_summary or {}, next_version=next_ver)
     return (
@@ -311,6 +314,7 @@ def render_admin_page(
         '  <form method="POST" action="/admin/logout"><button class="danger" type="submit">Logout Active Session</button></form>\n'
         '  <form method="POST" action="/admin/new_account"><button class="primary" type="submit">Logout &amp; Create New Account</button></form>\n'
         "</div>\n\n"
+        f"{patch_html}\n\n"
         f"{_render_dlc_panel(dlc_meta)}\n\n"
         f"{lf_html}\n\n"
         f"{render_info_editor_panel(db, public_host)}\n\n"
@@ -320,6 +324,6 @@ def render_admin_page(
         f"{_render_competitions_panel(cups)}\n\n"
         f"{_render_sessions_panel(sessions)}\n\n"
         f"{_render_accounts_panel(accounts)}\n\n"
-        f"{script_html}\n{mc_script}\n"
+        f"{script_html}\n{mc_script}\n{patch_script}\n"
         "</body></html>"
     )

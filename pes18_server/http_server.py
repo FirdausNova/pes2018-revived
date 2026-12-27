@@ -23,12 +23,14 @@ from .http_admin import AdminHttpHandlersMixin
 from .http_admin_myclub import AdminMyClubHttpMixin
 from .http_api import ApiHttpHandlersMixin
 from .http_liveform import LiveFormHttpMixin
+from .http_patches import PatchAdminHttpMixin
 from .http_portal import PortalHttpHandlersMixin
 from .http_security import SecurityHttpMixin, SlidingWindowRateLimiter
 from .http_store import StoreHttpHandlersMixin
 from .http_web_api import WebApiHttpMixin
 from .liveform_store import LiveFormStore
 from .myclub_store.compev_banners import get_compev_default_asset
+from .patch_catalog_store import PatchCatalogStore
 
 log = logging.getLogger("pes18.http")
 
@@ -42,6 +44,7 @@ class Pes18HttpServer(
     AdminMyClubHttpMixin,
     ApiHttpHandlersMixin,
     LiveFormHttpMixin,
+    PatchAdminHttpMixin,
     PortalHttpHandlersMixin,
     SecurityHttpMixin,
     StoreHttpHandlersMixin,
@@ -53,6 +56,7 @@ class Pes18HttpServer(
         self.tcp_server = tcp_server
         self.dlc_store = dlc_store or DlcStore(cfg.dlc_dir)
         self.liveform_store = LiveFormStore(self.dlc_store.dlc_dir)
+        self.patch_catalog = PatchCatalogStore(self.dlc_store.dlc_dir)
         self._rate_limiter = SlidingWindowRateLimiter(getattr(cfg, "http_rate_limit_rpm", 0))
         self._server: asyncio.AbstractServer | None = None
         self._msgid_routes = {
@@ -164,6 +168,8 @@ class Pes18HttpServer(
                 await self._send_response(writer, *blocked)
                 return
             if await self._try_stream_dlc(writer, method, parsed_path, headers):
+                return
+            if await self._try_handle_patch_admin(method, target, reader, content_len, writer):
                 return
             body = await asyncio.wait_for(reader.readexactly(content_len), timeout=HTTP_READ_TIMEOUT) if content_len > 0 else b""
             status, ctype, resp_body = self._route(method, target, body)
