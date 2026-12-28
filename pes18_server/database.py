@@ -10,6 +10,7 @@ from .competition_store import CompetitionStoreMixin
 from .store.coop_store import CoopStoreMixin
 from .store.division_store import DivisionStoreMixin
 from .store.info_store import InfoStoreMixin
+from .store.launcher_link_store import LauncherLinkStoreMixin
 from .store.match_store import MatchStoreMixin
 from .models import AccountRecord, MatchRecord, PlayerRecord, RoomRecord
 from .myclub_store import MyClubStoreMixin
@@ -115,6 +116,7 @@ _PLAYER_MIGRATION_COLS = {
 class Database(
     AccountStoreMixin,
     SteamLinkStoreMixin,
+    LauncherLinkStoreMixin,
     RoomStoreMixin,
     MatchStoreMixin,
     DivisionStoreMixin,
@@ -142,6 +144,7 @@ class Database(
         self._init_myclub_schema()
         self._init_teamplay_schema()
         self._init_web_auth_schema()
+        self._init_launcher_link_schema()
         self._init_room_store()
 
     def _ensure_columns(self, table: str, columns: dict[str, str]) -> None:

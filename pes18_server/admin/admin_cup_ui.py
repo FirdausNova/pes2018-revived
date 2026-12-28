@@ -57,13 +57,24 @@ def render_account_rows(accounts: list[dict[str, Any]]) -> str:
             if sid
             else ""
         )
+        launcher_id = str(a.get("launcher_id") or "")
+        launcher_row = ""
+        if launcher_id:
+            lunlink_confirm = html.escape(f"Putuskan tautan ID Pemain launcher dari akun #{acc_id} ({uname})?")
+            launcher_row = (
+                f"<div class='row mt-xs muted'>Launcher: <code>{html.escape(launcher_id)}</code> "
+                f"<form method='POST' action='/admin/account/launcher_unlink' class='inline-form' "
+                f"data-confirm='{lunlink_confirm}' data-i18n-confirm='confirm.unlink_launcher' data-i18n-args='{unlink_args}'>"
+                f"<input type='hidden' name='account_id' value='{acc_id}'>"
+                f"<button type='submit' class='sm danger'>Unlink</button></form></div>"
+            )
         steam_cell = (
             f"<div class='steam-box'>"
             f"<form method='POST' action='/admin/account/steam_link' class='inline-form'>"
             f"<input type='hidden' name='account_id' value='{acc_id}'>"
             f"<input type='text' name='steam_id' value='{sid_esc}' placeholder='17-digit / 15-hex' class='w-md'>"
             f"<label class='row muted'><input type='checkbox' name='force_relink' value='1'>Force</label>"
-            f"<button type='submit' class='sm'>Link</button></form>{unlink_btn}</div>"
+            f"<button type='submit' class='sm'>Link</button></form>{unlink_btn}{launcher_row}</div>"
         )
         switch_confirm = html.escape(
             f"PERINGATAN: Aksi ini berlaku untuk SEMUA pemain! "
