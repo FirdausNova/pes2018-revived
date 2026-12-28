@@ -304,7 +304,7 @@ Returns release entries from optional `<dlc_dir>/changelog.json` and `<dlc_dir>/
 Mints a single-use, 60-second login code for the C# launcher to hand off to the Astro site via `<web>/account#code=<CODE>`.
 
 - **Auth:** Policy-enforced (`server.web_auth_code_policy`, default `localhost_only`).
-- **Request:** `{"steam_id": "76561198012345678"}` (`steam_id`: required 17-digit SteamID64).
+- **Request:** `{"steam_id": "76561198012345678"}` (`steam_id`: required 17-digit canonical player ID; server checks `launcher_links` first and falls back to `accounts.steam_id`).
 - **Response (`200 OK`):**
 
 ```json
@@ -317,6 +317,44 @@ Mints a single-use, 60-second login code for the C# launcher to hand off to the 
 ```
 
 - **Errors:** `400` (`INVALID_JSON`, `INVALID_STEAM_ID`), `403` (`CODE_REQUEST_DENIED`, `HTTPS_REQUIRED`, `ORIGIN_NOT_ALLOWED`), `405`, `413`, `429`, `503` (`SERVICE_UNAVAILABLE`).
+
+### 5.5a Link Launcher Player ID — `POST /api/web/v1/auth/link/preview` & `POST /api/web/v1/auth/link/confirm`
+
+> **Deployment scope:** Intended **only for single-PC (`localhost_only`) or trusted LAN (`active_session_ip`) deployments**. Do **not** expose this IP-matched linking flow to untrusted public internet players (shared NAT / CGNAT / cybercafe users share a single public IP; see `docs/ISSUES.md` for the in-game 6-digit verification requirement before public hosting).
+
+Two-step flow for linking a launcher-supplied 17-digit `player_id` to the player's currently logged-in game account without modifying `accounts.steam_id`. Links are stored separately in SQLite `launcher_links` (`launcher_id PRIMARY KEY`, `account_id UNIQUE`) and can be removed by an operator via `POST /admin/account/launcher_unlink` (which also revokes active web sessions). Player-facing messages omit the word `"Steam"`.
+
+- **Auth & Policy:** Enforces `server.web_auth_code_policy` (`disabled` → `503`, `localhost_only` → loopback only, `active_session_ip` → resolved client IP; forwarding headers from untrusted proxies are rejected with `403`).
+- **Rate Limits:** `auth_link_ip` (`10 / 60s` per resolved IP) checked first; `auth_link_id` (`5 / 60s` per `player_id`) consumed only after policy and active-session checks pass.
+- **Active-Session Rules:** Inspects live TCP connections only (never historical IP leases). Rejects `0` active accounts (`409 NO_ACTIVE_GAME_SESSION`), `> 1` distinct active accounts on the same IP (`409 MULTIPLE_ACTIVE_ACCOUNTS`), or accounts without an in-game player profile (`409 PLAYER_PROFILE_MISSING`). Never steals an ID already owned by another account in `launcher_links` or `accounts.steam_id` (`409 LINK_CONFLICT`) and never overwrites an existing link on the target account (`409 ACCOUNT_ALREADY_LINKED`).
+
+**Step 1 — `POST /api/web/v1/auth/link/preview`**
+- **Request:** `{"player_id": "76561198111111111"}`
+- **Response (`200 OK`, link needed):**
+```json
+{
+  "ok": true,
+  "already_linked": false,
+  "confirm_token": "<192-bit-single-use-token>",
+  "expires_in": 120,
+  "expires_at": "2026-12-29T05:32:00Z",
+  "player": { "name": "Bima" }
+}
+```
+- **Response (`200 OK`, already linked to this active account):**
+```json
+{
+  "ok": true,
+  "already_linked": true,
+  "player": { "name": "Bima" }
+}
+```
+
+**Step 2 — `POST /api/web/v1/auth/link/confirm`**
+- **Request:** `{"player_id": "76561198111111111", "confirm_token": "<token>"}`
+- Re-verifies the single-use SHA-256 hashed token (`120s` TTL, bound to `player_id`, `account_id`, and resolved `client_ip`), re-verifies that the exact same single game account is still logged in from `client_ip`, and atomically persists `launcher_links`.
+- **Response (`200 OK`):** `{"ok": true, "linked": true, "player": {"name": "Bima"}}`
+- **Errors:** `400` (`INVALID_JSON`, `INVALID_PLAYER_ID`, `INVALID_CONFIRM_TOKEN`), `401` (`INVALID_CONFIRM_TOKEN`), `403` (`LINK_REQUEST_DENIED`, `HTTPS_REQUIRED`, `ORIGIN_NOT_ALLOWED`), `405`, `409` (`NO_ACTIVE_GAME_SESSION`, `MULTIPLE_ACTIVE_ACCOUNTS`, `PLAYER_PROFILE_MISSING`, `LINK_CONFLICT`, `ACCOUNT_ALREADY_LINKED`), `413`, `429`, `503` (`SERVICE_UNAVAILABLE`).
 
 ### 5.6 Exchange Login Code for Bearer Session — `POST /api/web/v1/auth/exchange`
 

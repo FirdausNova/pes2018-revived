@@ -12,6 +12,7 @@ from ..cpk_assets import CpkAssetStore, WEB_ASSET_RE, lookup_web_asset
 from ..player_name import validate_player_name
 from ..steam_id import parse_decimal_steam_id64
 from ..webapi.web_api_community import get_public_feed_spec
+from ..webapi.web_api_link import handle_auth_link_confirm, handle_auth_link_preview
 from ..webapi.web_api_player import (
     VALID_MATCH_CATEGORIES,
     build_profile_payload,
@@ -87,6 +88,8 @@ class WebApiHttpMixin:
             "/api/web/v1/launcher": {"GET": self._web_launcher},
             "/api/web/v1/modes": {"GET": self._web_modes},
             "/api/web/v1/auth/code": {"POST": self._web_auth_code},
+            "/api/web/v1/auth/link/preview": {"POST": lambda _q, b, _h, ip, u: handle_auth_link_preview(self, b, ip, u)},
+            "/api/web/v1/auth/link/confirm": {"POST": lambda _q, b, _h, ip, u: handle_auth_link_confirm(self, b, ip, u)},
             "/api/web/v1/auth/exchange": {"POST": self._web_auth_exchange},
             "/api/web/v1/auth/logout": {"POST": self._web_auth_logout},
             "/api/web/v1/me/profile": {"GET": self._web_me_profile},
@@ -289,7 +292,7 @@ class WebApiHttpMixin:
         denied = (403, _err("CODE_REQUEST_DENIED", "Login code request denied."), {})
         if untrusted_fwd or (policy == "localhost_only" and not is_loopback_ip(ip)):
             return denied
-        acc = self.db.get_account_by_steam_id(steam_id)
+        acc = self.db.get_account_by_launcher_id(steam_id) or self.db.get_account_by_steam_id(steam_id)
         players = self.db.get_players_for_account(acc.id) if acc is not None else []
         if acc is None or not players:
             return denied
