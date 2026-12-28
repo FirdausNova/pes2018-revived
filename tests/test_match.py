@@ -215,6 +215,69 @@ class TestMatch(ServerTestCase):
         self.assertEqual(pk_entry["pk_flag"], "YES")
         self.assertEqual([unpackb(s)["score_pk"] for s in pk_entry["score"]], [4, 3])
 
+    async def test_friendly_rematch_leave_game_pushes_resultwait_before_waiting(self) -> None:
+        s1 = ClientSession(peer="10.0.0.3:50001")
+        s2 = ClientSession(peer="10.0.0.4:50002")
+        self.dispatcher._active_sessions[s1.peer] = s1
+        self.dispatcher._active_sessions[s2.peer] = s2
+        try:
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_LOGIN", "rqid": 1, "username": "rematch_host"})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_CREATE_PLAYER", "rqid": 2, "name": "RemHost"})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_SET_CURRENTPLAYER", "rqid": 3, "name": "RemHost"})
+
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_LOGIN", "rqid": 1, "username": "rematch_away"})
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_CREATE_PLAYER", "rqid": 2, "name": "RemAway"})
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_SET_CURRENTPLAYER", "rqid": 3, "name": "RemAway"})
+
+            room_id = self.dispatcher.dispatch(
+                s1, {"msgid": "CMD_CREATEJOIN_ROOM", "rqid": 4, "name": "RematchRoom", "max_players": 2}
+            )["room_id"]
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_JOIN_ROOM_NTL", "rqid": 4, "room_id": room_id, "password": ""})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_ENTRY_GAME", "rqid": 5, "entry": "TRUE"})
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_ENTRY_GAME", "rqid": 5, "entry": "TRUE"})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_SET_GAMEMEMBER", "rqid": 6})
+
+            # First peer leaves -> room still active, no reset push yet
+            s1.pending_pushes.clear()
+            s2.pending_pushes.clear()
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_LEAVE_GAME", "rqid": 7})
+            self.assertEqual(s1.pending_pushes, [])
+            self.assertEqual(s2.pending_pushes, [])
+
+            # Second peer leaves -> Friendly room MUST push RESULTWAIT before WAITING
+            # so OnlineModeTaskLobbyRoomMain (0x140e1e440) runs OnlineModeMultiPlay::Reset() (0x140dd9cb0).
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_LEAVE_GAME", "rqid": 6})
+            for sess in (s1, s2):
+                states = [
+                    (p["event"], p["state"])
+                    for p in sess.pending_pushes
+                    if p["msgid"] == "CMD_WATCH_ROOMSTATE"
+                ]
+                self.assertEqual(states, [("StateChanged", "RESULTWAIT"), ("StateChanged", "WAITING")])
+
+            rm = self.db.get_room_by_id(room_id)
+            assert rm is not None
+            self.assertEqual(rm.state, "WAITING")
+            self.assertEqual(rm.entries, {})
+            self.assertEqual(rm.game_no, 1)
+
+            # MULTI (Team Play) room keeps single WAITING push without extra RESULTWAIT
+            rm.is_multi_lobby = True
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_ENTRY_GAME", "rqid": 8, "entry": "TRUE"})
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_ENTRY_GAME", "rqid": 7, "entry": "TRUE"})
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_SET_GAMEMEMBER", "rqid": 9})
+            s1.pending_pushes.clear()
+            s2.pending_pushes.clear()
+            self.dispatcher.dispatch(s1, {"msgid": "CMD_LEAVE_GAME", "rqid": 10})
+            self.dispatcher.dispatch(s2, {"msgid": "CMD_LEAVE_GAME", "rqid": 8})
+            multi_states = [
+                p["state"] for p in s1.pending_pushes if p["msgid"] == "CMD_WATCH_ROOMSTATE"
+            ]
+            self.assertEqual(multi_states, ["WAITING"])
+        finally:
+            self.dispatcher.cleanup_session(s1)
+            self.dispatcher.cleanup_session(s2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

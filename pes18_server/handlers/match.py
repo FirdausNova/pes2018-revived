@@ -136,6 +136,16 @@ class MatchHandlersMixin:
             rm.game_no += 1
             for m in rm.members:
                 self._push_to_pid(m, "CMD_WATCH_ENTRY_GAME", {"entry_count": 0, "entrygame": []})
+                if not rm.is_multi_lobby:
+                    # Verified in PES2018.exe (OnlineModeTaskLobbyRoomMain @ 0x140e1e440):
+                    # Friendly rooms only call OnlineModeMultiPlay::Reset() (0x140dd9cb0) when
+                    # CMD_WATCH_ROOMSTATE transitions from RESULTWAIT (6) -> WAITING (1).
+                    # Skipping RESULTWAIT leaks Match 1 player slots into Match 2 (double cursor).
+                    self._push_to_pid(
+                        m,
+                        "CMD_WATCH_ROOMSTATE",
+                        {"event": "StateChanged", "state": "RESULTWAIT", "owner_pid": rm.owner_pid, "password": ""},
+                    )
                 self._push_to_pid(
                     m,
                     "CMD_WATCH_ROOMSTATE",
