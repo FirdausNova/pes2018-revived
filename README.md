@@ -104,6 +104,11 @@ See [Custom patches](docs/CUSTOM_PATCHES.md) for load order and multiplayer comp
 
 </details>
 
+## Companion apps
+
+- [PES 2018 Revived Launcher](https://github.com/FirdausNova/pes2018-revived-launcher) — Windows launcher for connecting to the server, syncing patch packs, and browsing live community feeds.
+- [PES 2018 Revived Web](https://github.com/FirdausNova/pes2018-revived-web) — Web portal for player accounts, stats, rankings, and match history.
+
 ## Development
 
 Start with the [contributing guide](docs/CONTRIBUTING.md). Run the same checks as CI from the repository root.
