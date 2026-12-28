@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import time
 import unittest
+from unittest.mock import patch
 
 from pes18_server.config import LobbyConfig
 from pes18_server.store.coop_store import CoopRoomRecord
@@ -258,6 +259,102 @@ class TestWebApiCommunity(ServerTestCase):
             st_bad, _, body_bad = await _http_req(port, "GET", f"{path}?limit=51")
             self.assertEqual(st_bad, 400, path)
             self.assertEqual(json.loads(body_bad)["error"]["code"], "INVALID_PARAM")
+
+    async def test_leaderboards_scorers_and_assists_from_match_events(self) -> None:
+        port = self.http.bound_port
+        now = int(time.time())
+        a1 = self.db.get_or_create_account("sc1")
+        a2 = self.db.get_or_create_account("sc2")
+        _, p1 = self.db.create_player(a1, "Bima")
+        _, p2 = self.db.create_player(a2, "Sena")
+        assert not isinstance(p1, str) and not isinstance(p2, str)
+
+        catalog = {
+            4522: {"id": 4522, "name": "C. RONALDO", "team_id": 109, "team_name": "REAL MADRID"},
+            8944: {"id": 8944, "name": "K. BENZEMA", "team_id": 109, "team_name": "REAL MADRID"},
+            40323: {"id": 40323, "name": "P. AUBAMEYANG", "team_id": 101, "team_name": "Club #101"},
+            40002: {"id": 40002, "name": "Z. IBRAHIMOVIC", "team_id": 0, "team_name": ""},
+        }
+
+        def fake_summary(gpid: int) -> dict[str, object]:
+            return catalog.get(int(gpid), {"id": int(gpid), "name": f"Player #{int(gpid)}", "team_id": 0, "team_name": ""})
+
+        # Match 1: NORMAL_END Friendly with regular goals, own goal, unknown player, and PK shootout
+        self.db.record_match_result(
+            match_id="100100", room_id=1, home_pid=p1.pid, away_pid=p2.pid,
+            home_team_id=109, away_team_id=101, home_score=3, away_score=3,
+            home_pk=4, away_pk=3, winner_side="WINNER_HOME",
+            gameend_reason="NORMAL_END", match_category="FREE_MATCH_1VS1", played_at=now - 100,
+            goal_events=[
+                {"seq": 0, "side": "HOME", "minute": 10, "gtimer": 1000, "goal_gameplayer_id": 4522, "goal_player_side": "HOME", "is_own_goal": 0, "player_name": "C. RONALDO", "assist_gameplayer_id": 8944, "assist_player_side": "HOME", "assist_name": "K. BENZEMA"},
+                {"seq": 1, "side": "HOME", "minute": 22, "gtimer": 2200, "goal_gameplayer_id": 4522, "goal_player_side": "HOME", "is_own_goal": 0, "player_name": "C. RONALDO", "assist_gameplayer_id": 999999, "assist_player_side": "HOME", "assist_name": ""},
+                {"seq": 2, "side": "HOME", "minute": 35, "gtimer": 3500, "goal_gameplayer_id": 40002, "goal_player_side": "HOME", "is_own_goal": 0, "player_name": "Z. IBRAHIMOVIC", "assist_gameplayer_id": 8944, "assist_player_side": "HOME", "assist_name": "K. BENZEMA"},
+                # Own goal must NOT count for scorer (40323) or assist (4522)
+                {"seq": 3, "side": "HOME", "minute": 40, "gtimer": 4000, "goal_gameplayer_id": 40323, "goal_player_side": "AWAY", "is_own_goal": 1, "player_name": "P. AUBAMEYANG (OG)", "assist_gameplayer_id": 4522, "assist_player_side": "HOME", "assist_name": "C. RONALDO"},
+                # Unknown catalog player (999999) with 4 goals must be skipped without consuming limit
+                {"seq": 4, "side": "AWAY", "minute": 50, "gtimer": 5000, "goal_gameplayer_id": 999999, "goal_player_side": "AWAY", "is_own_goal": 0, "player_name": "", "assist_gameplayer_id": 0, "assist_player_side": "", "assist_name": ""},
+                {"seq": 5, "side": "AWAY", "minute": 60, "gtimer": 6000, "goal_gameplayer_id": 999999, "goal_player_side": "AWAY", "is_own_goal": 0, "player_name": "", "assist_gameplayer_id": 0, "assist_player_side": "", "assist_name": ""},
+                {"seq": 6, "side": "AWAY", "minute": 70, "gtimer": 7000, "goal_gameplayer_id": 999999, "goal_player_side": "AWAY", "is_own_goal": 0, "player_name": "", "assist_gameplayer_id": 0, "assist_player_side": "", "assist_name": ""},
+                {"seq": 7, "side": "AWAY", "minute": 80, "gtimer": 8000, "goal_gameplayer_id": 999999, "goal_player_side": "AWAY", "is_own_goal": 0, "player_name": "", "assist_gameplayer_id": 0, "assist_player_side": "", "assist_name": ""},
+            ],
+        )
+        # Match 2: NORMAL_END myClub PvP -> counts
+        self.db.record_match_result(
+            match_id="100101", room_id=1, home_pid=p1.pid, away_pid=p2.pid,
+            home_team_id=109, away_team_id=101, home_score=1, away_score=0,
+            winner_side="WINNER_HOME", gameend_reason="NORMAL_END", match_category="MYCLUB_RANK", played_at=now - 80,
+            goal_events=[
+                {"seq": 0, "side": "HOME", "minute": 55, "gtimer": 5500, "goal_gameplayer_id": 4522, "goal_player_side": "HOME", "is_own_goal": 0, "player_name": "C. RONALDO", "assist_gameplayer_id": 40323, "assist_player_side": "HOME", "assist_name": "P. AUBAMEYANG"},
+            ],
+        )
+        # Match 3: DISCONNECT -> excluded
+        self.db.record_match_result(
+            match_id="100102", room_id=1, home_pid=p1.pid, away_pid=p2.pid,
+            home_team_id=109, away_team_id=101, home_score=2, away_score=0,
+            winner_side="WINNER_HOME", gameend_reason="DISCONNECT", match_category="FREE_MATCH_1VS1", played_at=now - 60,
+            goal_events=[
+                {"seq": 0, "side": "HOME", "minute": 15, "gtimer": 1500, "goal_gameplayer_id": 40323, "goal_player_side": "HOME", "is_own_goal": 0, "player_name": "P. AUBAMEYANG", "assist_gameplayer_id": 40002, "assist_player_side": "HOME", "assist_name": "Z. IBRAHIMOVIC"},
+            ],
+        )
+        # Match 4: VSCOM -> excluded
+        self.db.record_match_result(
+            match_id="100103", room_id=1, home_pid=p1.pid, away_pid=0,
+            home_team_id=109, away_team_id=101, home_score=2, away_score=0,
+            winner_side="WINNER_HOME", gameend_reason="NORMAL_END", match_category="VSCOM", played_at=now - 40,
+            goal_events=[
+                {"seq": 0, "side": "HOME", "minute": 18, "gtimer": 1800, "goal_gameplayer_id": 40002, "goal_player_side": "HOME", "is_own_goal": 0, "player_name": "Z. IBRAHIMOVIC", "assist_gameplayer_id": 40323, "assist_player_side": "HOME", "assist_name": "P. AUBAMEYANG"},
+            ],
+        )
+
+        with patch("pes18_server.webapi.web_api_rankings.get_player_summary", side_effect=fake_summary):
+            st, _, body = await _http_req(port, "GET", "/api/web/v1/leaderboards")
+            self.assertEqual(st, 200)
+            items = json.loads(body)["items"]
+            self.assertNotIn("Player #", body.decode("utf-8"))
+
+            scorers = [x for x in items if x["metric"] == "scorers"]
+            self.assertEqual(
+                scorers,
+                [
+                    {"metric": "scorers", "name": "C. RONALDO", "detail": "REAL MADRID", "value": 3, "playerId": 4522, "image": "/api/web/v1/assets/player/4522.png"},
+                    {"metric": "scorers", "name": "Z. IBRAHIMOVIC", "detail": "", "value": 1, "playerId": 40002, "image": "/api/web/v1/assets/player/40002.png"},
+                ],
+            )
+            assists = [x for x in items if x["metric"] == "assists"]
+            self.assertEqual(
+                assists,
+                [
+                    {"metric": "assists", "name": "K. BENZEMA", "detail": "REAL MADRID", "value": 2, "playerId": 8944, "image": "/api/web/v1/assets/player/8944.png"},
+                    {"metric": "assists", "name": "P. AUBAMEYANG", "detail": "", "value": 1, "playerId": 40323, "image": "/api/web/v1/assets/player/40323.png"},
+                ],
+            )
+
+            # Limit applies after skipping unknown catalog players
+            st_lim, _, body_lim = await _http_req(port, "GET", "/api/web/v1/leaderboards?limit=1")
+            self.assertEqual(st_lim, 200)
+            lim_items = json.loads(body_lim)["items"]
+            self.assertEqual([x["playerId"] for x in lim_items if x["metric"] == "scorers"], [4522])
+            self.assertEqual([x["playerId"] for x in lim_items if x["metric"] == "assists"], [8944])
 
     async def test_privacy_cors_and_methods(self) -> None:
         port = self.http.bound_port

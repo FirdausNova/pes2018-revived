@@ -70,6 +70,26 @@ class MatchStoreMixin:
 
             CREATE INDEX IF NOT EXISTS idx_matches_home_pid ON matches(home_pid, id DESC);
             CREATE INDEX IF NOT EXISTS idx_matches_away_pid ON matches(away_pid, id DESC);
+
+            CREATE TABLE IF NOT EXISTS match_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                match_row_id INTEGER NOT NULL,
+                seq INTEGER NOT NULL DEFAULT 0,
+                side TEXT NOT NULL,
+                minute INTEGER NOT NULL,
+                gtimer INTEGER NOT NULL DEFAULT 0,
+                goal_gameplayer_id INTEGER NOT NULL DEFAULT 0,
+                goal_player_side TEXT NOT NULL DEFAULT '',
+                is_own_goal INTEGER NOT NULL DEFAULT 0,
+                player_name TEXT NOT NULL DEFAULT '',
+                assist_gameplayer_id INTEGER NOT NULL DEFAULT 0,
+                assist_player_side TEXT NOT NULL DEFAULT '',
+                assist_name TEXT NOT NULL DEFAULT '',
+                FOREIGN KEY (match_row_id) REFERENCES matches(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_match_events_match
+                ON match_events(match_row_id, minute ASC, seq ASC, id ASC);
             """
         )
         self._conn.commit()
@@ -149,8 +169,8 @@ class MatchStoreMixin:
         )
         return new_cont
 
-    def _insert_match_row(self, params: tuple[Any, ...]) -> None:
-        self._conn.execute(
+    def _insert_match_row(self, params: tuple[Any, ...]) -> int:
+        cur = self._conn.execute(
             """
             INSERT INTO matches (
                 match_id, room_id, played_at,
@@ -164,6 +184,82 @@ class MatchStoreMixin:
             """,
             params,
         )
+        return int(cur.lastrowid or 0)
+
+    def _insert_match_goal_events(
+        self,
+        match_row_id: int,
+        goal_events: list[dict[str, Any]],
+    ) -> None:
+        if match_row_id <= 0 or not goal_events:
+            return
+        rows = [
+            (
+                int(match_row_id),
+                int(e.get("seq", idx)),
+                str(e.get("side") or "").upper(),
+                int(e.get("minute") or 0),
+                int(e.get("gtimer") or 0),
+                int(e.get("goal_gameplayer_id") or 0),
+                str(e.get("goal_player_side") or "").upper(),
+                1 if e.get("is_own_goal") else 0,
+                str(e.get("player_name") or "").strip(),
+                int(e.get("assist_gameplayer_id") or 0),
+                str(e.get("assist_player_side") or "").upper(),
+                str(e.get("assist_name") or "").strip(),
+            )
+            for idx, e in enumerate(goal_events)
+            if str(e.get("side") or "").upper() in ("HOME", "AWAY")
+        ]
+        if not rows:
+            return
+        self._conn.executemany(
+            """
+            INSERT INTO match_events (
+                match_row_id, seq, side, minute, gtimer,
+                goal_gameplayer_id, goal_player_side, is_own_goal, player_name,
+                assist_gameplayer_id, assist_player_side, assist_name
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            rows,
+        )
+
+    def get_match_goal_events(self, match_row_ids: list[int]) -> dict[int, list[dict[str, Any]]]:
+        """Batch-load ordered goal events keyed by matches.id."""
+        ids = sorted({int(mid) for mid in match_row_ids if int(mid) > 0})
+        if not ids:
+            return {}
+        placeholders = ",".join("?" for _ in ids)
+        rows = self._conn.execute(
+            f"""
+            SELECT match_row_id, seq, side, minute, gtimer,
+                   goal_gameplayer_id, goal_player_side, is_own_goal, player_name,
+                   assist_gameplayer_id, assist_player_side, assist_name
+              FROM match_events
+             WHERE match_row_id IN ({placeholders})
+             ORDER BY match_row_id ASC, minute ASC, seq ASC, id ASC
+            """,
+            tuple(ids),
+        ).fetchall()
+        grouped: dict[int, list[dict[str, Any]]] = {}
+        for r in rows:
+            mid = int(r["match_row_id"])
+            grouped.setdefault(mid, []).append(
+                {
+                    "seq": int(r["seq"] or 0),
+                    "side": str(r["side"] or "").upper(),
+                    "minute": int(r["minute"] or 0),
+                    "gtimer": int(r["gtimer"] or 0),
+                    "goal_gameplayer_id": int(r["goal_gameplayer_id"] or 0),
+                    "goal_player_side": str(r["goal_player_side"] or "").upper(),
+                    "is_own_goal": bool(r["is_own_goal"]),
+                    "player_name": str(r["player_name"] or "").strip(),
+                    "assist_gameplayer_id": int(r["assist_gameplayer_id"] or 0),
+                    "assist_player_side": str(r["assist_player_side"] or "").upper(),
+                    "assist_name": str(r["assist_name"] or "").strip(),
+                }
+            )
+        return grouped
 
     def record_match_result(
         self,
@@ -182,6 +278,7 @@ class MatchStoreMixin:
         gameend_reason: str = "NORMAL_END",
         match_category: str = "FREE_MATCH_1VS1",
         played_at: int | None = None,
+        goal_events: list[dict[str, Any]] | None = None,
     ) -> dict[int, dict[str, Any]]:
         """Persist a finished match, update Elo and W/L/D/goal stats atomically."""
         ts = int(played_at) if played_at is not None else int(time.time())
@@ -212,7 +309,9 @@ class MatchStoreMixin:
                 won=away_won, lost=home_won, draw=is_draw,
                 scored=away_score, conceded=home_score,
             )
-            self._insert_match_row(match_row)
+            match_row_id = self._insert_match_row(match_row)
+            if goal_events:
+                self._insert_match_goal_events(match_row_id, goal_events)
 
         return {
             home_pid: {

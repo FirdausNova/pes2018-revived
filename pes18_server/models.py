@@ -7,6 +7,19 @@ from typing import Any
 
 
 @dataclass
+class GoalTelemetry:
+    """Deduplicated in-match goal event captured from CMD_ADD_SCORE."""
+
+    gtimer: int
+    side: str
+    goal_gameplayer_id: int = 0
+    goal_player_side: str = ""
+    assist_gameplayer_id: int = 0
+    assist_player_side: str = ""
+    phase: str = ""
+
+
+@dataclass
 class AccountRecord:
     id: int
     username: str
@@ -106,6 +119,8 @@ class RoomRecord:
     teams: dict[int, int] = field(default_factory=dict)
     goals: set[tuple[int, str]] = field(default_factory=set)
     pk_goals: set[tuple[int, str]] = field(default_factory=set)
+    goal_events: list[GoalTelemetry] = field(default_factory=list)
+    phase_timers: dict[str, int] = field(default_factory=dict)
     shootout_gtimer: int | None = None
     verdict_pushed: bool = False
     verdict_body: dict[str, Any] | None = None
@@ -132,6 +147,8 @@ class RoomRecord:
         self.teams.clear()
         self.goals.clear()
         self.pk_goals.clear()
+        self.goal_events.clear()
+        self.phase_timers.clear()
         self.shootout_gtimer = None
         self.verdict_pushed = False
         self.verdict_body = None

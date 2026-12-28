@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from ..match_events import build_persisted_goal_events, record_room_goal
 from ..msgpack_codec import packb
 from ..team_data import get_team_info
 from .session import ClientSession
@@ -67,6 +68,7 @@ class ResultsHandlersMixin:
                 winner_side=winner_side,
                 gameend_reason="NORMAL_END",
                 match_category=match_category,
+                goal_events=build_persisted_goal_events(rm),
             )
             self._dispatch_mode_outcomes(
                 matching_type=matching_type, is_quick=bool(rm.is_quick_match),
@@ -240,9 +242,7 @@ class ResultsHandlersMixin:
         rm = (self.db.get_room_for_player(pid) or self.db.get_coop_room_for_player(pid)) if pid else None
         score_str = ""
         if rm is not None and side in ("HOME", "AWAY"):
-            is_pk = rm.shootout_gtimer is not None and gtimer >= rm.shootout_gtimer
-            bucket = rm.pk_goals if is_pk else rm.goals
-            bucket.add((gtimer, side))
+            record_room_goal(rm, req)
             h = sum(1 for _, s in rm.goals if s == "HOME")
             a = sum(1 for _, s in rm.goals if s == "AWAY")
             score_str = f" score={h}-{a}" + (f" pk={len(rm.pk_goals)}" if rm.pk_goals else "")

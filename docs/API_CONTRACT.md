@@ -541,7 +541,15 @@ Returns recent completed or interrupted matches from the `matches` table ordered
       "awayLogo": "/api/web/v1/assets/club/108.png",
       "score": [1, 0],
       "penalties": [4, 3],
-      "status": "final"
+      "status": "final",
+      "events": [
+        {
+          "type": "goal",
+          "side": "home",
+          "minute": 34,
+          "player_name": "K. BENZEMA"
+        }
+      ]
     }
   ]
 }
@@ -551,6 +559,11 @@ Returns recent completed or interrupted matches from the `matches` table ordered
   - `score`: `[home_score, away_score]`.
   - `homeTeamId` / `homeLogo` and `awayTeamId` / `awayLogo`: optional, included when `home_team_id > 0` / `away_team_id > 0`.
   - `penalties`: `[home_pk, away_pk]`, included **whenever `home_pk > 0` or `away_pk > 0`** (even if the match score itself was not a draw, e.g. the second leg of a two-legged competition tie), and omitted otherwise.
+  - `events`: optional list of persisted regular & extra-time goal events (omitted for legacy matches without recorded events and for matches with no non-PK goals). Penalty shootout kicks are **excluded** from `events` (they remain in `penalties` only). Each entry has:
+    - `type`: always `"goal"`.
+    - `side`: `"home"` or `"away"` (team awarded the goal).
+    - `minute`: estimated integer match minute derived from `gtimer` + `CMD_CHANGE_GAMEPHASE` checkpoints, clamped to `45` (1st half), `90` (2nd half), `105` (ET 1st), and `120` (ET 2nd). Stoppage `added` is omitted because `PES2018.exe` does not transmit stoppage-time boundaries.
+    - `player_name`: optional plain footballer name resolved from the active CPK/DP4 catalog (`"<Name> (OG)"` for own goals where `goal_side != goal_player_side`), omitted when the scorer ID cannot be verified. Assist metadata is stored in SQLite (`match_events`) but not yet exposed in the public API.
   - `status`: `"final"` when `gameend_reason == "NORMAL_END"`, otherwise `"interrupted"`.
   - `playedAt`: ISO-8601 UTC string from `played_at` (`null` if unset).
   - Real DB data only (`items: []` when no matches exist). Never exposes `pid`, `account_id`, `steam_id`, IP addresses, internal `vscom_<pid>_*` IDs, or `Player<pid>` fallbacks (blank names fall back to the player's current name, `"COM"` for CPU `pid == 0`, or `"Unknown"`).
@@ -661,13 +674,13 @@ Returns enabled online competitions, their current qualifier/playoff/finished st
 
 ### 5.16 Leaderboards — `GET /api/web/v1/leaderboards`
 
-Returns multi-category leaderboard entries from existing DB tables (`players` and `NORMAL_END` non-`VSCOM` `matches`).
+Returns multi-category leaderboard entries from existing DB tables (`players`, `NORMAL_END` non-`VSCOM` `matches`, and `match_events`).
 
 - **Auth:** Public (none). Shares the `public` rate limit (`60 / 60s` per resolved `client_ip`).
 - **Request:** Optional query `?limit=10` (`1`–`50` per category, default `10`).
-- **Response (`200 OK`):** `{"ok": true, "items": [{"metric", "name", "detail", "value", "teamId"?, "image"?}, ...]}`
-  - Stage 1 categories: `active`, `goals`, `defence` (min 5 matches), `teams` (includes `teamId` + `image`).
-  - `scorers` and `assists` will be added in Stage 2 (`match_goal_events`).
+- **Response (`200 OK`):** `{"ok": true, "items": [{"metric", "name", "detail", "value", "teamId"?, "playerId"?, "image"?}, ...]}`
+  - Categories: `active`, `goals`, `defence` (min 5 matches), `teams` (includes `teamId` + `image`), `scorers`, and `assists`.
+  - `scorers` and `assists`: aggregated from `match_events` joined with `matches` using the same match filter (`gameend_reason = 'NORMAL_END'` and `UPPER(match_category) != 'VSCOM'`). Own goals (`is_own_goal = 1`) and penalty shootout kicks are excluded. Each entry includes `name`, `detail` (catalog club name if available, otherwise `""`), `value`, `playerId`, and `image` (`/api/web/v1/assets/player/<id>.png`). Footballers not present in the active catalog are skipped (never emitted as `Player #<id>`).
 - **Errors:** `400` (`INVALID_PARAM`), `403`, `405`, `429`.
 
 ### 5.17 myClub PvP Rankings — `GET /api/web/v1/myclub/pvp`

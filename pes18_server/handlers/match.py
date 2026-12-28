@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from ..match_events import record_room_phase
 from ..msgpack_codec import packb, unpackb
 from .session import ClientSession
 
@@ -238,8 +239,7 @@ class MatchHandlersMixin:
         rm = self.db.get_room_for_player(pid) if pid else None
         if rm is not None:
             rm.phases[pid] = phase
-            if phase == "PK" and rm.shootout_gtimer is None:
-                rm.shootout_gtimer = int(gtimer) if isinstance(gtimer, int) else 0
+            record_room_phase(rm, phase, gtimer)
             participants = rm.active_participants()
             min_p = 1 if rm.vs_com == "PL_VS_COM" else 2
             if (
@@ -270,8 +270,7 @@ class MatchHandlersMixin:
         coop_rm = self.db.get_coop_room_for_player(pid) if pid else None
         if coop_rm is not None:
             coop_rm.phases[pid] = phase
-            if phase == "PK" and coop_rm.shootout_gtimer is None:
-                coop_rm.shootout_gtimer = int(gtimer) if isinstance(gtimer, int) else 0
+            record_room_phase(coop_rm, phase, gtimer)
             if (
                 phase == "END"
                 and not coop_rm.verdict_pushed

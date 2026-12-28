@@ -270,6 +270,8 @@ class CoopRoomsHandlersMixin:
             rm.is_start_matching = "NO"
             rm.goals.clear()
             rm.pk_goals.clear()
+            rm.goal_events.clear()
+            rm.phase_timers.clear()
             rm.phases.clear()
             rm.shootout_gtimer = None
             rm.verdict_pushed = False

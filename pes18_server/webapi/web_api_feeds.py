@@ -85,6 +85,25 @@ def build_rankings_payload(db: Any, *, limit: int = DEFAULT_FEED_LIMIT) -> dict[
     return {"ok": True, "items": items}
 
 
+def _format_public_goal_events(raw_events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Format persisted non-PK goal events for /api/web/v1/results without internal IDs."""
+    events: list[dict[str, Any]] = []
+    for e in raw_events:
+        side = str(e.get("side") or "").upper()
+        if side not in ("HOME", "AWAY"):
+            continue
+        ev: dict[str, Any] = {
+            "type": "goal",
+            "side": "home" if side == "HOME" else "away",
+            "minute": max(0, int(e.get("minute") or 0)),
+        }
+        pname = str(e.get("player_name") or "").strip()
+        if pname:
+            ev["player_name"] = pname
+        events.append(ev)
+    return events
+
+
 def build_results_payload(db: Any, *, limit: int = DEFAULT_FEED_LIMIT) -> dict[str, Any]:
     cap = _clamp_limit(limit)
     rows = db._conn.execute(
@@ -98,6 +117,11 @@ def build_results_payload(db: Any, *, limit: int = DEFAULT_FEED_LIMIT) -> dict[s
         """,
         (cap,),
     ).fetchall()
+    events_by_match = (
+        db.get_match_goal_events([int(r["id"]) for r in rows])
+        if hasattr(db, "get_match_goal_events") and rows
+        else {}
+    )
     items: list[dict[str, Any]] = []
     for r in rows:
         home_score = int(r["home_score"] or 0)
@@ -127,6 +151,9 @@ def build_results_payload(db: Any, *, limit: int = DEFAULT_FEED_LIMIT) -> dict[s
         # was not a draw (e.g. second leg of a two-legged competition tie).
         if home_pk > 0 or away_pk > 0:
             item["penalties"] = [home_pk, away_pk]
+        public_events = _format_public_goal_events(events_by_match.get(int(r["id"]), []))
+        if public_events:
+            item["events"] = public_events
         items.append(item)
     return {"ok": True, "items": items}
 
