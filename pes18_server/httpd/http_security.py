@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import hmac
-import html
 import json
 import re
 import struct
@@ -13,7 +13,12 @@ import urllib.parse
 from collections import deque
 from typing import Any
 
-from ..webapi.web_security import is_trusted_proxy
+from ..admin.admin_login_ui import render_admin_login_page
+from ..password_auth import dummy_verify_password, verify_password
+from ..webapi.web_security import WebRateLimiter, is_trusted_proxy, resolve_client_ip
+
+_ADMIN_REQ_HTTPS: contextvars.ContextVar[bool] = contextvars.ContextVar("pes18_admin_req_https", default=False)
+_ADMIN_LOGIN_BUCKETS: dict[str, tuple[int, float]] = {"admin_login": (10, 900.0)}
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _LOOPBACK_IPS = frozenset({"127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost"})
@@ -222,51 +227,19 @@ def _extract_cookie(headers: dict[str, str], name: str) -> str:
     return ""
 
 
-def _render_login_page(error: str = "") -> bytes:
-    err_html = (
-        f'<div class="alert err mt-sm" role="alert"><div class="alert-body">'
-        f'<span class="alert-tag" data-i18n="tag.err">Gagal</span><span>{html.escape(error)}</span></div></div>'
-        if error
-        else ""
-    )
-    body = f"""<!doctype html>
-<html lang="id"><head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PES 2018 Revived — Admin Login</title>
-<link rel="stylesheet" href="/admin/assets/admin.css">
-</head><body class="login-body">
-<div class="login-card">
-  <div class="login-head">
-    <div>
-      <div class="brand-kicker">PES 2018 REVIVED</div>
-      <h1 class="brand-title" data-i18n="login.title">Admin Panel Login</h1>
-    </div>
-    <div class="lang-switch" role="group" aria-label="Language">
-      <button type="button" class="lang-btn active" data-lang-btn="id" aria-pressed="true">ID</button>
-      <button type="button" class="lang-btn" data-lang-btn="en" aria-pressed="false">EN</button>
-    </div>
-  </div>
-  <p class="brand-sub" data-i18n="login.sub">Masuk dengan admin_token server untuk mengelola layanan.</p>
-  {err_html}
-  <form method="POST" action="/admin/login" class="mt-md">
-    <div class="field">
-      <label for="admin-token-input" data-i18n="login.label">Admin Token</label>
-      <input id="admin-token-input" type="password" name="token" autofocus required data-i18n-ph="ph.login_token" placeholder="Masukkan admin_token">
-    </div>
-    <button type="submit" class="primary login-submit" data-i18n="login.submit">Sign In</button>
-  </form>
-</div>
-<script src="/admin/assets/admin_i18n.js" defer></script>
-</body></html>"""
-    return body.encode("utf-8")
-
-
 class SecurityHttpMixin:
     """Optional Admin/API auth & sliding-window HTTP rate limiting for Pes18HttpServer."""
 
     cfg: Any
+    db: Any
     _rate_limiter: SlidingWindowRateLimiter
+
+    def _get_admin_login_limiter(self) -> WebRateLimiter:
+        lim = getattr(self, "_admin_login_limiter", None)
+        if lim is None:
+            lim = WebRateLimiter(_ADMIN_LOGIN_BUCKETS)
+            self._admin_login_limiter = lim
+        return lim
 
     def _security_exact_routes(self) -> dict[tuple[str, str], Any]:
         return {
@@ -286,20 +259,31 @@ class SecurityHttpMixin:
             return False
         return path == "/admin" or path.startswith("/admin/") or path.startswith("/api/")
 
+    def _has_passworded_admin(self) -> bool:
+        db = getattr(self, "db", None)
+        return bool(db is not None and hasattr(db, "has_any_passworded_admin") and db.has_any_passworded_admin())
+
     def _is_authenticated(self, headers: dict[str, str]) -> bool:
         token = str(getattr(self.cfg, "admin_token", "") or "").strip()
-        if not token:
+        has_admins = self._has_passworded_admin()
+        if not token and not has_admins:
             return True
-        auth = headers.get("authorization", "")
-        if auth.lower().startswith("bearer "):
-            if hmac.compare_digest(auth[7:].strip(), token):
+        if token:
+            auth = headers.get("authorization", "")
+            if auth.lower().startswith("bearer ") and hmac.compare_digest(auth[7:].strip(), token):
                 return True
-        api_key = headers.get("x-api-key", "").strip()
-        if api_key and hmac.compare_digest(api_key, token):
-            return True
-        cookie_val = _extract_cookie(headers, "pes18_admin")
-        expected = _sign_admin_cookie(token)
-        return bool(cookie_val) and hmac.compare_digest(cookie_val, expected)
+            api_key = headers.get("x-api-key", "").strip()
+            if api_key and hmac.compare_digest(api_key, token):
+                return True
+            cookie_val = _extract_cookie(headers, "pes18_admin")
+            if cookie_val and hmac.compare_digest(cookie_val, _sign_admin_cookie(token)):
+                return True
+        sess_cookie = _extract_cookie(headers, "pes18_admin_session")
+        db = getattr(self, "db", None)
+        if sess_cookie and db is not None and hasattr(db, "resolve_admin_session"):
+            if db.resolve_admin_session(sess_cookie) is not None:
+                return True
+        return False
 
     def _check_http_security(
         self, peer_ip: str, path: str, headers: dict[str, str], method: str = "GET"
@@ -308,10 +292,19 @@ class SecurityHttpMixin:
         if not ok:
             hdr = f"application/json; charset=utf-8\r\nRetry-After: {retry_after}"
             return 429, hdr, json.dumps({"ok": False, "error": "Rate limit exceeded"}).encode("utf-8")
+        trusted = getattr(self.cfg, "trusted_proxies", []) or []
+        is_https = is_trusted_proxy(peer_ip, trusted) and str(headers.get("x-forwarded-proto") or "").strip().lower() == "https"
+        _ADMIN_REQ_HTTPS.set(is_https)
         if method == "POST" and (path == "/admin" or path.startswith("/admin/")):
             port = int(getattr(self, "bound_port", getattr(self.cfg, "http_port", 8080)))
             if not is_same_origin_admin_request(peer_ip, headers, self.cfg, port):
                 return 403, "text/plain; charset=utf-8", b"Forbidden: Cross-origin admin POST rejected"
+        if method == "POST" and path == "/admin/login":
+            client_ip, _, _ = resolve_client_ip(peer_ip, headers, trusted)
+            ok_login, retry_login = self._get_admin_login_limiter().allow("admin_login", client_ip or peer_ip)
+            if not ok_login:
+                hdr = f"text/plain; charset=utf-8\r\nRetry-After: {retry_login}"
+                return 429, hdr, b"Too many admin login attempts. Try again later."
         if not self._is_protected_path(path):
             return None
         if getattr(self.cfg, "admin_localhost_only", False) and peer_ip not in _LOOPBACK_IPS:
@@ -322,20 +315,58 @@ class SecurityHttpMixin:
             if path.startswith("/api/") or path in ("/admin/upload_banner", "/admin/dlc/upload"):
                 return 401, "application/json; charset=utf-8\r\nWWW-Authenticate: Bearer", json.dumps({"ok": False, "error": "Unauthorized"}).encode("utf-8")
             return 303, "text/plain\r\nLocation: /admin/login", b"Login required"
+        if method == "POST" and path == "/admin/logout_admin":
+            sess_cookie = _extract_cookie(headers, "pes18_admin_session")
+            db = getattr(self, "db", None)
+            if sess_cookie and db is not None and hasattr(db, "revoke_admin_session"):
+                db.revoke_admin_session(sess_cookie)
         return None
 
     def _handle_admin_login_get(self, params: dict[str, Any]) -> tuple[int, str, bytes]:
-        return 200, "text/html; charset=utf-8", _render_login_page(str(params.get("err") or ""))
+        return 200, "text/html; charset=utf-8", render_admin_login_page(str(params.get("err") or ""))
 
     def _handle_admin_login_post(self, params: dict[str, Any]) -> tuple[int, str, bytes]:
+        secure_attr = "; Secure" if _ADMIN_REQ_HTTPS.get() else ""
+        supplied_token = str(params.get("token") or "").strip()
+        supplied_name = str(params.get("name") or "").strip(" ")
+        supplied_pw = str(params.get("password") or "")
+        if not supplied_token and (supplied_name or supplied_pw):
+            db = getattr(self, "db", None)
+            found = db.find_account_player_by_name_ci(supplied_name) if db is not None else None
+            stored_hash = db.get_account_password_hash(found[0].id) if (found is not None and db is not None) else ""
+            if found is None or found[0].role != "admin" or not stored_hash:
+                dummy_verify_password(supplied_pw)
+                err = urllib.parse.quote_plus("Invalid admin credentials")
+                return 303, f"text/plain\r\nLocation: /admin/login?err={err}", b"Invalid credentials"
+            if not verify_password(supplied_pw, stored_hash):
+                err = urllib.parse.quote_plus("Invalid admin credentials")
+                return 303, f"text/plain\r\nLocation: /admin/login?err={err}", b"Invalid credentials"
+            sess_tok, _ = db.create_admin_session(found[0].id)
+            hdr = (
+                f"text/plain\r\n"
+                f"Set-Cookie: pes18_admin_session={sess_tok}; HttpOnly; SameSite=Lax; Path=/{secure_attr}\r\n"
+                f"Location: /admin"
+            )
+            return 303, hdr, b"Authenticated"
+
         expected = str(getattr(self.cfg, "admin_token", "") or "").strip()
-        supplied = str(params.get("token") or "").strip()
-        if not expected or hmac.compare_digest(supplied, expected):
+        has_admins = self._has_passworded_admin()
+        if (not expected and not has_admins) or (expected and hmac.compare_digest(supplied_token, expected)):
             sig = _sign_admin_cookie(expected) if expected else "open"
-            hdr = f"text/plain\r\nSet-Cookie: pes18_admin={sig}; HttpOnly; SameSite=Lax; Path=/\r\nLocation: /admin"
+            hdr = (
+                f"text/plain\r\n"
+                f"Set-Cookie: pes18_admin={sig}; HttpOnly; SameSite=Lax; Path=/{secure_attr}\r\n"
+                f"Location: /admin"
+            )
             return 303, hdr, b"Authenticated"
         return 303, f"text/plain\r\nLocation: /admin/login?err={urllib.parse.quote_plus('Invalid admin token')}", b"Invalid token"
 
     def _handle_admin_logout_cookie(self, _params: dict[str, Any]) -> tuple[int, str, bytes]:
-        hdr = "text/plain\r\nSet-Cookie: pes18_admin=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0\r\nLocation: /admin/login"
+        secure_attr = "; Secure" if _ADMIN_REQ_HTTPS.get() else ""
+        hdr = (
+            f"text/plain\r\n"
+            f"Set-Cookie: pes18_admin=; HttpOnly; SameSite=Lax; Path=/{secure_attr}; Max-Age=0\r\n"
+            f"Set-Cookie: pes18_admin_session=; HttpOnly; SameSite=Lax; Path=/{secure_attr}; Max-Age=0\r\n"
+            f"Location: /admin/login"
+        )
         return 303, hdr, b"Signed out"

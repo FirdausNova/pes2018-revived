@@ -277,7 +277,7 @@ def _render_accounts_panel(accounts: list[dict[str, Any]]) -> str:
     <div class="search-group"><input type="search" class="table-search" data-search-target="tbl-accounts" data-i18n-ph="ph.search_accounts" placeholder="Cari account ID, username, SteamID64, atau nama pemain..."></div>
   </div>
   <div class="table-wrap"><table id="tbl-accounts">
-    <thead><tr><th>Account</th><th>Username</th><th>SteamID64</th><th>Player Name</th><th>GP</th><th>Avatar</th><th>Action</th></tr></thead>
+    <thead><tr><th>Account</th><th>Username</th><th>SteamID64</th><th>Player Name</th><th>Role &amp; Password</th><th>GP</th><th>Avatar</th><th>Action</th></tr></thead>
     <tbody>{acc_rows}</tbody>
   </table></div>
 </div>"""
