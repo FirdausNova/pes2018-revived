@@ -83,6 +83,12 @@ def build_live_payload(cfg: Any, db: Any, *, limit: int = DEFAULT_FEED_LIMIT) ->
         if a_tid > 0:
             entry["awayTeamId"] = a_tid
             entry["awayLogo"] = club_asset_url(a_tid)
+        if not is_mc and hasattr(db, "get_avatar_url_map_for_pids"):
+            av_map = db.get_avatar_url_map_for_pids([home_pid, away_pid])
+            if home_pid in av_map:
+                entry["homeAvatarUrl"] = av_map[home_pid]
+            if away_pid in av_map:
+                entry["awayAvatarUrl"] = av_map[away_pid]
         if rm.goals:
             entry["score"] = [
                 sum(1 for _, s in rm.goals if s == "HOME"),

@@ -47,6 +47,7 @@ def build_profile_payload(db: Any, tcp_server: Any | None, account_id: int, pid:
     )
     sessions = tcp_server.list_active_sessions() if tcp_server is not None else []
     is_online = any(s.get("current_pid") == pid for s in sessions)
+    pp = db.get_profile_avatar_for_account(acc.id) if hasattr(db, "get_profile_avatar_for_account") else None
     return {
         "ok": True,
         "profile": {
@@ -56,6 +57,7 @@ def build_profile_payload(db: Any, tcp_server: Any | None, account_id: int, pid:
             "name": player.name,
             "role": acc.role,
             "has_password": acc.has_password,
+            "avatar_url": pp["url"] if pp else None,
             "language": acc.language,
             "rating": player.rating,
             "division": player.division,
