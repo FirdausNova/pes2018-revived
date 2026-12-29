@@ -30,6 +30,9 @@ class AccountRecord:
     xb1_device_id: str
     created_at: int
     last_login_at: int
+    role: str = "player"
+    has_password: bool = False
+    password_updated_at: int = 0
 
 
 @dataclass

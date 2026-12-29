@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS web_sessions (
     token_hash TEXT PRIMARY KEY,
     account_id INTEGER NOT NULL,
     pid INTEGER NOT NULL,
+    auth_method TEXT NOT NULL DEFAULT 'launcher_code',
     created_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL
 );
@@ -52,6 +53,11 @@ class WebAuthStoreMixin:
 
     def _init_web_auth_schema(self) -> None:
         self._conn.executescript(_WEB_AUTH_SCHEMA_DDL)
+        cols = {str(r["name"]) for r in self._conn.execute("PRAGMA table_info(web_sessions)").fetchall()}
+        if "auth_method" not in cols:
+            self._conn.execute(
+                "ALTER TABLE web_sessions ADD COLUMN auth_method TEXT NOT NULL DEFAULT 'launcher_code'"
+            )
         self._conn.commit()
 
     def create_web_login_code(
@@ -113,8 +119,8 @@ class WebAuthStoreMixin:
             expires_at = ts + WEB_SESSION_TTL
             self._conn.execute(
                 """
-                INSERT INTO web_sessions (token_hash, account_id, pid, created_at, expires_at)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO web_sessions (token_hash, account_id, pid, auth_method, created_at, expires_at)
+                VALUES (?, ?, ?, 'launcher_code', ?, ?)
                 """,
                 (token_hash, account_id, pid, ts, expires_at),
             )
@@ -130,9 +136,50 @@ class WebAuthStoreMixin:
             },
         }
 
+    def create_web_session(
+        self,
+        account_id: int,
+        pid: int,
+        *,
+        auth_method: str = "password",
+        now: int | None = None,
+    ) -> dict[str, Any] | None:
+        """Mint a 1-hour Bearer session for a verified account + player."""
+        ts = int(time.time()) if now is None else int(now)
+        method = str(auth_method or "password").strip().lower()
+        with self._conn:
+            player_row = self._conn.execute(
+                "SELECT pid, name, division, rating FROM players WHERE pid = ? AND account_id = ?",
+                (int(pid), int(account_id)),
+            ).fetchone()
+            if player_row is None:
+                return None
+            self._conn.execute("DELETE FROM web_sessions WHERE expires_at <= ?", (ts,))
+            token = secrets.token_urlsafe(32)
+            token_hash = sha256_hex(token)
+            expires_at = ts + WEB_SESSION_TTL
+            self._conn.execute(
+                """
+                INSERT INTO web_sessions (token_hash, account_id, pid, auth_method, created_at, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (token_hash, int(account_id), int(pid), method, ts, expires_at),
+            )
+        return {
+            "token": token,
+            "expires_in": WEB_SESSION_TTL,
+            "expires_at": expires_at,
+            "player": {
+                "pid": int(player_row["pid"]),
+                "name": str(player_row["name"]),
+                "division": int(player_row["division"]),
+                "rating": int(player_row["rating"]),
+            },
+        }
+
     def resolve_web_session(
         self, token: str, *, now: int | None = None
-    ) -> tuple[str, dict[str, int] | None]:
+    ) -> tuple[str, dict[str, Any] | None]:
         """Validate a Bearer token. Returns ('ok', session) | ('expired', None) | ('unauthorized', None)."""
         cleaned = str(token or "").strip()
         if not cleaned or len(cleaned) > 256:
@@ -140,7 +187,7 @@ class WebAuthStoreMixin:
         ts = int(time.time()) if now is None else int(now)
         token_hash = sha256_hex(cleaned)
         row = self._conn.execute(
-            "SELECT account_id, pid, expires_at FROM web_sessions WHERE token_hash = ?",
+            "SELECT account_id, pid, auth_method, expires_at FROM web_sessions WHERE token_hash = ?",
             (token_hash,),
         ).fetchone()
         if row is None:
@@ -153,6 +200,7 @@ class WebAuthStoreMixin:
         return "ok", {
             "account_id": int(row["account_id"]),
             "pid": int(row["pid"]),
+            "auth_method": str(row["auth_method"] or "launcher_code"),
             "expires_at": expires_at,
         }
 

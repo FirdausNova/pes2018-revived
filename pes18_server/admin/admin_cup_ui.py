@@ -37,6 +37,39 @@ def cup_editor_payload(c: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _render_account_auth_cell(acc_id: int, uname: str, a: dict[str, Any], unlink_args: str) -> str:
+    role = str(a.get("role") or "player").lower()
+    has_pw = bool(a.get("has_password"))
+    role_badge = "<span class='badge lime'>ADMIN</span>" if role == "admin" else "<span class='badge gray'>PLAYER</span>"
+    pw_badge = "<span class='badge green'>Password</span>" if has_pw else "<span class='badge gray'>No Password</span>"
+    next_role = "player" if role == "admin" else "admin"
+    role_label = "Cabut Admin" if role == "admin" else "Jadikan Admin"
+    role_i18n = "btn.demote_admin" if role == "admin" else "btn.promote_admin"
+    role_cls = "sm warn" if role == "admin" else "sm"
+    role_confirm = html.escape(f"Ubah role akun #{acc_id} ({uname}) menjadi {next_role}?")
+    role_args = html.escape(json.dumps({"id": acc_id, "name": uname, "role": next_role}))
+    role_form = (
+        f"<form method='POST' action='/admin/account/role' class='inline-form' "
+        f"data-confirm='{role_confirm}' data-i18n-confirm='confirm.set_role' data-i18n-args='{role_args}'>"
+        f"<input type='hidden' name='account_id' value='{acc_id}'>"
+        f"<input type='hidden' name='role' value='{next_role}'>"
+        f"<button type='submit' class='{role_cls}' data-i18n='{role_i18n}'>{role_label}</button></form>"
+    )
+    reset_pw_confirm = html.escape(
+        f"Reset kata sandi akun #{acc_id} ({uname}) dan cabut semua sesi aktif? "
+        f"Pemain harus membuat kata sandi baru lewat launcher."
+    )
+    reset_pw_form = (
+        f"<form method='POST' action='/admin/account/password_reset' class='inline-form' "
+        f"data-confirm='{reset_pw_confirm}' data-i18n-confirm='confirm.reset_password' data-i18n-args='{unlink_args}'>"
+        f"<input type='hidden' name='account_id' value='{acc_id}'>"
+        f"<button type='submit' class='sm danger' data-i18n='btn.reset_password'>Reset Password</button></form>"
+        if has_pw
+        else ""
+    )
+    return f"<div class='row'>{role_badge} {pw_badge}</div><div class='row mt-xs'>{role_form}{reset_pw_form}</div>"
+
+
 def render_account_rows(accounts: list[dict[str, Any]]) -> str:
     rows: list[str] = []
     for a in accounts:
@@ -76,6 +109,7 @@ def render_account_rows(accounts: list[dict[str, Any]]) -> str:
             f"<label class='row muted'><input type='checkbox' name='force_relink' value='1'>Force</label>"
             f"<button type='submit' class='sm'>Link</button></form>{unlink_btn}{launcher_row}</div>"
         )
+        auth_cell = _render_account_auth_cell(acc_id, uname, a, unlink_args)
         switch_confirm = html.escape(
             f"PERINGATAN: Aksi ini berlaku untuk SEMUA pemain! "
             f"Server akan mengganti akun aktif global ke akun #{acc_id} ({uname}) "
@@ -86,6 +120,7 @@ def render_account_rows(accounts: list[dict[str, Any]]) -> str:
             f"<td><b>{html.escape(uname)}</b></td>"
             f"<td>{steam_cell}</td>"
             f"<td>{html.escape(str(a['player_name'] or '(no player yet)'))}</td>"
+            f"<td>{auth_cell}</td>"
             f"<td>{a['gp'] if a['gp'] is not None else '-'}</td>"
             f"<td class='muted'>{html.escape(av)}</td>"
             f"<td class='cell-actions'><form method='POST' action='/admin/switch' class='inline-form' "
@@ -93,7 +128,7 @@ def render_account_rows(accounts: list[dict[str, Any]]) -> str:
             f"<input type='hidden' name='account_id' value='{acc_id}'>"
             f"<button type='submit' class='sm danger' data-i18n='btn.use_account'>Use This Account</button></form></td></tr>"
         )
-    return "".join(rows) or '<tr data-empty-row="1"><td colspan="7" class="muted" data-i18n="empty.accounts">Belum ada akun tersimpan.</td></tr>'
+    return "".join(rows) or '<tr data-empty-row="1"><td colspan="8" class="muted" data-i18n="empty.accounts">Belum ada akun tersimpan.</td></tr>'
 
 
 def _render_asset_cells(cid: int, c: dict[str, Any]) -> str:

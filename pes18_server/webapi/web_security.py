@@ -28,9 +28,12 @@ WEB_RATE_BUCKETS: dict[str, tuple[int, float]] = {
     "auth_link_ip": (10, 60.0),
     "auth_link_id": (5, 60.0),
     "auth_exchange": (10, 60.0),
+    "auth_login_ip": (10, 900.0),
+    "auth_login_account": (5, 900.0),
     "auth_logout": (20, 60.0),
     "me_read": (30, 60.0),
     "me_name": (5, 900.0),
+    "me_password": (5, 900.0),
 }
 
 

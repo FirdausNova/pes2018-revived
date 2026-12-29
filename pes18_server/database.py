@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+from .store.account_auth_store import AccountAuthStoreMixin
 from .store.account_store import AccountStoreMixin
 from .competition_store import CompetitionStoreMixin
 from .store.coop_store import CoopStoreMixin
@@ -28,6 +29,8 @@ CREATE TABLE IF NOT EXISTS accounts (
     username TEXT UNIQUE NOT NULL,
     steam_id TEXT DEFAULT '',
     password_hash TEXT DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'player',
+    password_updated_at INTEGER NOT NULL DEFAULT 0,
     language TEXT DEFAULT 'en',
     psid_high INTEGER NOT NULL DEFAULT 0,
     psid_low INTEGER NOT NULL DEFAULT 0,
@@ -83,6 +86,9 @@ CREATE TABLE IF NOT EXISTS player_gameplans (
 """
 
 _ACCOUNT_MIGRATION_COLS = {
+    "password_hash": "TEXT DEFAULT ''",
+    "role": "TEXT NOT NULL DEFAULT 'player'",
+    "password_updated_at": "INTEGER NOT NULL DEFAULT 0",
     "language": "TEXT DEFAULT 'en'",
     "psid_high": "INTEGER NOT NULL DEFAULT 0",
     "psid_low": "INTEGER NOT NULL DEFAULT 0",
@@ -115,6 +121,7 @@ _PLAYER_MIGRATION_COLS = {
 
 class Database(
     AccountStoreMixin,
+    AccountAuthStoreMixin,
     SteamLinkStoreMixin,
     LauncherLinkStoreMixin,
     RoomStoreMixin,
@@ -144,6 +151,7 @@ class Database(
         self._init_myclub_schema()
         self._init_teamplay_schema()
         self._init_web_auth_schema()
+        self._init_admin_auth_schema()
         self._init_launcher_link_schema()
         self._init_room_store()
 
