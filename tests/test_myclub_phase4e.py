@@ -174,7 +174,8 @@ class TestMyClubPhase4e(unittest.TestCase):
         self.assertEqual(h0["team"], [108, 101])
         self.assertEqual(unpackb(h0["player"][1])["is_com"], "YES")
 
-        # 4. myClub Store TCP + HTTP Steam MicroTxn lifecycle (atomic + idempotent Coin top-up)
+        # 4. myClub Store TCP + HTTP Steam MicroTxn lifecycle (opt-in atomic + idempotent Coin top-up)
+        self.cfg.store_purchase_enabled = True
         self.assertEqual(self._call("CMD_CHECK_MYCLUB_STORE")["is_enable"], "YES")
         prods = self._call("CMD_GET_STORE_PRODUCT_LIST")
         self.assertEqual(prods["product_list_num"], 6)

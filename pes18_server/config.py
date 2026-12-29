@@ -69,6 +69,8 @@ MSGID_AES_END = 0x1072
 
 # Verified in .idata (0x1422df504, 0x1422e9024, etc.)
 RESULT_OK = "NOERR"
+# Verified in PES2018.exe 0x14254a3c8 (registered at 0x1402bfd5c)
+RESULT_SERVICE_UNAVAILABLE = "ERR_SERVICE_UNAVAILABLE"
 
 
 @dataclass
@@ -200,6 +202,7 @@ class ServerConfig:
     web_require_https: bool = False
     trusted_proxies: list[str] = field(default_factory=list)
     launcher_version_path: str = ""
+    store_purchase_enabled: bool = False
 
     version: str = "1.05.00"
     patch_version: str = "1.05.00"
@@ -241,6 +244,7 @@ class ServerConfig:
             web_require_https=bool(srv.get("web_require_https", False)),
             trusted_proxies=[str(p).strip() for p in (srv.get("trusted_proxies") or []) if str(p).strip()],
             launcher_version_path=str(srv.get("launcher_version_path", "") or "").strip(),
+            store_purchase_enabled=bool(srv.get("store_purchase_enabled", False)),
             version=str(game.get("version", "1.05.00")),
             patch_version=str(game.get("patch_version", "1.05.00")),
             dlc_version=str(game.get("dlc_version", "4.00")),

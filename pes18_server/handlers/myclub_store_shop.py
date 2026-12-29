@@ -16,6 +16,7 @@ import logging
 import time
 from typing import Any
 
+from ..config import RESULT_SERVICE_UNAVAILABLE
 from ..msgpack_codec import packb
 from .session import ClientSession
 
@@ -34,7 +35,7 @@ STORE_PRODUCTS_BY_ID: dict[int, dict[str, Any]] = {int(p["product_id"]): p for p
 STORE_PRODUCTS_BY_STEAM_ID: dict[int, dict[str, Any]] = {int(p["steam_item_id"]): p for p in STORE_COIN_PRODUCTS}
 
 
-def pack_store_product(prod: dict[str, Any]) -> bytes:
+def pack_store_product(prod: dict[str, Any], *, purchasable: bool = True) -> bytes:
     pid = int(prod["product_id"])
     return packb(
         {
@@ -47,7 +48,7 @@ def pack_store_product(prod: dict[str, Any]) -> bytes:
             "total_point": int(prod["total_point"]),
             "base_point": int(prod["base_point"]),
             "bonus_point": int(prod["bonus_point"]),
-            "is_purchasable": "YES",
+            "is_purchasable": "YES" if purchasable else "NO",
             "steam_item_id": int(prod["steam_item_id"]),
             "steam_dlc_id": 0,
             "is_consumable": "YES",
@@ -99,18 +100,22 @@ class MyClubStoreShopMixin:
             "CMD_SEND_STORE_TRANSACTION_ERROR_INFO": self._cmd_send_store_transaction_error_info,
         }
 
+    def _store_purchase_enabled(self) -> bool:
+        return bool(getattr(getattr(self, "cfg", None), "store_purchase_enabled", False))
+
     def _cmd_check_myclub_store(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified in PES2018.exe 0x14255ABF8: resp is_enable ("YES"/"NO")
-        return {"is_enable": "YES"}
+        return {"is_enable": "YES" if self._store_purchase_enabled() else "NO"}
 
     def _cmd_get_store_product_list(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified in PES2018.exe sub_141B04040 (0x1425B9CD0..0x1425B9E48)
-        packed = [pack_store_product(p) for p in STORE_COIN_PRODUCTS]
+        enabled = self._store_purchase_enabled()
+        packed = [pack_store_product(p, purchasable=enabled) for p in STORE_COIN_PRODUCTS]
         return {"product_list_num": len(packed), "product_list": packed}
 
     def _cmd_get_store_transaction_state(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified in PES2018.exe sub_141B05950 (0x1425BA3A4..0x1425BA460)
-        tx = session.extra.get("store_tx")
+        tx = session.extra.get("store_tx") if self._store_purchase_enabled() else None
         if not isinstance(tx, dict):
             return {
                 "state": "NONE",
@@ -137,6 +142,9 @@ class MyClubStoreShopMixin:
 
     def _cmd_start_store_transaction(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified in PES2018.exe 0x1425BA6B8..0x1425BA880: resp transaction_id
+        if not self._store_purchase_enabled():
+            log.warning("[%s] CMD_START_STORE_TRANSACTION rejected (store_purchase_enabled=False)", session.peer)
+            return {"result": RESULT_SERVICE_UNAVAILABLE, "transaction_id": 0}
         tx_id = int(time.time() * 1000) & 0x7FFFFFFF
         tx = {
             "state": "PROGRESS",
@@ -153,9 +161,12 @@ class MyClubStoreShopMixin:
 
     def _cmd_end_store_transaction(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified in PES2018.exe 0x1425B9968: req product_id, transaction_id; resp {}
+        tx = session.extra.pop("store_tx", None)
+        if not self._store_purchase_enabled():
+            log.warning("[%s] CMD_END_STORE_TRANSACTION rejected (store_purchase_enabled=False)", session.peer)
+            return {"result": RESULT_SERVICE_UNAVAILABLE}
         p = self._resolve_session_player(session, req)
         pid = p.pid if p else int(req.get("pid") or 0)
-        tx = session.extra.pop("store_tx", None)
         product_id = int(req.get("product_id") or (tx["product_id"] if isinstance(tx, dict) else 0))
         tx_id = int(req.get("transaction_id") or (tx["transaction_id"] if isinstance(tx, dict) else int(time.time())))
         added = credit_store_product_coins(self.db, pid, product_id, f"tcp_{tx_id}")

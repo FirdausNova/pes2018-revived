@@ -15,10 +15,17 @@ import logging
 import time
 from typing import Any
 
-from ..config import RESULT_OK
+from ..config import RESULT_OK, RESULT_SERVICE_UNAVAILABLE
 from ..handlers.myclub_store_shop import STORE_COIN_PRODUCTS, credit_store_product_coins
 
 log = logging.getLogger("pes18.http.store")
+
+
+def _safe_int(raw: Any, default: int = 0) -> int:
+    try:
+        return int(raw or default)
+    except (TypeError, ValueError):
+        return default
 
 
 class StoreHttpHandlersMixin:
@@ -41,6 +48,9 @@ class StoreHttpHandlersMixin:
             ("/storelink", self._handle_storelink),
         )
 
+    def _store_purchase_enabled(self) -> bool:
+        return bool(getattr(getattr(self, "cfg", None), "store_purchase_enabled", False))
+
     def _steam_order_map(self) -> dict[int, dict[str, Any]]:
         orders = getattr(self, "_steam_orders", None)
         if orders is None:
@@ -49,20 +59,24 @@ class StoreHttpHandlersMixin:
         return orders
 
     def _handle_steam_item_list(self, params: dict[str, str]) -> tuple[int, str, bytes]:
-        rqid = int(params.get("rqid", "0") or "0")
-        items = [
-            {
-                "itemid": int(p["steam_item_id"]),
-                "product_id": int(p["product_id"]),
-                "total_point": int(p["total_point"]),
-                "base_point": int(p["base_point"]),
-                "bonus_point": int(p["bonus_point"]),
-                "price": int(p["price_cents"]),
-                "currency": "USD",
-                "name": f"{int(p['total_point'])} myClub Coins",
-            }
-            for p in STORE_COIN_PRODUCTS
-        ]
+        rqid = _safe_int(params.get("rqid"))
+        items = (
+            [
+                {
+                    "itemid": int(p["steam_item_id"]),
+                    "product_id": int(p["product_id"]),
+                    "total_point": int(p["total_point"]),
+                    "base_point": int(p["base_point"]),
+                    "bonus_point": int(p["bonus_point"]),
+                    "price": int(p["price_cents"]),
+                    "currency": "USD",
+                    "name": f"{int(p['total_point'])} myClub Coins",
+                }
+                for p in STORE_COIN_PRODUCTS
+            ]
+            if self._store_purchase_enabled()
+            else []
+        )
         resp = {
             "msgid": str(params.get("msgid") or "STEAM_ITEM_LIST"),
             "rqid": rqid,
@@ -72,10 +86,20 @@ class StoreHttpHandlersMixin:
         return 200, "application/json", json.dumps(resp).encode("utf-8")
 
     def _handle_steam_store_start(self, params: dict[str, str]) -> tuple[int, str, bytes]:
-        # Verified in PES2018.exe 0x1425BAFE0: req pid, itemid, steamid, language; resp {msgid, rqid, result, orderid}
-        rqid = int(params.get("rqid", "0") or "0")
-        pid = int(params.get("pid", "0") or "0")
-        itemid = int(params.get("itemid", "0") or "0")
+        # Verified in PES2018.exe 0x1425BAFE0 (decoder 0x141b093d0):
+        # req pid, itemid, steamid, language; resp {msgid, rqid, result, orderid}
+        rqid = _safe_int(params.get("rqid"))
+        pid = _safe_int(params.get("pid"))
+        itemid = _safe_int(params.get("itemid"))
+        if not self._store_purchase_enabled():
+            log.warning("HTTP CMD_START_STEAM_STORE rejected (store_purchase_enabled=False) pid=%d itemid=%d", pid, itemid)
+            resp = {
+                "msgid": "CMD_START_STEAM_STORE",
+                "rqid": rqid,
+                "result": RESULT_SERVICE_UNAVAILABLE,
+                "orderid": 0,
+            }
+            return 200, "application/json", json.dumps(resp).encode("utf-8")
         orders = self._steam_order_map()
         order_id = int(time.time() * 1000) & 0x7FFFFFFF
         while order_id in orders:
@@ -92,12 +116,21 @@ class StoreHttpHandlersMixin:
 
     def _handle_steam_store_end(self, params: dict[str, str]) -> tuple[int, str, bytes]:
         # Verified in PES2018.exe 0x1425BB460: req orderid, itemid, pid; resp {msgid, rqid, result}
-        rqid = int(params.get("rqid", "0") or "0")
-        order_id = int(params.get("orderid", "0") or "0")
+        rqid = _safe_int(params.get("rqid"))
+        order_id = _safe_int(params.get("orderid"))
         orders = self._steam_order_map()
         rec = orders.get(order_id) or {}
-        pid = int(params.get("pid", "0") or rec.get("pid") or 0)
-        itemid = int(params.get("itemid", "0") or rec.get("itemid") or 0)
+        pid = _safe_int(params.get("pid"), _safe_int(rec.get("pid")))
+        itemid = _safe_int(params.get("itemid"), _safe_int(rec.get("itemid")))
+        if not self._store_purchase_enabled():
+            log.warning(
+                "HTTP CMD_END_STEAM_STORE rejected (store_purchase_enabled=False) pid=%d orderid=%d itemid=%d",
+                pid,
+                order_id,
+                itemid,
+            )
+            resp = {"msgid": "CMD_END_STEAM_STORE", "rqid": rqid, "result": RESULT_SERVICE_UNAVAILABLE}
+            return 200, "application/json", json.dumps(resp).encode("utf-8")
         db = getattr(self, "db", None)
         added = credit_store_product_coins(db, pid, itemid, f"steam_{order_id}") if db is not None else 0
         if order_id > 0:
@@ -108,9 +141,9 @@ class StoreHttpHandlersMixin:
 
     def _handle_steam_store_state(self, params: dict[str, str]) -> tuple[int, str, bytes]:
         # Verified in PES2018.exe 0x1425BB8D0: req orderid, pid; resp {msgid, rqid, result, state}
-        rqid = int(params.get("rqid", "0") or "0")
-        order_id = int(params.get("orderid", "0") or "0")
-        rec = self._steam_order_map().get(order_id)
+        rqid = _safe_int(params.get("rqid"))
+        order_id = _safe_int(params.get("orderid"))
+        rec = self._steam_order_map().get(order_id) if self._store_purchase_enabled() else None
         state = str(rec["state"]) if rec else "NONE"
         resp = {
             "msgid": "CMD_GET_STEAM_STORE_STATE",
@@ -122,7 +155,7 @@ class StoreHttpHandlersMixin:
 
     def _handle_storelink(self, params: dict[str, str]) -> tuple[int, str, bytes]:
         # Verified in PES2018.exe 0x1425AB290: req region; resp {msgid, rqid, result, storelinkinfo}
-        rqid = int(params.get("rqid", "0") or "0")
+        rqid = _safe_int(params.get("rqid"))
         resp = {
             "msgid": "CMD_GET_STORELINK",
             "rqid": rqid,

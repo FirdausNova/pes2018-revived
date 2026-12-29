@@ -11,6 +11,7 @@
     "log_level": "INFO",
     "admin_token": "",
     "admin_localhost_only": true,
+    "store_purchase_enabled": false,
     "web_cors_origins": []
   },
   "game": {
