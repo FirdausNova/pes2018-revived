@@ -421,6 +421,7 @@ Returns the authenticated player's own profile data. Strictly scoped to `session
     "name": "Ritmada",
     "role": "player",
     "has_password": false,
+    "avatar_url": null,
     "language": "en",
     "rating": 451,
     "division": 12,
@@ -561,6 +562,46 @@ Creates the account's first password or changes an existing password (`hashlib.s
   - `POST /admin/account/password_reset` (`account_id`) clears `password_hash` and revokes **all** `web_sessions`, `web_login_codes`, and `admin_sessions` so the player can set a new password via the launcher.
   - `/admin/login` (rate-limited `10 / 900s` per IP) accepts either an `admin`-role account (`name` + `password` → server-side `admin_sessions` cookie `pes18_admin_session`) or the legacy `server.admin_token` as a break-glass fallback (`pes18_admin` cookie, `Authorization: Bearer`, or `X-API-Key`).
 - **Errors:** `400` (`INVALID_JSON`, `INVALID_PARAM`, `INVALID_PASSWORD`, `CURRENT_PASSWORD_REQUIRED`), `401` (`UNAUTHORIZED`, `SESSION_EXPIRED`, `INVALID_CREDENTIALS`), `403` (`PASSWORD_SETUP_REQUIRES_LAUNCHER`, `HTTPS_REQUIRED`, `ORIGIN_NOT_ALLOWED`), `404` (`PLAYER_NOT_FOUND`), `405`, `413`, `429` (`RATE_LIMITED`).
+
+### 5.10b Profile Picture (PP) — `POST / DELETE /api/web/v1/me/avatar` & `GET / HEAD /api/web/v1/assets/avatar/<filename>`
+
+Manages a player's Web/Launcher profile picture separately from PES 2018's in-game binary avatar (`players.avatar_data` is never modified).
+
+- **Client-side resize note:** The web frontend (`Akun Saya`) resizes PNG/JPEG images to **512×512** before uploading for bandwidth and visual consistency, **but the server always re-validates file content, byte size, dimensions, frame count, and role independently** (never trusting client resizing, file extensions, or `Content-Type` headers).
+- **Upload — `POST /api/web/v1/me/avatar`:**
+  - **Auth:** Required — `Authorization: Bearer <token>`. Query `pid` / `account_id` rejected (`400 INVALID_PARAM`).
+  - **Rate limit:** `me_avatar_upload` (`5 / 900s` per `account_id:ip`) → `429 RATE_LIMITED` + `Retry-After`.
+  - **Request body:** Raw binary image bytes (`Content-Type: application/octet-stream` or `image/*`, max `2 MiB` at transport layer; all other `/api/web/v1/*` routes remain capped at `64 KiB`).
+  - **Server-side content validation & metadata stripping (pure stdlib, no external image library):**
+    - **PNG & JPEG** (all roles): max **1 MiB**, **16×16 to 1024×1024 px**; strips all non-visual/metadata chunks/segments (`eXIf`, `tEXt`, `zTXt`, `iTXt`, `tIME`, `pHYs`, `iCCP`, `APP1..APP15`, `COM`, JFIF thumbnails) and trailing bytes; verifies PNG chunk CRC-32 and bounded `zlib` `IDAT` decompression (`<= 16 MiB`).
+    - **GIF (`GIF87a`/`GIF89a`)** (`accounts.role == "admin"` only; non-admin receives `403 GIF_REQUIRES_ADMIN`): max **2 MiB**, **16×16 to 512×512 px**, max **60 frames**; strips comments, plain-text, XMP/unknown app extensions, and trailing bytes while keeping `GCE` (`0xF9`) and `NETSCAPE2.0` / `ANIMEXTS1.0` loop control.
+    - **SVG and all other formats:** rejected with `415 UNSUPPORTED_MEDIA_TYPE`.
+  - **Storage:** Saved atomically outside the code directory in `server.avatars_dir` (default `data/avatars`, gitignored) using a server-generated `<32-hex>.<ext>` filename; replacing deletes the previous file.
+  - **Response (`200 OK`):**
+    ```json
+    {
+      "ok": true,
+      "avatar": {
+        "url": "/api/web/v1/assets/avatar/a3f98b0c1d2e3f4a5b6c7d8e9f0a1b2c.png",
+        "mime_type": "image/png",
+        "size_bytes": 18420,
+        "width": 512,
+        "height": 512,
+        "frame_count": 1,
+        "updated_at": "2026-12-30T01:00:00Z"
+      }
+    }
+    ```
+- **Delete own PP — `DELETE /api/web/v1/me/avatar`:**
+  - **Auth:** Required (`Bearer`). Rate limit `me_avatar_delete` (`10 / 900s`).
+  - **Response (`200 OK`):** `{"ok": true, "deleted": true}` (or `false` if no PP existed).
+- **Serve PP — `GET` / `HEAD /api/web/v1/assets/avatar/<32-hex>.(png|jpg|gif)`:**
+  - Public (shares `assets` rate limit `300 / 60s`), never leaks `pid`/`account_id`.
+  - Always served with fixed `Content-Type` (`image/png`, `image/jpeg`, `image/gif`), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy: cross-origin`, and `Cache-Control: public, max-age=86400, immutable`.
+- **Public feeds & Admin moderation:**
+  - When a player has a PP, public feeds include optional `avatarUrl` (`/rankings`, `/leaderboards` player metrics) and `homeAvatarUrl` / `awayAvatarUrl` (`/results`, `/live` non-myClub).
+  - Admins can remove any player's PP from `/admin` via `POST /admin/account/avatar_delete` (`account_id`, protected by admin auth + same-origin POST, no CORS).
+- **Errors:** `400` (`INVALID_PARAM`, `INVALID_IMAGE`, `INVALID_DIMENSIONS`, `TOO_MANY_FRAMES`), `401` (`UNAUTHORIZED`, `SESSION_EXPIRED`), `403` (`GIF_REQUIRES_ADMIN`, `HTTPS_REQUIRED`, `ORIGIN_NOT_ALLOWED`), `404` (`NOT_FOUND`, `PLAYER_NOT_FOUND`), `405`, `413` (`PAYLOAD_TOO_LARGE`), `415` (`UNSUPPORTED_MEDIA_TYPE`), `429` (`RATE_LIMITED`).
 
 ### 5.11 Rankings — `GET /api/web/v1/rankings`
 
