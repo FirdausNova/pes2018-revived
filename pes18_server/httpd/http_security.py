@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import html
 import json
+import re
 import struct
 import time
 import urllib.parse
@@ -16,6 +17,85 @@ from ..webapi.web_security import is_trusted_proxy
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _LOOPBACK_IPS = frozenset({"127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost"})
+_REDACTED = "[REDACTED]"
+_SENSITIVE_KEY_EXACT = frozenset({"pass", "pwd", "auth"})
+_SENSITIVE_KEY_SUBSTRINGS = (
+    "password",
+    "passwd",
+    "token",
+    "secret",
+    "api_key",
+    "apikey",
+    "authorization",
+    "cookie",
+    "ticket",
+)
+_RAW_SENSITIVE_RE = re.compile(
+    r"(password|passwd|token|secret|api_?key|authorization|cookie|ticket|\bpwd\b|\bpass\b)",
+    re.IGNORECASE,
+)
+
+
+def is_sensitive_key(key: Any) -> bool:
+    norm = str(key or "").strip().lower()
+    if not norm:
+        return False
+    return norm in _SENSITIVE_KEY_EXACT or any(part in norm for part in _SENSITIVE_KEY_SUBSTRINGS)
+
+
+def _is_sensitive_log_path(path: str) -> bool:
+    low = str(path or "").strip().lower()
+    return "/login" in low or "/password" in low
+
+
+def _redact_value(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: (_REDACTED if is_sensitive_key(k) else _redact_value(v)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redact_value(v) for v in value]
+    return value
+
+
+def redact_params(params: dict[str, Any]) -> dict[str, Any]:
+    """Return a shallow/recursive copy of request params with sensitive values redacted."""
+    return {k: (_REDACTED if is_sensitive_key(k) else _redact_value(v)) for k, v in params.items()}
+
+
+def redact_body_for_log(
+    path: str,
+    body: bytes,
+    params: dict[str, Any] | None = None,
+    *,
+    limit: int = 300,
+) -> str:
+    """Format an HTTP request body for logging without ever leaking tokens or passwords."""
+    if not body:
+        return "b''"
+    if _is_sensitive_log_path(path):
+        return f"<redacted {len(body)} bytes>"
+    has_sensitive_param = bool(params) and any(is_sensitive_key(k) for k in params)
+    raw = body.decode("utf-8", errors="replace").strip()
+    if raw.startswith("{") or raw.startswith("["):
+        try:
+            parsed = json.loads(raw)
+        except Exception:
+            if has_sensitive_param or _RAW_SENSITIVE_RE.search(raw):
+                return f"<redacted {len(body)} bytes>"
+            return repr(body[:limit])
+        if has_sensitive_param or _RAW_SENSITIVE_RE.search(raw):
+            return json.dumps(_redact_value(parsed), ensure_ascii=False)[:limit]
+        return repr(body[:limit])
+    if "=" in raw and (has_sensitive_param or _RAW_SENSITIVE_RE.search(raw)):
+        pairs = urllib.parse.parse_qsl(raw, keep_blank_values=True)
+        if pairs:
+            sanitized = "&".join(
+                f"{k}={_REDACTED if is_sensitive_key(k) else v}" for k, v in pairs
+            )
+            return repr(sanitized[:limit])
+        return f"<redacted {len(body)} bytes>"
+    if has_sensitive_param or _RAW_SENSITIVE_RE.search(raw):
+        return f"<redacted {len(body)} bytes>"
+    return repr(body[:limit])
 _PUBLIC_ADMIN_ASSETS = frozenset({
     "/admin/assets/admin.css",
     "/admin/assets/admin.js",
