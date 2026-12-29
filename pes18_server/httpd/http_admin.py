@@ -44,6 +44,7 @@ class AdminHttpHandlersMixin:
             ("POST", "/admin/account/launcher_unlink"): self._handle_admin_launcher_unlink,
             ("POST", "/admin/account/role"): self._handle_admin_account_role,
             ("POST", "/admin/account/password_reset"): self._handle_admin_password_reset,
+            ("POST", "/admin/account/avatar_delete"): self._handle_admin_avatar_delete,
             ("POST", "/admin/delete_banner"): self._handle_admin_delete_banner,
             ("POST", "/admin/cup/create"): self._handle_admin_cup_create,
             ("POST", "/admin/cup/update"): self._handle_admin_cup_update,
@@ -232,6 +233,16 @@ class AdminHttpHandlersMixin:
         except ValueError:
             acc_id = 0
         ok, msg = self.db.admin_reset_account_password(acc_id)
+        key = "msg" if ok else "err"
+        return self._redirect(f"/admin?{key}={urllib.parse.quote_plus(msg)}")
+
+    def _handle_admin_avatar_delete(self, params: dict[str, str]) -> tuple[int, str, bytes]:
+        try:
+            acc_id = int(params.get("account_id", "0") or "0")
+        except ValueError:
+            acc_id = 0
+        avatars_dir = str(getattr(getattr(self, "cfg", None), "avatars_dir", "data/avatars") or "data/avatars")
+        ok, msg = self.db.delete_profile_avatar(acc_id, avatars_dir)
         key = "msg" if ok else "err"
         return self._redirect(f"/admin?{key}={urllib.parse.quote_plus(msg)}")
 

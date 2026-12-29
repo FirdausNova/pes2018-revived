@@ -7,6 +7,8 @@ import json
 import urllib.parse
 from typing import Any
 
+from ..store.avatar_store import avatar_asset_url
+
 
 def format_mmss(seconds: int) -> str:
     s = max(0, int(seconds))
@@ -70,13 +72,29 @@ def _render_account_auth_cell(acc_id: int, uname: str, a: dict[str, Any], unlink
     return f"<div class='row'>{role_badge} {pw_badge}</div><div class='row mt-xs'>{role_form}{reset_pw_form}</div>"
 
 
+def _render_account_avatar_cell(acc_id: int, uname: str, a: dict[str, Any], unlink_args: str) -> str:
+    game_av = f"In-game: {a['avatar_data_size']}B" if a.get("avatar_data_size") else "In-game: None"
+    pp_url = avatar_asset_url(str(a.get("profile_avatar_file") or ""))
+    if not pp_url:
+        return f"<div class='muted'>{html.escape(game_av)}</div>"
+    del_confirm = html.escape(f"Hapus foto profil (PP) akun #{acc_id} ({uname})?")
+    return (
+        f"<div class='row'>"
+        f"<img src='{html.escape(pp_url)}' class='avatar-thumb' alt='PP'>"
+        f"<form method='POST' action='/admin/account/avatar_delete' class='inline-form' "
+        f"data-confirm='{del_confirm}' data-i18n-confirm='confirm.delete_pp' data-i18n-args='{unlink_args}'>"
+        f"<input type='hidden' name='account_id' value='{acc_id}'>"
+        f"<button type='submit' class='sm danger' data-i18n='btn.delete_pp'>Hapus PP</button></form></div>"
+        f"<div class='muted mt-xs'>{html.escape(game_av)}</div>"
+    )
+
+
 def render_account_rows(accounts: list[dict[str, Any]]) -> str:
     rows: list[str] = []
     for a in accounts:
         acc_id = int(a["account_id"])
         uname = str(a["username"])
         badge = " <span class='badge green'>ACTIVE</span>" if a["is_active"] else ""
-        av = f"Yes ({a['avatar_data_size']}B)" if a["avatar_data_size"] else "None"
         sid = str(a.get("steam_id") or "")
         sid_esc = html.escape(sid)
         unlink_confirm = html.escape(f"Putuskan tautan SteamID64 dari akun #{acc_id} ({uname})?")
@@ -110,6 +128,7 @@ def render_account_rows(accounts: list[dict[str, Any]]) -> str:
             f"<button type='submit' class='sm'>Link</button></form>{unlink_btn}{launcher_row}</div>"
         )
         auth_cell = _render_account_auth_cell(acc_id, uname, a, unlink_args)
+        avatar_cell = _render_account_avatar_cell(acc_id, uname, a, unlink_args)
         switch_confirm = html.escape(
             f"PERINGATAN: Aksi ini berlaku untuk SEMUA pemain! "
             f"Server akan mengganti akun aktif global ke akun #{acc_id} ({uname}) "
@@ -122,7 +141,7 @@ def render_account_rows(accounts: list[dict[str, Any]]) -> str:
             f"<td>{html.escape(str(a['player_name'] or '(no player yet)'))}</td>"
             f"<td>{auth_cell}</td>"
             f"<td>{a['gp'] if a['gp'] is not None else '-'}</td>"
-            f"<td class='muted'>{html.escape(av)}</td>"
+            f"<td>{avatar_cell}</td>"
             f"<td class='cell-actions'><form method='POST' action='/admin/switch' class='inline-form' "
             f"data-confirm='{switch_confirm}' data-i18n-confirm='confirm.use_account' data-i18n-args='{unlink_args}'>"
             f"<input type='hidden' name='account_id' value='{acc_id}'>"
