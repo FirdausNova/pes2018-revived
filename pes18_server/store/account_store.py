@@ -34,15 +34,12 @@ class AccountStoreMixin:
 
     def _row_to_account(self, r: sqlite3.Row) -> AccountRecord:
         return AccountRecord(
-            id=int(r["id"]),
-            username=str(r["username"]),
-            steam_id=str(r["steam_id"] or ""),
-            language=str(r["language"] or "en"),
-            psid_high=int(r["psid_high"] or 0),
-            psid_low=int(r["psid_low"] or 0),
-            xb1_device_id=str(r["xb1_device_id"] or ""),
-            created_at=int(r["created_at"]),
-            last_login_at=int(r["last_login_at"] or 0),
+            id=int(r["id"]), username=str(r["username"]), steam_id=str(r["steam_id"] or ""),
+            language=str(r["language"] or "en"), psid_high=int(r["psid_high"] or 0),
+            psid_low=int(r["psid_low"] or 0), xb1_device_id=str(r["xb1_device_id"] or ""),
+            created_at=int(r["created_at"]), last_login_at=int(r["last_login_at"] or 0),
+            role=str(r["role"] or "player"), has_password=bool(r["password_hash"]),
+            password_updated_at=int(r["password_updated_at"] or 0),
         )
 
     def _row_to_player(self, r: sqlite3.Row) -> PlayerRecord:
@@ -337,6 +334,7 @@ class AccountStoreMixin:
         rows = self._conn.execute(
             """
             SELECT a.id AS account_id, a.username, a.steam_id, a.language, a.last_login_at,
+                   a.role, CASE WHEN COALESCE(a.password_hash, '') != '' THEN 1 ELSE 0 END AS has_password,
                    COALESCE(ll.launcher_id, '') AS launcher_id,
                    p.pid, p.name AS player_name, p.gp, p.rating, p.avatar_data_size,
                    CASE WHEN EXISTS (
