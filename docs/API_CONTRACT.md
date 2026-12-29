@@ -384,6 +384,18 @@ Atomically consumes a single-use 60-second login code and issues a 1-hour Bearer
 
 - **Errors:** `400` (`INVALID_JSON`, `BAD_REQUEST`), `401` (`INVALID_CODE`), `403` (`HTTPS_REQUIRED`, `ORIGIN_NOT_ALLOWED`), `405`, `413`, `429`.
 
+### 5.6a Password Login — `POST /api/web/v1/auth/login`
+
+Authenticates an account that has configured a password using the player's **display name (`players.name`, case-insensitive)** and password (`hashlib.scrypt` + 16-byte random salt), issuing a 1-hour Bearer session (`auth_method = "password"`).
+
+> **Plaintext HTTP warning:** `scrypt` + salt protects stored hashes at rest in SQLite only — it does **not** encrypt credentials in transit. On public internet servers, always terminate HTTPS at a trusted reverse proxy with `server.web_require_https: true` and `server.trusted_proxies` configured.
+
+- **Auth:** Public (none).
+- **Rate limits:** `auth_login_ip` (`10 / 900s` per resolved IP) and `auth_login_account` (`5 / 900s` per case-folded player name) → `429 RATE_LIMITED` + `Retry-After`.
+- **Request:** `{"name": "Ritmada", "password": "..."}`
+- **Response (`200 OK`):** Same Bearer `session` shape as `POST /auth/exchange`, plus `player.role` (`"player"` or `"admin"`).
+- **Errors:** `400` (`INVALID_JSON`, `BAD_REQUEST`), `401` (`INVALID_CREDENTIALS` — uniform response with dummy `scrypt` work for unknown players or accounts without a password), `403` (`HTTPS_REQUIRED`, `ORIGIN_NOT_ALLOWED`), `405`, `413`, `429` (`RATE_LIMITED`).
+
 ### 5.7 Logout — `POST /api/web/v1/auth/logout`
 
 Revokes the caller's current Bearer session token immediately without affecting active TCP game sessions.
@@ -407,6 +419,8 @@ Returns the authenticated player's own profile data. Strictly scoped to `session
     "account_id": 1,
     "steam_id": "76561198012345678",
     "name": "Ritmada",
+    "role": "player",
+    "has_password": false,
     "language": "en",
     "rating": 451,
     "division": 12,
@@ -526,6 +540,27 @@ Updates the authenticated player's in-game display name (`players.name`).
   - Historical `matches.home_name` / `matches.away_name` and `division_season_matches.enemy_name` retain the name at the time those matches were played and are not retroactively rewritten.
   - Active TCP game sessions reflect the new name on the next profile fetch / reconnect.
 - **Errors:** `400` (`INVALID_JSON`, `INVALID_PARAM`, `INVALID_NAME`), `401` (`UNAUTHORIZED`, `SESSION_EXPIRED`), `403` (`HTTPS_REQUIRED`, `ORIGIN_NOT_ALLOWED`), `404` (`PLAYER_NOT_FOUND`), `405` (`METHOD_NOT_ALLOWED`), `409` (`NAME_TAKEN`), `413`, `429` (`RATE_LIMITED`).
+
+### 5.10a Set or Change Account Password — `POST /api/web/v1/me/password`
+
+Creates the account's first password or changes an existing password (`hashlib.scrypt`, `N=16384, r=8, p=1`, 16-byte random salt, 8–128 chars, no ASCII control characters).
+
+- **Auth:** Required — `Authorization: Bearer <token>`. Client-supplied `pid`, `account_id`, or `role` fields are rejected with `400 INVALID_PARAM`.
+- **Rate limit:** `me_password` (`5 / 900s` per `account_id:ip`) → `429 RATE_LIMITED` + `Retry-After`.
+- **Initial password setup (when account has no password yet):**
+  - Requires a session minted via the launcher (`auth_method == "launcher_code"`); non-launcher sessions receive `403 PASSWORD_SETUP_REQUIRES_LAUNCHER`.
+  - **Request:** `{"new_password": "..."}`
+  - **Session revocation:** Keeps the caller's current launcher Bearer session active and revokes all **other** `web_sessions`, pending `web_login_codes`, and `admin_sessions` for the account.
+  - **Response (`200 OK`):** `{"ok": true, "mode": "created", "sessions_revoked": "others", "has_password": true}`
+- **Changing an existing password:**
+  - **Request:** `{"current_password": "...", "new_password": "..."}`
+  - **Session revocation:** Atomically revokes **all** `web_sessions` (including the caller's current token), `web_login_codes`, and `admin_sessions` for the account.
+  - **Response (`200 OK`):** `{"ok": true, "mode": "changed", "sessions_revoked": "all", "has_password": true}`
+- **Admin roles & reset (`/admin` only — never exposed on `/api/web/v1/*`):**
+  - `POST /admin/account/role` (`account_id`, `role`: `player` | `admin`) updates `accounts.role`; demoting `admin` → `player` immediately revokes all `admin_sessions` for that account.
+  - `POST /admin/account/password_reset` (`account_id`) clears `password_hash` and revokes **all** `web_sessions`, `web_login_codes`, and `admin_sessions` so the player can set a new password via the launcher.
+  - `/admin/login` (rate-limited `10 / 900s` per IP) accepts either an `admin`-role account (`name` + `password` → server-side `admin_sessions` cookie `pes18_admin_session`) or the legacy `server.admin_token` as a break-glass fallback (`pes18_admin` cookie, `Authorization: Bearer`, or `X-API-Key`).
+- **Errors:** `400` (`INVALID_JSON`, `INVALID_PARAM`, `INVALID_PASSWORD`, `CURRENT_PASSWORD_REQUIRED`), `401` (`UNAUTHORIZED`, `SESSION_EXPIRED`, `INVALID_CREDENTIALS`), `403` (`PASSWORD_SETUP_REQUIRES_LAUNCHER`, `HTTPS_REQUIRED`, `ORIGIN_NOT_ALLOWED`), `404` (`PLAYER_NOT_FOUND`), `405`, `413`, `429` (`RATE_LIMITED`).
 
 ### 5.11 Rankings — `GET /api/web/v1/rankings`
 
