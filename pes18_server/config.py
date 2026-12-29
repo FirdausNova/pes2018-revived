@@ -190,6 +190,7 @@ class ServerConfig:
     gamerelay_udp_port: int = 15000
     db_path: str = "pes18_revived.db"
     dlc_dir: str = "dlc"
+    avatars_dir: str = "data/avatars"
     pes_game_dir: str = ""
     log_level: str = "INFO"
     admin_token: str = ""
@@ -232,6 +233,7 @@ class ServerConfig:
             gamerelay_udp_port=int(srv.get("gamerelay_udp_port", 15000)),
             db_path=srv.get("db_path", "pes18_revived.db"),
             dlc_dir=srv.get("dlc_dir", "dlc"),
+            avatars_dir=str(srv.get("avatars_dir", "data/avatars") or "data/avatars").strip(),
             pes_game_dir=str(os.environ.get("PES18_GAME_DIR") or srv.get("pes_game_dir", "") or "").strip(),
             log_level=srv.get("log_level", "INFO"),
             admin_token=str(os.environ.get("PES18_ADMIN_TOKEN") or srv.get("admin_token", "")),

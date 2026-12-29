@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .store.account_auth_store import AccountAuthStoreMixin
 from .store.account_store import AccountStoreMixin
+from .store.avatar_store import AvatarStoreMixin
 from .competition_store import CompetitionStoreMixin
 from .store.coop_store import CoopStoreMixin
 from .store.division_store import DivisionStoreMixin
@@ -122,6 +123,7 @@ _PLAYER_MIGRATION_COLS = {
 class Database(
     AccountStoreMixin,
     AccountAuthStoreMixin,
+    AvatarStoreMixin,
     SteamLinkStoreMixin,
     LauncherLinkStoreMixin,
     RoomStoreMixin,
@@ -152,6 +154,7 @@ class Database(
         self._init_teamplay_schema()
         self._init_web_auth_schema()
         self._init_admin_auth_schema()
+        self._init_avatar_schema()
         self._init_launcher_link_schema()
         self._init_room_store()
 

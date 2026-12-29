@@ -14,6 +14,7 @@ config.json
 *.log
 *.cpk
 dlc/
+data/
 
 # External reference clones
 _ref/
