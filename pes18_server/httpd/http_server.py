@@ -25,7 +25,7 @@ from .http_api import ApiHttpHandlersMixin
 from .http_liveform import LiveFormHttpMixin
 from .http_patches import PatchAdminHttpMixin
 from .http_portal import PortalHttpHandlersMixin
-from .http_security import SecurityHttpMixin, SlidingWindowRateLimiter
+from .http_security import SecurityHttpMixin, SlidingWindowRateLimiter, redact_body_for_log, redact_params
 from .http_store import StoreHttpHandlersMixin
 from .http_web_api import WebApiHttpMixin
 from ..store.liveform_store import LiveFormStore
@@ -199,10 +199,10 @@ class Pes18HttpServer(
         params = dict(urllib.parse.parse_qsl(parsed.query))
 
         if method == "POST" and path == "/admin/upload_banner":
-            log.info("HTTP POST /admin/upload_banner params=%s bytes=%d", params, len(body))
+            log.info("HTTP POST /admin/upload_banner params=%s bytes=%d", redact_params(params), len(body))
             return self._handle_admin_upload_banner(params, body)
         if method == "POST" and path == "/admin/dlc/upload":
-            log.info("HTTP POST /admin/dlc/upload params=%s bytes=%d", params, len(body))
+            log.info("HTTP POST /admin/dlc/upload params=%s bytes=%d", redact_params(params), len(body))
             return self._handle_admin_dlc_upload(params, body)
         if method in ("GET", "HEAD") and path.startswith("/dlc/"):
             data = self.dlc_store.read_dlc_file(path[len("/dlc/") :])
@@ -210,7 +210,7 @@ class Pes18HttpServer(
 
         self._parse_request_body(body, params)
 
-        log.info("HTTP %s %s params=%s body=%r", method, path, list(params.keys()), body[:300])
+        log.info("HTTP %s %s params=%s body=%s", method, path, list(params.keys()), redact_body_for_log(path, body, params))
 
         path_low = path.lower()
         handler = self._msgid_routes.get(params.get("msgid", ""))
