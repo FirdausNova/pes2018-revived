@@ -54,6 +54,8 @@ def build_profile_payload(db: Any, tcp_server: Any | None, account_id: int, pid:
             "account_id": acc.id,
             "steam_id": acc.steam_id,
             "name": player.name,
+            "role": acc.role,
+            "has_password": acc.has_password,
             "language": acc.language,
             "rating": player.rating,
             "division": player.division,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import urllib.parse
@@ -13,22 +14,13 @@ from ..player_name import validate_player_name
 from ..steam_id import parse_decimal_steam_id64
 from ..webapi.web_api_community import get_public_feed_spec
 from ..webapi.web_api_link import handle_auth_link_confirm, handle_auth_link_preview
-from ..webapi.web_api_player import (
-    VALID_MATCH_CATEGORIES,
-    build_profile_payload,
-    build_stats_payload,
-    rename_web_player,
-)
+from ..webapi.web_api_password import handle_web_auth_login, handle_web_me_password
+from ..webapi.web_api_player import VALID_MATCH_CATEGORIES, build_profile_payload, build_stats_payload, rename_web_player
 from ..webapi.web_api_public import build_launcher_payload, build_modes_payload, build_status_payload, iso_utc
 from ..store.web_auth_store import WEB_LOGIN_CODE_TTL
 from ..webapi.web_security import (
-    WebRateLimiter,
-    check_web_https,
-    encode_web_http_response,
-    is_loopback_ip,
-    match_cors_origin,
-    normalize_ip,
-    resolve_client_ip,
+    WebRateLimiter, check_web_https, encode_web_http_response,
+    is_loopback_ip, match_cors_origin, normalize_ip, resolve_client_ip,
 )
 
 log = logging.getLogger("pes18.web_api")
@@ -91,10 +83,12 @@ class WebApiHttpMixin:
             "/api/web/v1/auth/link/preview": {"POST": lambda _q, b, _h, ip, u: handle_auth_link_preview(self, b, ip, u)},
             "/api/web/v1/auth/link/confirm": {"POST": lambda _q, b, _h, ip, u: handle_auth_link_confirm(self, b, ip, u)},
             "/api/web/v1/auth/exchange": {"POST": self._web_auth_exchange},
+            "/api/web/v1/auth/login": {"POST": lambda _q, b, _h, ip, _u: handle_web_auth_login(self, b, ip)},
             "/api/web/v1/auth/logout": {"POST": self._web_auth_logout},
             "/api/web/v1/me/profile": {"GET": self._web_me_profile},
             "/api/web/v1/me/stats": {"GET": self._web_me_stats},
             "/api/web/v1/me/name": {"PATCH": self._web_me_name},
+            "/api/web/v1/me/password": {"POST": lambda q, b, h, ip, _u: handle_web_me_password(self, q, b, h, ip)},
         }
 
     async def _send_web_response(self, writer: asyncio.StreamWriter, status: int, payload: dict[str, Any] | None, **kw: Any) -> None:
@@ -181,7 +175,8 @@ class WebApiHttpMixin:
             else b""
         )
         query = dict(urllib.parse.parse_qsl(parsed.query, keep_blank_values=True))
-        status, payload, extra = handler(query, body, headers, client_ip, untrusted_fwd)
+        result = handler(query, body, headers, client_ip, untrusted_fwd)
+        status, payload, extra = (await result) if inspect.isawaitable(result) else result
         log.info("WEB_API %s %s -> %d (ip=%s)", method, path, status, client_ip)
         await self._send_web_response(writer, status, payload, cors_origin=cors_origin, extra=extra)
         return True
