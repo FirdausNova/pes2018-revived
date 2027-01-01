@@ -48,11 +48,11 @@ class TestRoutes(ServerTestCase):
                 self.assertEqual(response.headers.get_content_type(), "image/png")
                 return response.read()
 
-        for key in ("DMM_TOP", "DMM_BODY"):
+        for key, size in (("DMM_TOP", (594, 264)), ("DMM_BODY", (1422, 132))):
             png = await asyncio.to_thread(fetch, f"{urls[key]}?fname={row['id']}")
             self.assertLess(len(png), 250_000)
             self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
-            self.assertEqual(struct.unpack_from(">II", png, 16), (594, 264))
+            self.assertEqual(struct.unpack_from(">II", png, 16), size)
             self.assertTrue(png.endswith(b"IEND\xaeB`\x82"))
             for query in ("", "?fname=99999", "?fname=pesLeagueMainBannerDL"):
                 self.assertEqual(self.http._route("GET", urls[key] + query, b"")[0], 404)

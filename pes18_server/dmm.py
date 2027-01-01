@@ -3,22 +3,26 @@
 import time
 from pathlib import Path
 
+from functools import partial
+
 from .msgpack_codec import packb
 
 NOTIFICATION_ID = 18001
 TOP_PATH = "/pes18/dmm/top"
 BODY_PATH = "/pes18/dmm/body"
-IMAGE = Path(__file__).with_name("static") / "dmm-top.png"
+STATIC = Path(__file__).with_name("static")
 
 
-def _serve_image(params: dict[str, str]) -> tuple[int, str, bytes]:
-    # Both views use the same test card. Never resolve a client-supplied path.
+def _serve_image(image: Path, params: dict[str, str]) -> tuple[int, str, bytes]:
     if params.get("fname") != str(NOTIFICATION_ID):
         return 404, "text/plain", b"Notification Not Found"
-    return 200, "image/png", IMAGE.read_bytes()
+    return 200, "image/png", image.read_bytes()
 
 
-IMAGE_ROUTES = {("GET", TOP_PATH): _serve_image, ("GET", BODY_PATH): _serve_image}
+IMAGE_ROUTES = {
+    ("GET", TOP_PATH): partial(_serve_image, STATIC / "dmm-top.png"),
+    ("GET", BODY_PATH): partial(_serve_image, STATIC / "dmm-body.png"),
+}
 
 
 def pack_notification() -> bytes:
