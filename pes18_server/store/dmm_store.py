@@ -5,6 +5,8 @@ import sqlite3
 import time
 from pathlib import Path
 
+from ..dmm import EditorError
+
 _STATIC = Path(__file__).resolve().parents[1] / "static"
 
 
@@ -64,7 +66,7 @@ class DmmStoreMixin:
                 top=:top, body_image=:body_image WHERE slot=1 AND revision=:expected
             """, {**updated, "expected": revision})
             if not cursor.rowcount:
-                raise ValueError("Konten sudah berubah. Muat ulang halaman sebelum menyimpan.")
+                raise EditorError("stale", "Konten sudah berubah. Muat ulang halaman sebelum menyimpan.")
         return updated["id"]
 
     def has_read_dmm(self, pid: int, notification_id: int) -> bool:

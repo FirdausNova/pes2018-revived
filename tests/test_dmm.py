@@ -112,6 +112,18 @@ class TestDmm(ServerTestCase):
             png += chunk(b"tEXt", b"Note\0" + b"a" * (length - len(png) - 29))
         return png + chunk(b"IEND", b"")
 
+    async def test_editor_language_keys_and_error_parameters(self):
+        page = self.http._route("GET", "/admin", b"")[2].decode()
+        js = self.http._route("GET", "/admin/assets/admin_i18n.js", b"")[2].decode()
+        for key in ("title", "panel_body", "body", "top", "body_image", "active", "save"):
+            self.assertIn(f'data-i18n="dmm.{key}"', page)
+            self.assertEqual(js.count(f'"dmm.{key}":'), 2)
+        self.assertIn('"dmm.save": "Save notification"', js)
+        status, error = self.save(self.editor(body_image=base64.b64encode(self.png(594, 264)).decode()))
+        self.assertEqual(status, 400)
+        self.assertEqual(error["code"], "dimensions")
+        self.assertEqual(error["args"], {"width": 1422, "height": 132})
+
     async def test_reject_bad_upload_without_partial_save(self):
         old = self.db.get_dmm(images=True)
         top = self.png(594, 264)
