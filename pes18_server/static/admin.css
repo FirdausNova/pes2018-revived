@@ -966,6 +966,12 @@ tbody tr:last-child td {
 }
 
 /* Assets & Previews */
+.dmm-preview {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+
 .preview-img {
   max-width: 168px;
   max-height: 58px;

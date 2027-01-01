@@ -43,6 +43,7 @@ from .coop_clans import CoopClansHandlersMixin
 from .coop_matching import CoopMatchingHandlersMixin
 from .coop_rooms import CoopRoomsHandlersMixin
 from .divisions import DivisionHandlersMixin
+from .dmm_notifications import DmmHandlersMixin
 from .gate import GateHandlersMixin
 from .lobby import LobbyHandlersMixin
 from .match import MatchHandlersMixin
@@ -79,6 +80,7 @@ __all__ = ["ClientSession", "CommandDispatcher"]
 
 class CommandDispatcher(
     GateHandlersMixin,
+    DmmHandlersMixin,
     PlayerHandlersMixin,
     LobbyHandlersMixin,
     RoomPushMixin,
@@ -310,6 +312,7 @@ class CommandDispatcher(
     def _extra_routes(self) -> dict[str, Any]:
         return {
             **self._teamplay_routes(),
+            "CMD_SET_DMM_NOTIFICATION_READ": self._cmd_set_dmm_notification_read,
             "CMD_WATCH_COMPLG_ABORT": self._cmd_noop_ok,
             "CMD_WATCH_COMPLG_END": self._cmd_noop_ok,
             "CMD_WATCH_COMPLG_END_MATCH": self._cmd_noop_ok,

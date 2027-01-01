@@ -2,20 +2,66 @@
 
 from __future__ import annotations
 
+import asyncio
+import struct
 import sys
 import unittest
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from helpers import ServerTestCase
 from pes18_server.config import RESULT_OK
 from pes18_server.handlers import ClientSession
+from pes18_server.msgpack_codec import unpackb
 
 
 class TestRoutes(ServerTestCase):
+    async def test_dmm_notification_and_image_urls(self) -> None:
+        self.cfg.http_port = self.http.bound_port
+        reader, writer = await asyncio.open_connection("127.0.0.1", self.tcp.bound_port)
+        try:
+            listing, seq = await self._rpc(reader, writer, 0, {"msgid": "CMD_GET_URLLIST", "rqid": 7})
+            notif, _ = await self._rpc(reader, writer, seq, {"msgid": "CMD_GET_DMM_NOTIFICATION", "rqid": 8})
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+        urls = {item["type"]: item["url"] for item in map(unpackb, listing["ulist"])}
+        self.assertEqual(len({urls[k] for k in ("BANNER", "DMM_TOP", "DMM_BODY")}), 3)
+        self.assertEqual(notif["result"], RESULT_OK)
+        self.assertEqual(notif["rqid"], 8)
+        self.assertEqual(notif["info_list_num"], 1)
+        packed, = notif["info_list"]
+        row = unpackb(packed)
+        self.assertEqual(row["type"], "EXTRA_EVENT")
+        self.assertIsInstance(row["id"], int)
+        self.assertGreater(row["date"], 0)
+        self.assertEqual(row["compe_time"], 0)
+        for field in ("title", "body", "panel_body", "compe_name", "link_url"):
+            self.assertIsInstance(row[field], str)
+        self.assertEqual(unpackb(row["storelinkinfo"]), {"link": "", "service_id": 0})
+
+        def fetch(url: str) -> bytes:
+            with urllib.request.urlopen(url, timeout=3) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.headers.get_content_type(), "image/png")
+                return response.read()
+
+        # The game requests BODY for the Home tile and TOP for the detail strip.
+        for key, size in (("DMM_BODY", (594, 264)), ("DMM_TOP", (1422, 132))):
+            png = await asyncio.to_thread(fetch, f"{urls[key]}?fname={row['id']}")
+            self.assertLess(len(png), 250_000)
+            self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
+            self.assertEqual(struct.unpack_from(">II", png, 16), size)
+            self.assertTrue(png.endswith(b"IEND\xaeB`\x82"))
+            for query in ("", "?fname=99999", "?fname=pesLeagueMainBannerDL"):
+                self.assertEqual(self.http._route("GET", urls[key] + query, b"")[0], 404)
+        self.assertEqual(self.http._route("GET", f"{urls['BANNER']}?fname={row['id']}", b"")[0], 404)
+
     async def test_dispatcher_routes_smoke(self) -> None:
         routes = self.dispatcher._routes
-        self.assertEqual(len(routes), 344)
+        self.assertEqual(len(routes), 345)
         for msgid, handler in routes.items():
             self.assertTrue(msgid.startswith("CMD_"), f"Unexpected route key: {msgid}")
             self.assertTrue(callable(handler), f"Handler for {msgid} is not callable")
@@ -170,10 +216,6 @@ class TestRoutes(ServerTestCase):
         self.assertEqual(pr["pos_rating_list"], [])
         self.assertEqual(pr["total_position_rating"], 0)
         self.assertEqual(pr["total_position_match_num"], 0)
-
-        notif = self.dispatcher.dispatch(s, {"msgid": "CMD_GET_DMM_NOTIFICATION", "rqid": 8})
-        self.assertEqual(notif["info_list"], [])
-        self.assertEqual(notif["info_list_num"], 0)
 
         news = self.dispatcher.dispatch(s, {"msgid": "CMD_GET_DMM_ONLINE_NEWS", "rqid": 9})
         self.assertEqual(news["news_info"], [])

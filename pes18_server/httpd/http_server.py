@@ -1,11 +1,4 @@
-"""Asyncio HTTP server for PES 2018 NTL GateInfo, CMD_AUTH_STEAM, and Info endpoints.
-
-Verified endpoints from PES2018.exe:
-  - /ntl/api/GateInfo.php                  (VA 0x1424e3448, sub_140F28140)
-  - CMD_AUTH_STEAM form-urlencoded POST    (VA 0x1425bd4a0, sub_141B115E0)
-  - /XME998-E1/info/                       (VA 0x1422de518)
-  - /pes18_trial_pc/trial/get_trial_url_list.php (VA 0x1422de720)
-"""
+"""Asyncio HTTP server for PES 2018 gate, game assets, portal and admin routes."""
 
 from __future__ import annotations
 
@@ -16,9 +9,11 @@ import time
 import urllib.parse
 from typing import Any
 
+from .. import dmm
 from ..config import RESULT_OK, ServerConfig
 from ..database import Database
 from ..store.dlc_store import DlcStore, MAX_LIVEUPDATE_BYTES
+from . import http_dmm
 from .http_admin import AdminHttpHandlersMixin
 from .http_admin_myclub import AdminMyClubHttpMixin
 from .http_api import ApiHttpHandlersMixin
@@ -80,6 +75,7 @@ class Pes18HttpServer(
             ("GET", "/"): self._handle_portal_page,
             ("GET", "/downloads"): self._handle_portal_page,
             ("GET", "/health"): self._handle_health,
+            **http_dmm.image_routes(self.db),
             **self._admin_exact_routes(),
             **self._admin_myclub_routes(),
             **self._api_exact_routes(),
@@ -161,6 +157,8 @@ class Pes18HttpServer(
             if await self._try_handle_web_api(method, target, peer_ip, headers, reader, content_len, writer):
                 return
             max_body = MAX_LIVEUPDATE_BYTES if target.startswith("/admin/dlc/upload") else MAX_HTTP_BODY
+            if method == "POST" and target == dmm.SAVE_PATH:
+                max_body = dmm.MAX_REQUEST
             if content_len < 0 or content_len > max_body:
                 await self._send_response(writer, 413, "text/plain", b"Payload too large")
                 return
@@ -198,6 +196,8 @@ class Pes18HttpServer(
         path = parsed.path
         params = dict(urllib.parse.parse_qsl(parsed.query))
 
+        if method == "POST" and path == dmm.SAVE_PATH:
+            return http_dmm.save(self.db, body)
         if method == "POST" and path == "/admin/upload_banner":
             log.info("HTTP POST /admin/upload_banner params=%s bytes=%d", redact_params(params), len(body))
             return self._handle_admin_upload_banner(params, body)
@@ -363,8 +363,7 @@ class Pes18HttpServer(
         return 200, "application/json", json.dumps(resp).encode("utf-8")
 
     def _handle_comp_asset(self, params: dict[str, str]) -> tuple[int, str, bytes]:
-        # Verified in PES2018.exe UtilDlImg (sub_140F3D4C0):
-        # GET <BANNER|LOGO|ADFILE url>?fname=<filename> -> raw PNG bytes (<= 256 KB)
+        # UtilDlImg (sub_140F3D4C0): GET <BANNER|LOGO|ADFILE>?fname=<name> -> PNG (<= 256 KiB)
         fname = params.get("fname", "")
         raw = self.db.get_competition_asset_by_filename(fname)
         if raw is None:

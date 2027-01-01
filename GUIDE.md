@@ -198,6 +198,17 @@ Now launch **PES 2018** and jump into any online mode (**Friendly Match Lobby**,
 
 ---
 
+### Manage the Home / What's New banner
+
+Open `/admin#info` and use **Home / What's New** to edit the detail title, Home summary and detail text. Select **Aktif di game** to show the notification. Leave a file field empty to keep its current image. Click **Simpan notifikasi** to save everything together.
+
+| Image | Dimensions | Upload format |
+|---|---|---|
+| Home | 594 × 264 px | Non-interlaced 8-bit RGB or RGBA PNG, up to 250,000 bytes |
+| Detail | 1422 × 132 px | Same format and limit |
+
+The server keeps one notification in SQLite. Players receive it on the next notification fetch. Once a player reads it, the server omits that edition from their next list. Changing text or either image issues a new ID. Toggling visibility alone keeps the ID and read history. Restart the game for a fresh fetch when testing.
+
 ## Optional Guides
 
 ### 1. Playing on 2+ PCs with the Same SteamID (Auto-Slot)
