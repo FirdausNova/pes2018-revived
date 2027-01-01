@@ -312,7 +312,7 @@ class SecurityHttpMixin:
                 return 403, "application/json; charset=utf-8", json.dumps({"ok": False, "error": "Admin/API restricted to localhost"}).encode("utf-8")
             return 403, "text/plain; charset=utf-8", b"Forbidden: Admin panel restricted to localhost"
         if not self._is_authenticated(headers):
-            if path.startswith("/api/") or path in ("/admin/upload_banner", "/admin/dlc/upload"):
+            if path.startswith("/api/") or path in ("/admin/upload_banner", "/admin/dlc/upload", "/admin/dmm/save"):
                 return 401, "application/json; charset=utf-8\r\nWWW-Authenticate: Bearer", json.dumps({"ok": False, "error": "Unauthorized"}).encode("utf-8")
             return 303, "text/plain\r\nLocation: /admin/login", b"Login required"
         if method == "POST" and path == "/admin/logout_admin":

@@ -7,6 +7,7 @@ import html
 import json
 from typing import Any
 
+from .admin_dmm_ui import render_dmm_editor
 from ..database import Database
 from ..store.info_store import VALID_ANNOUNCE_TYPES, default_eula_text
 
@@ -134,4 +135,4 @@ def render_info_editor_panel(db: Database, public_host: str = "127.0.0.1") -> st
     info_map = {int(it["announce_id"]): it for it in items}
     safe_json = json.dumps(info_map).replace("</", "<\\/")
     script = _INFO_SCRIPT.replace("__INFOS_JSON__", safe_json)
-    return f"{_render_announcement_editor(items)}\n{_render_eula_editor(db, public_host)}\n{script}"
+    return f"{render_dmm_editor(db)}\n{_render_announcement_editor(items)}\n{_render_eula_editor(db, public_host)}\n{script}"

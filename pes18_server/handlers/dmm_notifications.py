@@ -9,9 +9,10 @@ from .session import ClientSession
 class DmmHandlersMixin:
     def _cmd_get_dmm_notification(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         pid = self._dmm_pid(session, req)
-        if pid and self.db.has_read_dmm(pid, dmm.NOTIFICATION_ID):
+        item = self.db.get_dmm()
+        if not item["active"] or (pid and self.db.has_read_dmm(pid, item["id"])):
             return {"info_list": [], "info_list_num": 0}
-        items = [dmm.pack_notification()]
+        items = [dmm.pack_notification(item)]
         return {"info_list": items, "info_list_num": len(items)}
 
     def _dmm_pid(self, session: ClientSession, req: dict[str, Any]) -> int | None:
@@ -31,8 +32,9 @@ class DmmHandlersMixin:
         if (not pid or not isinstance(ids, list) or type(size) is not int or size != len(ids)
                 or any(type(n) is not int or not 0 < n <= 0x7FFFFFFF for n in ids)):
             return {"result": "ERR_INVALID_PARAM"}
-        if dmm.NOTIFICATION_ID in ids:
-            self.db.mark_dmm_read(pid, dmm.NOTIFICATION_ID)
+        item = self.db.get_dmm()
+        if item["active"] and item["id"] in ids:
+            self.db.mark_dmm_read(pid, item["id"])
         return {}
 
     def _cmd_get_dmm_online_news(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
