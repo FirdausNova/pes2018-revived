@@ -11,6 +11,7 @@ from .store.avatar_store import AvatarStoreMixin
 from .competition_store import CompetitionStoreMixin
 from .store.coop_store import CoopStoreMixin
 from .store.division_store import DivisionStoreMixin
+from .store.dmm_store import DmmStoreMixin
 from .store.info_store import InfoStoreMixin
 from .store.launcher_link_store import LauncherLinkStoreMixin
 from .store.match_store import MatchStoreMixin
@@ -133,6 +134,7 @@ class Database(
     CompetitionStoreMixin,
     PesLeagueStoreMixin,
     InfoStoreMixin,
+    DmmStoreMixin,
     MyClubStoreMixin,
     TeamPlayStoreMixin,
     WebAuthStoreMixin,
@@ -150,6 +152,7 @@ class Database(
         self._init_competition_schema()
         self._init_pesleague_schema()
         self._init_info_schema()
+        self._init_dmm_schema()
         self._init_myclub_schema()
         self._init_teamplay_schema()
         self._init_web_auth_schema()

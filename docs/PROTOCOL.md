@@ -244,6 +244,9 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
   - `info_list` contains individually packed MessagePack rows. `info_list_num` is the row count. Each row has integer `date`, `id`, `compe_time`, string `type`, `title`, `body`, `compe_name`, `link_url`, `panel_body`, and separately packed `storelinkinfo` with string `link` and integer `service_id` (`0x14192E104`).
   - The decoder stores `id` at row offset +4 (`0x14192DA25`). The menu copies it at `0x140E7E05C` and supplies it as numeric `fname` at `0x140BC9F1F`. `EXTRA_EVENT` maps to 6 (`0x1402BC3FC`), passing the type filter at `0x140BC9E21`.
   - Both downloads verified in game. `DMM_TOP` and `DMM_BODY` advertise `/pes18/dmm/top` and `/pes18/dmm/body` respectively. The Home panel uses 594 × 264 PNG and the detail view uses a separate 1422 × 132 PNG matching its observed aspect ratio.
+- **`CMD_SET_DMM_NOTIFICATION_READ`** (encoder `0x14194CCA0`, decoder `0x14194D280`):
+  - Request includes `pid`, `id_list_size`, and `id_list` (array of integers). Response contains only `msgid`, `rqid` and `result`.
+  - Revived records receipts per player and notification ID in SQLite. GET omits read entries because the client schema has no read flag.
 - **`CMD_GET_DMM_ONLINE_NEWS`** (string `0x1425673a8`, resp ctor `sub_141959BD0`, decoder `sub_14195A9B0`):
   - `news_info` (`list`).
 - **`CMD_GET_MANNER_WARN`** (string `0x14258cc78`, resp ctor `sub_141A20AD0`, decoder `sub_141A212C0`):

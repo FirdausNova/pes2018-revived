@@ -366,14 +366,6 @@ class GateHandlersMixin:
             )
         return {}
 
-    def _cmd_get_dmm_notification(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        items = [dmm.pack_notification()]
-        return {"info_list": items, "info_list_num": len(items)}
-
-    def _cmd_get_dmm_online_news(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_14195A9B0 (ctor sub_141959BD0)
-        return {"news_info": []}
-
     def _cmd_get_manner_warn(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified in PES2018.exe sub_141A212C0 (ctor sub_141A20AD0)
         return {"warn_kind": "NONE"}
