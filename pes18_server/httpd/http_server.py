@@ -16,6 +16,7 @@ import time
 import urllib.parse
 from typing import Any
 
+from .. import dmm
 from ..config import RESULT_OK, ServerConfig
 from ..database import Database
 from ..store.dlc_store import DlcStore, MAX_LIVEUPDATE_BYTES
@@ -80,6 +81,7 @@ class Pes18HttpServer(
             ("GET", "/"): self._handle_portal_page,
             ("GET", "/downloads"): self._handle_portal_page,
             ("GET", "/health"): self._handle_health,
+            **dmm.IMAGE_ROUTES,
             **self._admin_exact_routes(),
             **self._admin_myclub_routes(),
             **self._api_exact_routes(),
@@ -363,8 +365,7 @@ class Pes18HttpServer(
         return 200, "application/json", json.dumps(resp).encode("utf-8")
 
     def _handle_comp_asset(self, params: dict[str, str]) -> tuple[int, str, bytes]:
-        # Verified in PES2018.exe UtilDlImg (sub_140F3D4C0):
-        # GET <BANNER|LOGO|ADFILE url>?fname=<filename> -> raw PNG bytes (<= 256 KB)
+        # UtilDlImg (sub_140F3D4C0): GET <BANNER|LOGO|ADFILE>?fname=<name> -> PNG (<= 256 KiB)
         fname = params.get("fname", "")
         raw = self.db.get_competition_asset_by_filename(fname)
         if raw is None:

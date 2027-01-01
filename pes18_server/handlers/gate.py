@@ -7,6 +7,7 @@ import secrets
 import time
 from typing import Any
 
+from .. import dmm
 from ..msgpack_codec import packb
 from ..steam_id import LoginIpLeaseTracker
 from .session import ClientSession
@@ -144,8 +145,8 @@ class GateHandlersMixin:
             packb({"type": "ONLINE_AD", "url": f"{base}/pes18/adfile"}),
             packb({"type": "PES_LEAGUE_BANNER", "url": f"{base}/pes18/banner"}),
             packb({"type": "TOPINFO", "url": f"{base}/pes18/banner"}),
-            packb({"type": "DMM_TOP", "url": f"{base}/pes18/banner"}),
-            packb({"type": "DMM_BODY", "url": f"{base}/pes18/banner"}),
+            packb({"type": "DMM_TOP", "url": base + dmm.TOP_PATH}),
+            packb({"type": "DMM_BODY", "url": base + dmm.BODY_PATH}),
             # EULA / Privacy Policy URLs verified in PES2018.exe sub_1418C82F0 (UrlType 9/49/55/60/71)
             packb({"type": "EULA_PES", "url": f"{base}/pes18/eula?type=pes"}),
             packb({"type": "EULA_MYCLUB", "url": f"{base}/pes18/eula?type=myclub"}),
@@ -366,8 +367,8 @@ class GateHandlersMixin:
         return {}
 
     def _cmd_get_dmm_notification(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
-        # Verified in PES2018.exe sub_14192D490 (ctor sub_14192C100)
-        return {"info_list": [], "info_list_num": 0}
+        items = [dmm.pack_notification()]
+        return {"info_list": items, "info_list_num": len(items)}
 
     def _cmd_get_dmm_online_news(self, session: ClientSession, req: dict[str, Any]) -> dict[str, Any]:
         # Verified in PES2018.exe sub_14195A9B0 (ctor sub_141959BD0)

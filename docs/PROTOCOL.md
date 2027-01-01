@@ -241,7 +241,9 @@ PES LEAGUE uses a dedicated 16-command `CMD_*_PESLEAGUE_*` family (separate from
 - **`CMD_GET_POSITION_RATING`** (string `0x14254d4b8`, resp ctor `sub_1418D3060` 13 position slots, decoder `sub_1418D3BD0`):
   - `pos_rating_list` (list of `packb({"position": str, "rating": int, "game_count": int})`), `total_position_rating` (`int`), `total_position_match_num` (`int`).
 - **`CMD_GET_DMM_NOTIFICATION`** (string `0x14255e2a8`, resp ctor `sub_14192C100`, decoder `sub_14192D490`):
-  - `info_list` (`list`), `info_list_num` (`int`).
+  - `info_list` contains individually packed MessagePack rows. `info_list_num` is the row count. Each row has integer `date`, `id`, `compe_time`, string `type`, `title`, `body`, `compe_name`, `link_url`, `panel_body`, and separately packed `storelinkinfo` with string `link` and integer `service_id` (`0x14192E104`).
+  - The decoder stores `id` at row offset +4 (`0x14192DA25`). The menu copies it at `0x140E7E05C` and supplies it as numeric `fname` at `0x140BC9F1F`. `EXTRA_EVENT` maps to 6 (`0x1402BC3FC`), passing the type filter at `0x140BC9E21`.
+  - In-game test fixture pending visual verification. `DMM_TOP` and `DMM_BODY` advertise `/pes18/dmm/top` and `/pes18/dmm/body` respectively. Both serve the same 594 × 264 PNG for `?fname=18001` to test one notification without touching competition assets.
 - **`CMD_GET_DMM_ONLINE_NEWS`** (string `0x1425673a8`, resp ctor `sub_141959BD0`, decoder `sub_14195A9B0`):
   - `news_info` (`list`).
 - **`CMD_GET_MANNER_WARN`** (string `0x14258cc78`, resp ctor `sub_141A20AD0`, decoder `sub_141A212C0`):
