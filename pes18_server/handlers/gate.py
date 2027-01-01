@@ -145,8 +145,10 @@ class GateHandlersMixin:
             packb({"type": "ONLINE_AD", "url": f"{base}/pes18/adfile"}),
             packb({"type": "PES_LEAGUE_BANNER", "url": f"{base}/pes18/banner"}),
             packb({"type": "TOPINFO", "url": f"{base}/pes18/banner"}),
-            packb({"type": "DMM_TOP", "url": base + dmm.TOP_PATH}),
-            packb({"type": "DMM_BODY", "url": base + dmm.BODY_PATH}),
+            # PES 2018 renders DMM_BODY on Home and DMM_TOP in the wide popup.
+            # Keep the existing asset URLs and admin uploads tied to their sizes.
+            packb({"type": "DMM_TOP", "url": base + dmm.BODY_PATH}),
+            packb({"type": "DMM_BODY", "url": base + dmm.TOP_PATH}),
             # EULA / Privacy Policy URLs verified in PES2018.exe sub_1418C82F0 (UrlType 9/49/55/60/71)
             packb({"type": "EULA_PES", "url": f"{base}/pes18/eula?type=pes"}),
             packb({"type": "EULA_MYCLUB", "url": f"{base}/pes18/eula?type=myclub"}),

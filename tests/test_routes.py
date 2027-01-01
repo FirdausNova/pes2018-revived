@@ -48,7 +48,8 @@ class TestRoutes(ServerTestCase):
                 self.assertEqual(response.headers.get_content_type(), "image/png")
                 return response.read()
 
-        for key, size in (("DMM_TOP", (594, 264)), ("DMM_BODY", (1422, 132))):
+        # The game requests BODY for the Home tile and TOP for the detail strip.
+        for key, size in (("DMM_BODY", (594, 264)), ("DMM_TOP", (1422, 132))):
             png = await asyncio.to_thread(fetch, f"{urls[key]}?fname={row['id']}")
             self.assertLess(len(png), 250_000)
             self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
