@@ -67,6 +67,11 @@ def _resolve_public_player_name(db: Any, stored_name: Any, pid: int) -> str:
 def build_rankings_payload(db: Any, *, limit: int = DEFAULT_FEED_LIMIT) -> dict[str, Any]:
     cap = _clamp_limit(limit)
     _, ranked = db.get_ranked_players(is_division_ranking=True, limit=cap)
+    av_map = (
+        db.get_avatar_url_map_for_pids([p.pid for _, p in ranked[:cap]])
+        if hasattr(db, "get_avatar_url_map_for_pids") and ranked
+        else {}
+    )
     items: list[dict[str, Any]] = []
     for rank_no, p in ranked[:cap]:
         item: dict[str, Any] = {
@@ -81,6 +86,8 @@ def build_rankings_payload(db: Any, *, limit: int = DEFAULT_FEED_LIMIT) -> dict[
             tid = int(fav)
             item["teamId"] = tid
             item["clubImage"] = club_asset_url(tid)
+        if p.pid in av_map:
+            item["avatarUrl"] = av_map[p.pid]
         items.append(item)
     return {"ok": True, "items": items}
 
@@ -122,8 +129,17 @@ def build_results_payload(db: Any, *, limit: int = DEFAULT_FEED_LIMIT) -> dict[s
         if hasattr(db, "get_match_goal_events") and rows
         else {}
     )
+    av_map = (
+        db.get_avatar_url_map_for_pids(
+            {int(r["home_pid"] or 0) for r in rows} | {int(r["away_pid"] or 0) for r in rows}
+        )
+        if hasattr(db, "get_avatar_url_map_for_pids") and rows
+        else {}
+    )
     items: list[dict[str, Any]] = []
     for r in rows:
+        home_pid = int(r["home_pid"] or 0)
+        away_pid = int(r["away_pid"] or 0)
         home_score = int(r["home_score"] or 0)
         away_score = int(r["away_score"] or 0)
         home_pk = int(r["home_pk"] or 0)
@@ -135,8 +151,8 @@ def build_results_payload(db: Any, *, limit: int = DEFAULT_FEED_LIMIT) -> dict[s
             "id": public_id,
             "mode": mode_display_name(str(r["match_category"] or "")),
             "playedAt": iso_utc(int(r["played_at"] or 0)),
-            "home": _resolve_public_player_name(db, r["home_name"], int(r["home_pid"] or 0)),
-            "away": _resolve_public_player_name(db, r["away_name"], int(r["away_pid"] or 0)),
+            "home": _resolve_public_player_name(db, r["home_name"], home_pid),
+            "away": _resolve_public_player_name(db, r["away_name"], away_pid),
             "score": [home_score, away_score],
             "status": "final" if reason == "NORMAL_END" else "interrupted",
         }
@@ -147,6 +163,10 @@ def build_results_payload(db: Any, *, limit: int = DEFAULT_FEED_LIMIT) -> dict[s
         if a_tid > 0:
             item["awayTeamId"] = a_tid
             item["awayLogo"] = club_asset_url(a_tid)
+        if home_pid in av_map:
+            item["homeAvatarUrl"] = av_map[home_pid]
+        if away_pid in av_map:
+            item["awayAvatarUrl"] = av_map[away_pid]
         # Include penalties whenever a shootout took place, even if the match score itself
         # was not a draw (e.g. second leg of a two-legged competition tie).
         if home_pk > 0 or away_pk > 0:

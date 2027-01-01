@@ -7,6 +7,7 @@
     "stun_udp_port": 3478,
     "gamerelay_udp_port": 15000,
     "db_path": "pes18_revived.db",
+    "avatars_dir": "data/avatars",
     "pes_game_dir": "",
     "log_level": "INFO",
     "admin_token": "",

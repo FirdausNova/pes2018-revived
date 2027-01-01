@@ -335,12 +335,14 @@ class AccountStoreMixin:
             """
             SELECT a.id AS account_id, a.username, a.steam_id, a.language, a.last_login_at,
                    a.role, CASE WHEN COALESCE(a.password_hash, '') != '' THEN 1 ELSE 0 END AS has_password,
+                   COALESCE(pa.filename, '') AS profile_avatar_file,
                    COALESCE(ll.launcher_id, '') AS launcher_id,
                    p.pid, p.name AS player_name, p.gp, p.rating, p.avatar_data_size,
                    CASE WHEN EXISTS (
                        SELECT 1 FROM account_bindings b WHERE b.active_account_id = a.id
                    ) THEN 1 ELSE 0 END AS is_active
               FROM accounts a
+              LEFT JOIN player_profile_avatars pa ON pa.account_id = a.id
               LEFT JOIN launcher_links ll ON ll.account_id = a.id
               LEFT JOIN players p ON p.account_id = a.id
              WHERE a.username NOT LIKE 'steam_%'

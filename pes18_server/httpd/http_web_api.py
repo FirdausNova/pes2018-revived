@@ -9,9 +9,15 @@ import logging
 import urllib.parse
 from typing import Any
 
+from ..avatar_image import MAX_GIF_AVATAR_BYTES
 from ..cpk_assets import CpkAssetStore, WEB_ASSET_RE, lookup_web_asset
 from ..player_name import validate_player_name
 from ..steam_id import parse_decimal_steam_id64
+from ..webapi.web_api_avatar import (
+    handle_web_me_avatar_delete,
+    handle_web_me_avatar_upload,
+    try_handle_web_avatar_asset,
+)
 from ..webapi.web_api_community import get_public_feed_spec
 from ..webapi.web_api_link import handle_auth_link_confirm, handle_auth_link_preview
 from ..webapi.web_api_password import handle_web_auth_login, handle_web_me_password
@@ -89,6 +95,10 @@ class WebApiHttpMixin:
             "/api/web/v1/me/stats": {"GET": self._web_me_stats},
             "/api/web/v1/me/name": {"PATCH": self._web_me_name},
             "/api/web/v1/me/password": {"POST": lambda q, b, h, ip, _u: handle_web_me_password(self, q, b, h, ip)},
+            "/api/web/v1/me/avatar": {
+                "POST": lambda q, b, h, ip, _u: handle_web_me_avatar_upload(self, q, b, h, ip),
+                "DELETE": lambda q, _b, h, ip, _u: handle_web_me_avatar_delete(self, q, h, ip),
+            },
         }
 
     async def _send_web_response(self, writer: asyncio.StreamWriter, status: int, payload: dict[str, Any] | None, **kw: Any) -> None:
@@ -96,7 +106,7 @@ class WebApiHttpMixin:
         await writer.drain()
 
     def _check_web_transport(
-        self, method: str, peer_ip: str, headers: dict[str, str], content_len: int
+        self, method: str, path: str, peer_ip: str, headers: dict[str, str], content_len: int
     ) -> tuple[str | None, tuple[int, dict[str, Any] | None, dict[str, str]] | None]:
         cors_origin, has_origin = match_cors_origin(headers, getattr(self.cfg, "web_cors_origins", []))
         if method == "OPTIONS":
@@ -108,7 +118,7 @@ class WebApiHttpMixin:
                 204,
                 None,
                 {
-                    "Access-Control-Allow-Methods": "GET, HEAD, POST, PATCH, OPTIONS",
+                    "Access-Control-Allow-Methods": "GET, HEAD, POST, PATCH, DELETE, OPTIONS",
                     "Access-Control-Allow-Headers": "Authorization, Content-Type",
                     "Access-Control-Max-Age": "600",
                 },
@@ -117,26 +127,22 @@ class WebApiHttpMixin:
             return None, (403, _err("ORIGIN_NOT_ALLOWED", "Origin is not allowed."), {})
         if not check_web_https(peer_ip, headers, self.cfg):
             return cors_origin, (403, _err("HTTPS_REQUIRED", "HTTPS via a trusted reverse proxy is required."), {})
-        if content_len < 0 or content_len > MAX_WEB_API_BODY:
-            return cors_origin, (413, _err("PAYLOAD_TOO_LARGE", "Request body exceeds 64 KiB limit."), {})
+        max_body = MAX_GIF_AVATAR_BYTES if (method == "POST" and path == "/api/web/v1/me/avatar") else MAX_WEB_API_BODY
+        if content_len < 0 or content_len > max_body:
+            msg = "Request body exceeds 2 MiB limit." if max_body > MAX_WEB_API_BODY else "Request body exceeds 64 KiB limit."
+            return cors_origin, (413, _err("PAYLOAD_TOO_LARGE", msg), {})
         return cors_origin, None
 
     async def _try_handle_web_api(
-        self,
-        method: str,
-        target: str,
-        peer_ip: str,
-        headers: dict[str, str],
-        reader: asyncio.StreamReader,
-        content_len: int,
-        writer: asyncio.StreamWriter,
+        self, method: str, target: str, peer_ip: str, headers: dict[str, str],
+        reader: asyncio.StreamReader, content_len: int, writer: asyncio.StreamWriter,
     ) -> bool:
         parsed = urllib.parse.urlsplit(target)
         path = parsed.path
         if path != "/api/web/v1" and not path.startswith("/api/web/v1/"):
             return False
 
-        cors_origin, early = self._check_web_transport(method, peer_ip, headers, content_len)
+        cors_origin, early = self._check_web_transport(method, path, peer_ip, headers, content_len)
         if early is not None:
             await self._send_web_response(writer, early[0], early[1], cors_origin=cors_origin, extra=early[2])
             return True
@@ -148,6 +154,8 @@ class WebApiHttpMixin:
             await self._send_web_response(writer, 400, _err("BAD_REQUEST", ip_err), cors_origin=cors_origin)
             return True
 
+        if await try_handle_web_avatar_asset(self, method, path, client_ip, cors_origin, writer):
+            return True
         if await self._try_handle_web_asset(method, path, client_ip, cors_origin, writer):
             return True
 

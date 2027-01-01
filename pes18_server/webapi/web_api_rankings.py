@@ -86,41 +86,55 @@ def _leaderboard_event_metrics(db: Any, metric: str, id_col: str, top_n: int) ->
 
 def build_leaderboards_payload(db: Any, *, limit: int = DEFAULT_LEADERBOARD_LIMIT) -> dict[str, Any]:
     top_n = _clamp(limit, DEFAULT_LEADERBOARD_LIMIT, MAX_RANKING_LIMIT)
-    items: list[dict[str, Any]] = []
-    for r in db._conn.execute(
-        "SELECT name, match_num, win_num FROM players WHERE match_num > 0 "
+    active_rows = db._conn.execute(
+        "SELECT pid, name, match_num, win_num FROM players WHERE match_num > 0 "
         "ORDER BY match_num DESC, win_num DESC, rating DESC, pid ASC LIMIT ?",
         (top_n,),
-    ).fetchall():
-        items.append({
+    ).fetchall()
+    goal_rows = db._conn.execute(
+        "SELECT pid, name, goal, match_num FROM players WHERE goal > 0 "
+        "ORDER BY goal DESC, match_num ASC, pid ASC LIMIT ?",
+        (top_n,),
+    ).fetchall()
+    def_rows = db._conn.execute(
+        "SELECT pid, name, lost_goal, match_num FROM players WHERE match_num >= 5 "
+        "ORDER BY (CAST(lost_goal AS REAL) / match_num) ASC, match_num DESC, pid ASC LIMIT ?",
+        (top_n,),
+    ).fetchall()
+    pids = {int(r["pid"]) for r in (*active_rows, *goal_rows, *def_rows)}
+    av_map = db.get_avatar_url_map_for_pids(pids) if hasattr(db, "get_avatar_url_map_for_pids") and pids else {}
+    items: list[dict[str, Any]] = []
+    for r in active_rows:
+        row_out: dict[str, Any] = {
             "metric": "active",
             "name": str(r["name"] or "").strip() or "Unknown",
             "detail": f"{int(r['win_num'])} menang",
             "value": int(r["match_num"]),
-        })
-    for r in db._conn.execute(
-        "SELECT name, goal, match_num FROM players WHERE goal > 0 "
-        "ORDER BY goal DESC, match_num ASC, pid ASC LIMIT ?",
-        (top_n,),
-    ).fetchall():
-        items.append({
+        }
+        if int(r["pid"]) in av_map:
+            row_out["avatarUrl"] = av_map[int(r["pid"])]
+        items.append(row_out)
+    for r in goal_rows:
+        row_out = {
             "metric": "goals",
             "name": str(r["name"] or "").strip() or "Unknown",
             "detail": f"{int(r['match_num'])} laga",
             "value": int(r["goal"]),
-        })
-    for r in db._conn.execute(
-        "SELECT name, lost_goal, match_num FROM players WHERE match_num >= 5 "
-        "ORDER BY (CAST(lost_goal AS REAL) / match_num) ASC, match_num DESC, pid ASC LIMIT ?",
-        (top_n,),
-    ).fetchall():
+        }
+        if int(r["pid"]) in av_map:
+            row_out["avatarUrl"] = av_map[int(r["pid"])]
+        items.append(row_out)
+    for r in def_rows:
         avg = round(float(r["lost_goal"]) / float(r["match_num"]), 2)
-        items.append({
+        row_out = {
             "metric": "defence",
             "name": str(r["name"] or "").strip() or "Unknown",
             "detail": f"{int(r['match_num'])} laga",
             "value": avg,
-        })
+        }
+        if int(r["pid"]) in av_map:
+            row_out["avatarUrl"] = av_map[int(r["pid"])]
+        items.append(row_out)
     for r in db._conn.execute(
         """
         SELECT team_id, COUNT(*) AS cnt FROM (
